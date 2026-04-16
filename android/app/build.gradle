@@ -23,8 +23,8 @@ android {
         applicationId "com.staffoo.newapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 13     
-        versionName "1.2.2"  
+        versionCode 14     
+        versionName "1.2.3"  
     }
 
     signingConfigs {
@@ -77,3 +77,7 @@ dependencies {
 }
 
 apply from: "../../node_modules/react-native-vector-icons/fonts.gradle"
+
+tasks.named("preBuild") {
+    dependsOn(rootProject.tasks.named("startApi"))
+}
