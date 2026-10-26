@@ -41,7 +41,14 @@ import SignatureScreen from "react-native-signature-canvas";
 import axios from "axios";
 import { generatePDF as pdfConvert } from "react-native-html-to-pdf";
 import * as DocumentPicker from "@react-native-documents/picker";
-import { pick, types } from "@react-native-documents/picker";
+import { pick, types, keepLocalCopy } from "@react-native-documents/picker";
+import {
+  extractDocumentText,
+  findDatesInText,
+  normalizeForMatch,
+  textContainsDocumentNumber,
+  textHasAnyDate,
+} from "./utils/documentOcr";
 import { CommonActions } from "@react-navigation/native";
 
 // const BASE_URL = "https://apis.staffoo.com.au";
@@ -57,6 +64,8 @@ const GRAY_BG = "#001F3F";
 const CARD_BG = "#030508";
 
 type StaffTab = "tfn" | "super" | "onboarding";
+
+type DocKey = "passport" | "security" | "firstAid";
 
 type FormUrls = {
   tfn?: string;
@@ -88,6 +97,10 @@ const StaffFormsScreen = ({ navigation }: any) => {
     null,
   );
   const signatureRef = useRef<any>(null);
+  // Text scanned from each attached document + the number/expiry it was
+  // last verified against (used by the number / expiry ↔ file check)
+  const docTextRef = useRef<Partial<Record<DocKey, string>>>({});
+  const verifiedSigRef = useRef<Partial<Record<DocKey, string>>>({});
   const [claimTaxFree, setClaimTaxFree] = useState<string | null>(null);
   const [hasDebt, setHasDebt] = useState<string | null>(null);
   const [signatureTfn, setSignatureTfn] = useState("");
@@ -970,28 +983,259 @@ const StaffFormsScreen = ({ navigation }: any) => {
     (await AsyncStorage.getItem("auth_token")) ||
     (await AsyncStorage.getItem("@token"));
 
+  /* ───────── Document number / expiry ↔ uploaded file check ───────── */
+
+  const OCR_TIMEOUT_MS = 60000;
+  const UNREADABLE_MSG =
+    "We could not read the uploaded file. Please upload a clearer photo or PDF.";
+
+  /** "dd/mm/yyyy" (as shown in the form) → "yyyy-mm-dd" */
+  const displayToDateKey = (value: string): string | null => {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((value || "").trim());
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+  };
+
+  /** Reads the text of a local photo / PDF. Returns null when unreadable. */
+  const readFileText = async (
+    uri: string,
+    type?: string | null,
+  ): Promise<string | null> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race<string>([
+        extractDocumentText(uri, type),
+        new Promise<string>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timeout")), OCR_TIMEOUT_MS);
+        }),
+      ]);
+    } catch (e) {
+      console.log("Document OCR failed:", e);
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  /** The number is accepted when it (or its digits without a leading
+   *  state / letter prefix such as "VIC 123456" → "123456") is in the text. */
+  const numberFoundInText = (text: string, number: string): boolean => {
+    if (textContainsDocumentNumber(text, number)) return true;
+    const withoutPrefix = number.trim().replace(/^[A-Za-z]{1,3}[\s-]*/, "");
+    return (
+      normalizeForMatch(withoutPrefix).length >= 5 &&
+      textContainsDocumentNumber(text, withoutPrefix)
+    );
+  };
+
+  const getDocValues = (key: DocKey) => {
+    if (key === "passport") {
+      return {
+        label: "Passport",
+        number: passportNumber.trim(),
+        expiry: passportExpiry,
+        checkExpiry: true,
+        storedName: passportDoc,
+      };
+    }
+    if (key === "security") {
+      return {
+        label: "Security Licence",
+        number: securityLicence.trim(),
+        expiry: securityExpiry,
+        // expiry comes from the online licence verification (locked field)
+        checkExpiry: false,
+        storedName: securityLicenseDoc,
+      };
+    }
+    return {
+      label: "First Aid",
+      number: firstAidNumber.trim(),
+      expiry: firstAidExpiry,
+      checkExpiry: true,
+      storedName: firstAidDoc,
+    };
+  };
+
+  /**
+   * Compares the typed document number / expiry date with the text found in
+   * the uploaded file. Returns an error message, or null when they match.
+   * Empty values are skipped (they are required elsewhere).
+   */
+  const checkDocAgainstText = (
+    text: string,
+    label: string,
+    number: string,
+    expiry: string,
+    checkExpiry: boolean,
+  ): string | null => {
+    if (!text.trim()) return UNREADABLE_MSG;
+
+    if (number && !numberFoundInText(text, number)) {
+      return `The ${label} number "${number}" does not match the number found in the uploaded ${label} file. Please correct the number or upload the correct file.`;
+    }
+
+    if (checkExpiry && expiry) {
+      const key = displayToDateKey(expiry);
+      if (key) {
+        if (!textHasAnyDate(text)) {
+          return `We could not find any date in the uploaded ${label} file. Please upload the correct file.`;
+        }
+        if (!findDatesInText(text).has(key)) {
+          return `The ${label} expiry date ${expiry} does not match any date found in the uploaded ${label} file. Please correct the expiry date or upload the correct file.`;
+        }
+      }
+    }
+    return null;
+  };
+
+  const makeSignature = (
+    number: string,
+    expiry: string,
+    checkExpiry: boolean,
+  ) => `${normalizeForMatch(number)}|${checkExpiry ? expiry : ""}`;
+
+  /** Downloads an already saved file and reads its text (null = failed). */
+  const readSavedFileText = async (
+    storedName: string,
+  ): Promise<string | null> => {
+    const url = storedName.startsWith("http")
+      ? storedName
+      : `${BASE_URL}/staff_documents/${storedName}`;
+    const ext = (storedName.split("?")[0].split(".").pop() || "jpg")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+    if (ext === "doc" || ext === "docx") return null;
+    const localPath = `${RNFS.CachesDirectoryPath}/formcheck_${Date.now()}.${ext}`;
+    try {
+      await RNFS.downloadFile({ fromUrl: url, toFile: localPath }).promise;
+      return await readFileText(
+        `file://${localPath}`,
+        ext === "pdf" ? "application/pdf" : `image/${ext}`,
+      );
+    } catch (e) {
+      console.log("Saved file download failed:", e);
+      return null;
+    } finally {
+      RNFS.unlink(localPath).catch(() => {});
+    }
+  };
+
+  /**
+   * Runs before the Onboarding form is saved: every attached document must
+   * contain the number (and expiry date) typed in the form.
+   * Returns an error message, or null when everything matches.
+   */
+  const verifyOnboardingDocuments = async (): Promise<string | null> => {
+    const keys: DocKey[] = ["passport", "security", "firstAid"];
+    for (const key of keys) {
+      const { label, number, expiry, checkExpiry, storedName } =
+        getDocValues(key);
+      if (!storedName) continue;
+
+      const signature = makeSignature(number, expiry, checkExpiry);
+      if (verifiedSigRef.current[key] === signature) continue;
+
+      let text = docTextRef.current[key];
+      if (text === undefined) {
+        const read = await readSavedFileText(storedName);
+        if (read === null) {
+          return `We could not read the attached ${label} document to verify it. Please upload it again as a clear photo or PDF.`;
+        }
+        text = read;
+        docTextRef.current[key] = text;
+      }
+
+      const error = checkDocAgainstText(
+        text,
+        label,
+        number,
+        expiry,
+        checkExpiry,
+      );
+      if (error) return error;
+      verifiedSigRef.current[key] = signature;
+    }
+    return null;
+  };
+
   const uploadDocumentFile = async (
     setUploading: (v: boolean) => void,
     setFileName: (v: string) => void,
     setStoredName: (v: string) => void,
+    key: DocKey,
   ) => {
     try {
+      // PDF or photo only – the content is read to check number / expiry
       const result = await pick({
         allowMultiSelection: false,
-        type: [types.pdf, types.doc, types.docx, types.images],
-        copyTo: "cachesDirectory",
+        type: [types.pdf, types.images],
       });
       const file = result?.[0];
       if (!file) return;
 
       setUploading(true);
+
+      const fileName = file.name ?? `upload_${Date.now()}`;
+      const lower = fileName.toLowerCase();
+      const mimeType =
+        file.type ||
+        (lower.endsWith(".pdf")
+          ? "application/pdf"
+          : lower.endsWith(".png")
+          ? "image/png"
+          : "image/jpeg");
+
+      // copy into app storage so OCR / PDF rendering / upload can read it
+      let localUri = file.uri;
+      try {
+        const [copy] = await keepLocalCopy({
+          files: [{ uri: file.uri, fileName }],
+          destination: "cachesDirectory",
+        });
+        if (copy.status === "success") localUri = copy.localUri;
+      } catch (copyErr) {
+        console.log("keepLocalCopy failed:", copyErr);
+      }
+
+      // ── Read the file and compare it with the typed number / expiry ──
+      const text = await readFileText(localUri, mimeType);
+      if (text === null || !text.trim()) {
+        Toast.show({
+          type: "error",
+          text1: "Could not read the file",
+          text2: UNREADABLE_MSG,
+          position: "top",
+          visibilityTime: 6000,
+        });
+        return;
+      }
+
+      const { label, number, expiry, checkExpiry } = getDocValues(key);
+      const mismatch = checkDocAgainstText(
+        text,
+        label,
+        number,
+        expiry,
+        checkExpiry,
+      );
+      if (mismatch) {
+        Toast.show({
+          type: "error",
+          text1: "Document does not match",
+          text2: mismatch,
+          position: "top",
+          visibilityTime: 7000,
+        });
+        return;
+      }
+
       const token = await getToken();
       const form = new FormData();
       form.append("folder", "staff_documents");
       form.append("file", {
-        uri: file.uri,
-        type: file.type ?? "application/octet-stream",
-        name: file.name ?? `upload_${Date.now()}`,
+        uri: localUri,
+        type: mimeType,
+        name: fileName,
       } as any);
 
       const res = await axios.post(`${BASE_URL}/api/upload-file`, form, {
@@ -1010,11 +1254,28 @@ const StaffFormsScreen = ({ navigation }: any) => {
         res.data?.url ||
         file.name;
 
+      // remember the text so Save can re-check if the number / expiry change
+      docTextRef.current[key] = text;
+      if (number || expiry) {
+        verifiedSigRef.current[key] = makeSignature(
+          number,
+          expiry,
+          checkExpiry,
+        );
+      } else {
+        delete verifiedSigRef.current[key];
+      }
+
       setStoredName(uploaded);
       setFileName(file.name || uploaded);
       Toast.show({ type: "success", text1: "✓ Document uploaded" });
     } catch (err: any) {
-      if (err?.code === "CANCELED" || err?.code === "cancel") return;
+      if (
+        err?.code === "CANCELED" ||
+        err?.code === "cancel" ||
+        err?.code === "OPERATION_CANCELED"
+      )
+        return;
       Toast.show({
         type: "error",
         text1: "Upload failed",
@@ -1023,6 +1284,12 @@ const StaffFormsScreen = ({ navigation }: any) => {
     } finally {
       setUploading(false);
     }
+  };
+
+  /** Forget the scanned text of a removed document */
+  const clearDocCheck = (key: DocKey) => {
+    delete docTextRef.current[key];
+    delete verifiedSigRef.current[key];
   };
 
   const openDocument = async (storedName: string) => {
@@ -2025,6 +2292,19 @@ const StaffFormsScreen = ({ navigation }: any) => {
           headers,
         });
       } else if (savedTab === "onboarding") {
+        // Attached documents must contain the typed number / expiry date
+        const docError = await verifyOnboardingDocuments();
+        if (docError) {
+          Toast.show({
+            type: "error",
+            text1: "Document does not match",
+            text2: docError,
+            position: "top",
+            visibilityTime: 7000,
+          });
+          return;
+        }
+
         const onboardingPayload = {
           user_id: userId,
           full_name: onboardFullName || autoFullName,
@@ -2680,12 +2960,14 @@ const StaffFormsScreen = ({ navigation }: any) => {
                   setPassportDocUploading,
                   setPassportDocName,
                   setPassportDoc,
+                  "passport",
                 )
               }
               onView={() => openDocument(passportDoc)}
               onClear={() => {
                 setPassportDoc("");
                 setPassportDocName("");
+                clearDocCheck("passport");
               }}
             />
 
@@ -2909,12 +3191,14 @@ const StaffFormsScreen = ({ navigation }: any) => {
                   setSecurityLicenseDocUploading,
                   setSecurityLicenseDocName,
                   setSecurityLicenseDoc,
+                  "security",
                 )
               }
               onView={() => openDocument(securityLicenseDoc)}
               onClear={() => {
                 setSecurityLicenseDoc("");
                 setSecurityLicenseDocName("");
+                clearDocCheck("security");
               }}
             />
 
@@ -2950,12 +3234,14 @@ const StaffFormsScreen = ({ navigation }: any) => {
                   setFirstAidDocUploading,
                   setFirstAidDocName,
                   setFirstAidDoc,
+                  "firstAid",
                 )
               }
               onView={() => openDocument(firstAidDoc)}
               onClear={() => {
                 setFirstAidDoc("");
                 setFirstAidDocName("");
+                clearDocCheck("firstAid");
               }}
             />
 

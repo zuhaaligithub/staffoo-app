@@ -19,6 +19,7 @@ import {
   Modal,
   TextInput,
   KeyboardAvoidingView,
+  Image,
 } from "react-native";
 import { CommonActions, useNavigation } from "@react-navigation/native";
 import LinearGradient from "react-native-linear-gradient";
@@ -41,7 +42,17 @@ import {
   FolderOpen,
   Pencil,
   Save,
+  ArrowLeft,
+  Check,
+  Sparkles,
+  PenTool,
+  ClipboardCheck,
+  FileSignature,
 } from "lucide-react-native";
+import SignatureScreen from "react-native-signature-canvas";
+import { WebView } from "react-native-webview";
+// Resource Partner & Subcontractor Agreement – same text as the Policies screen
+import { POLICY_CONTENT } from "./PoliciesScreen";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { BASE_URL } from "../services/authApi";
@@ -83,6 +94,20 @@ const CARD_SHADOW = {
   shadowRadius: 10,
   elevation: 4,
 };
+
+// Rows shown in the "Summary of Proposed Rates" table on the sign step
+const SUMMARY_SLOTS: {
+  label: string;
+  time: string;
+  metro: string;
+  reg: string;
+}[] = [
+  { label: "Mon–Fri Day", time: "06:00–18:00", metro: "metro_mon_fri_day", reg: "reg_mon_fri_day" },
+  { label: "Mon–Fri Night", time: "18:00–06:00", metro: "metro_mon_fri_night", reg: "reg_mon_fri_night" },
+  { label: "Saturday", time: "", metro: "metro_sat", reg: "reg_sat" },
+  { label: "Sunday", time: "", metro: "metro_sun", reg: "reg_sun" },
+  { label: "Public Holiday", time: "", metro: "metro_pub", reg: "reg_pub" },
+];
 
 const STATE_FULL_NAME: Record<string, string> = {
   vic: "Victoria",
@@ -227,6 +252,68 @@ export default function ContractorRatesScreen() {
   const [modalMode, setModalMode] = useState<"request" | "update" | "draft">(
     "request",
   );
+
+  // ----- Step 2: Review & Sign -----
+  const [modalStep, setModalStep] = useState<"rates" | "sign">("rates");
+  const [signatoryName, setSignatoryName] = useState("");
+  const [autoName, setAutoName] = useState(""); // debounced name for auto-generate
+  const [signatureMode, setSignatureMode] = useState<"draw" | "auto">("draw");
+  const [drawnSignature, setDrawnSignature] = useState<string | null>(null);
+  const [autoSignature, setAutoSignature] = useState<string | null>(null);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [modalScrollEnabled, setModalScrollEnabled] = useState(true);
+  const [termsModalVisible, setTermsModalVisible] = useState(false);
+  const signaturePadRef = useRef<any>(null);
+  const modalScrollRef = useRef<ScrollView>(null);
+
+  // Auto-generate always follows the (editable) name, which starts as the
+  // logged-in user's name
+  useEffect(() => {
+    const t = setTimeout(() => setAutoName(signatoryName.trim()), 400);
+    return () => clearTimeout(t);
+  }, [signatoryName]);
+
+  useEffect(() => {
+    setAutoSignature(null);
+  }, [autoName]);
+
+  const finalSignature =
+    signatureMode === "draw" ? drawnSignature : autoSignature;
+  const canSubmitSigned =
+    agreeTerms && !!signatoryName.trim() && !!finalSignature;
+
+  const resetSignState = () => {
+    setModalStep("rates");
+    setSignatoryName("");
+    setAutoName("");
+    setSignatureMode("draw");
+    setDrawnSignature(null);
+    setAutoSignature(null);
+    setAgreeTerms(false);
+    setIsDrawing(false);
+    setModalScrollEnabled(true);
+    setTermsModalVisible(false);
+  };
+
+  /** Name of the logged-in user (used to pre-fill the signatory + auto signature) */
+  const getLoggedInName = async (): Promise<string> => {
+    const join = (o: any) =>
+      [o?.first_name, o?.last_name].filter(Boolean).join(" ");
+    try {
+      const userStr = await AsyncStorage.getItem("user");
+      const u = userStr ? JSON.parse(userStr) : null;
+      const full =
+        u?.name ||
+        join(u) ||
+        userProfile?.name ||
+        join(userProfile) ||
+        "";
+      return String(full).trim();
+    } catch {
+      return String(userProfile?.name || join(userProfile) || "").trim();
+    }
+  };
 
 
   const fetchRates = useCallback(async () => {
@@ -753,6 +840,17 @@ export default function ContractorRatesScreen() {
   const activeRates = stateRates[activeWizardState] || emptyRateForm();
   const activeStateComplete = isRateFormComplete(activeRates);
 
+  // Update Rates: Review & Sign stays disabled until at least one rate differs
+  // from the rates the modal opened with
+  const hasRateChanges = wizardStates.some(
+    (code) =>
+      !areRatesEqual(
+        originalStateRates[code] || emptyRateForm(),
+        stateRates[code] || emptyRateForm(),
+      ),
+  );
+  const reviewBlockedNoChange = modalMode === "update" && !hasRateChanges;
+
   const updateStateField = (field: RateFieldKey, value: string) => {
     if (!activeWizardState) return;
     setStateRates((prev) => ({
@@ -775,6 +873,7 @@ export default function ContractorRatesScreen() {
   };
 
   const handleCloseModal = () => {
+    resetSignState();
     setModalVisible(false);
     setIsSubmitMode(false);
     setSubmitModeItem(null);
@@ -793,6 +892,51 @@ export default function ContractorRatesScreen() {
       return !areRatesEqual(original, current);
     });
 
+
+  /** "Review & Sign" → validates the rates and opens step 2 */
+  const handleReviewAndSign = async () => {
+    if (reviewBlockedNoChange) return;
+    if (wizardStates.length === 0) {
+      Toast.show({
+        type: "error",
+        text1: "No state selected",
+        text2: "Select at least one state to continue.",
+        position: "top",
+      });
+      return;
+    }
+    const changed = getChangedWizardStates();
+    if (changed.length === 0) {
+      Toast.show({
+        type: "error",
+        text1: "No changes to save",
+        text2: "Update at least one state's rates before continuing.",
+        position: "top",
+      });
+      return;
+    }
+    const allComplete = changed.every((code) =>
+      isRateFormComplete(stateRates[code] || emptyRateForm()),
+    );
+    if (!allComplete) {
+      Toast.show({
+        type: "error",
+        text1: "Incomplete information",
+        text2: "Please complete every field for each updated state first.",
+        position: "top",
+      });
+      return;
+    }
+
+    if (!signatoryName.trim()) {
+      setSignatoryName(await getLoggedInName());
+    }
+    setModalStep("sign");
+    setTimeout(
+      () => modalScrollRef.current?.scrollTo({ y: 0, animated: false }),
+      50,
+    );
+  };
 
   const submitRatesRequest = async (isSubmitted: 0 | 1) => {
     if (wizardStates.length === 0) {
@@ -832,6 +976,36 @@ export default function ContractorRatesScreen() {
       return;
     }
 
+    if (isSubmitted === 1) {
+      if (!signatoryName.trim()) {
+        Toast.show({
+          type: "error",
+          text1: "Full legal name required",
+          text2: "Enter the signatory's full legal name.",
+          position: "top",
+        });
+        return;
+      }
+      if (!finalSignature) {
+        Toast.show({
+          type: "error",
+          text1: "Signature required",
+          text2: "Please draw or auto-generate your signature.",
+          position: "top",
+        });
+        return;
+      }
+      if (!agreeTerms) {
+        Toast.show({
+          type: "error",
+          text1: "Terms not accepted",
+          text2: "Please accept the Terms & Conditions to submit.",
+          position: "top",
+        });
+        return;
+      }
+    }
+
     const setBusy = isSubmitted === 1 ? setSubmitting : setSavingExit;
 
     try {
@@ -848,9 +1022,24 @@ export default function ContractorRatesScreen() {
         const n = parseFloat(v);
         return isNaN(n) ? 0 : n;
       };
+      const nowIso = new Date().toISOString();
+      // Acknowledgement + signature fields (only when submitting for review)
+      const signing =
+        isSubmitted === 1
+          ? {
+              is_acknowledged: 1,
+              agree_terms: 1,
+              acknowledged_at: nowIso,
+              signed_at: nowIso,
+              signature_name: signatoryName.trim(),
+              signature: finalSignature,
+              signature_image: finalSignature,
+            }
+          : {};
+
       const rates = changedStates.map((stateCode) => {
         const r = stateRates[stateCode] || emptyRateForm();
-        return {
+        const base: Record<string, any> = {
           title: `${getStateLabel(stateCode)} My Charge Rates`,
           state: stateCode,
           def_metro_mon_to_fri_day_rate: toNum(r.metro_mon_fri_day),
@@ -870,13 +1059,33 @@ export default function ContractorRatesScreen() {
           def_metro_pub_holi_night_rate: toNum(r.metro_pub),
           def_reg_pub_holi_night_rate: toNum(r.reg_pub),
         };
+        if (isSubmitted !== 1) return base;
+
+        // Same values without the "def_" prefix, as the web app sends them
+        const plain: Record<string, any> = {};
+        Object.keys(base).forEach((k) => {
+          if (k.startsWith("def_")) plain[k.slice(4)] = base[k];
+        });
+        return {
+          ...base,
+          ...plain,
+          is_submitted: 1,
+          user_id: user?.id,
+          contractor_id: user?.id,
+          notes: adminNotes,
+          reason: adminNotes,
+          ...signing,
+        };
       });
 
       const payload = {
         user_id: user?.id,
+        ...(isSubmitted === 1 ? { contractor_id: user?.id } : {}),
         rates,
         notes: adminNotes,
+        ...(isSubmitted === 1 ? { reason: adminNotes } : {}),
         is_submitted: isSubmitted,
+        ...signing,
       };
 
       await axios.post(`${BASE_URL}/request-charge-rate`, payload, {
@@ -906,6 +1115,7 @@ export default function ContractorRatesScreen() {
 
       const closedWizardStates = wizardStates;
 
+      resetSignState();
       setModalVisible(false);
       setStateRates({});
       setOriginalStateRates({});
@@ -1926,15 +2136,33 @@ export default function ContractorRatesScreen() {
                 style={styles.modalHeader}
               >
                 <View style={{ flex: 1 }}>
+                  <View style={styles.stepPill}>
+                    {modalStep === "rates" ? (
+                      <ClipboardCheck size={12} color={COLORS.primary} />
+                    ) : (
+                      <FileSignature size={12} color={COLORS.primary} />
+                    )}
+                    <Text style={styles.stepPillText}>
+                      {modalStep === "rates"
+                        ? "STEP 1 OF 2: RATE SPECIFICATION"
+                        : "STEP 2 OF 2: RATE AGREEMENT & SIGNATURE"}
+                    </Text>
+                  </View>
                   <Text style={styles.modalTitle}>
-                    {modalMode === "draft"
+                    {modalStep === "sign"
+                      ? "Acknowledge & Sign Rate Request"
+                      : modalMode === "draft"
                       ? "Continue Draft"
                       : modalMode === "update"
                       ? "Update Rates"
                       : "Request Charge Rates"}
                   </Text>
                   <Text style={styles.modalSubtitle}>
-                    Step {wizardIndex + 1} of {wizardStates.length || 1}
+                    {modalStep === "sign"
+                      ? "Review your proposed rates, provide your digital signature, and submit for admin approval."
+                      : wizardStates.length > 1
+                      ? `State ${wizardIndex + 1} of ${wizardStates.length}`
+                      : "Enter charge rates for your state below."}
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -1945,6 +2173,7 @@ export default function ContractorRatesScreen() {
                 </TouchableOpacity>
               </LinearGradient>
 
+              {modalStep === "rates" ? (
               <ScrollView
                 style={styles.modalScroll}
                 keyboardShouldPersistTaps="handled"
@@ -2073,7 +2302,336 @@ export default function ContractorRatesScreen() {
                   </View>
                 )}
               </ScrollView>
+              ) : (
+              <ScrollView
+                ref={modalScrollRef}
+                style={styles.modalScroll}
+                scrollEnabled={modalScrollEnabled}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                {/* Declaration */}
+                <View style={styles.declarationCard}>
+                  <View style={styles.declarationHeader}>
+                    <Shield size={16} color={COLORS.success} />
+                    <Text style={styles.declarationTitle}>
+                      Contractor Rate Acknowledgement & Declaration
+                    </Text>
+                  </View>
+                  <Text style={styles.declarationText}>
+                    I, the undersigned authorized representative, hereby submit
+                    and acknowledge the proposed charge rates detailed below. I
+                    understand and agree that upon review and approval by
+                    Staffoo Admin, these acknowledged rates will take effect on
+                    my account.
+                  </Text>
+                </View>
 
+                {/* Summary of proposed rates */}
+                <View style={styles.summaryCard}>
+                  <View style={styles.summaryHeaderRow}>
+                    <View style={styles.summaryIconBox}>
+                      <ClipboardCheck size={18} color={COLORS.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.summaryTitle}>
+                        Summary of Proposed Rates
+                      </Text>
+                      <Text style={styles.summarySub}>
+                        Review your requested hourly rates before
+                        acknowledging and signing
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.editRatesBtn}
+                      onPress={() => setModalStep("rates")}
+                      activeOpacity={0.85}
+                    >
+                      <Pencil size={12} color={COLORS.textSecondary} />
+                      <Text style={styles.editRatesBtnText}>Edit Rates</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {getChangedWizardStates().map((code) => {
+                    const r = stateRates[code] || emptyRateForm();
+                    return (
+                      <View key={code} style={styles.summaryStateBox}>
+                        <View style={styles.summaryStateHeader}>
+                          <View style={styles.summaryStateLeft}>
+                            <MapPin size={14} color={COLORS.text} />
+                            <Text style={styles.summaryStateName}>
+                              {getStateLabel(code)}
+                            </Text>
+                          </View>
+                          <View style={styles.summaryProposedPill}>
+                            <HistoryIcon size={11} color={COLORS.primary} />
+                            <Text style={styles.summaryProposedText}>
+                              Proposed
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.summaryTableHead}>
+                          <Text style={[styles.summaryHeadText, { flex: 1.3 }]}>
+                            TIME SLOT
+                          </Text>
+                          <Text style={[styles.summaryHeadText, styles.summaryCenter]}>
+                            METRO
+                          </Text>
+                          <Text style={[styles.summaryHeadText, styles.summaryCenter]}>
+                            REGIONAL
+                          </Text>
+                        </View>
+
+                        {SUMMARY_SLOTS.map((slot, idx) => (
+                          <View
+                            key={slot.label}
+                            style={[
+                              styles.summaryRow,
+                              idx === SUMMARY_SLOTS.length - 1 && {
+                                borderBottomWidth: 0,
+                              },
+                            ]}
+                          >
+                            <View style={{ flex: 1.3 }}>
+                              <Text style={styles.summarySlotLabel}>
+                                {slot.label}
+                              </Text>
+                              {!!slot.time && (
+                                <Text style={styles.summarySlotTime}>
+                                  {slot.time}
+                                </Text>
+                              )}
+                            </View>
+                            <View style={styles.summaryCenter}>
+                              <View style={styles.summaryMetroPill}>
+                                <Text style={styles.summaryMetroText}>
+                                  {formatMoney((r as any)[slot.metro])}
+                                </Text>
+                              </View>
+                            </View>
+                            <View style={styles.summaryCenter}>
+                              <View style={styles.summaryRegPill}>
+                                <Text style={styles.summaryRegText}>
+                                  {formatMoney((r as any)[slot.reg])}
+                                </Text>
+                              </View>
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })}
+
+                  {!!adminNotes.trim() && (
+                    <View style={styles.summaryNotesBox}>
+                      <Text style={styles.summaryNotesText}>
+                        <Text style={{ fontWeight: "800" }}>
+                          Notes for Admin:{" "}
+                        </Text>
+                        {adminNotes.trim()}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Authorized digital signature */}
+                <View style={styles.signCard}>
+                  <View style={styles.signTitleRow}>
+                    <FileSignature size={16} color={COLORS.text} />
+                    <Text style={styles.signTitle}>
+                      Authorized Digital Signature
+                    </Text>
+                    <Text style={styles.reqStar}> *</Text>
+                  </View>
+
+                  <Text style={styles.signLabel}>
+                    Full Legal Name (Signatory) <Text style={styles.reqStar}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={styles.signNameInput}
+                    placeholder="Full legal name"
+                    placeholderTextColor={COLORS.textMuted}
+                    value={signatoryName}
+                    onChangeText={setSignatoryName}
+                    autoCapitalize="words"
+                  />
+
+                  <View style={styles.signModeRow}>
+                    <Text style={styles.signLabel}>
+                      Sign Here <Text style={styles.reqStar}>*</Text>
+                    </Text>
+                    <View style={styles.signToggle}>
+                      <TouchableOpacity
+                        style={[
+                          styles.signToggleBtn,
+                          signatureMode === "draw" && styles.signToggleBtnActive,
+                        ]}
+                        onPress={() => setSignatureMode("draw")}
+                        activeOpacity={0.85}
+                      >
+                        <PenTool
+                          size={13}
+                          color={
+                            signatureMode === "draw"
+                              ? "#fff"
+                              : COLORS.textSecondary
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.signToggleText,
+                            signatureMode === "draw" &&
+                              styles.signToggleTextActive,
+                          ]}
+                        >
+                          Draw
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.signToggleBtn,
+                          signatureMode === "auto" && styles.signToggleBtnActive,
+                        ]}
+                        onPress={() => setSignatureMode("auto")}
+                        activeOpacity={0.85}
+                      >
+                        <Sparkles
+                          size={13}
+                          color={
+                            signatureMode === "auto"
+                              ? "#fff"
+                              : COLORS.textSecondary
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.signToggleText,
+                            signatureMode === "auto" &&
+                              styles.signToggleTextActive,
+                          ]}
+                        >
+                          Auto-Generate
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Draw pad (stays mounted so the drawing is kept) */}
+                  <View
+                    style={[
+                      styles.signPad,
+                      signatureMode !== "draw" && { display: "none" },
+                    ]}
+                  >
+                    <SignatureScreen
+                      ref={signaturePadRef}
+                      onBegin={() => {
+                        setIsDrawing(true);
+                        setModalScrollEnabled(false);
+                      }}
+                      onEnd={() => {
+                        setModalScrollEnabled(true);
+                        signaturePadRef.current?.readSignature();
+                      }}
+                      onOK={(sig: string) => {
+                        setDrawnSignature(sig);
+                        setIsDrawing(false);
+                      }}
+                      onClear={() => {
+                        setDrawnSignature(null);
+                        setIsDrawing(false);
+                      }}
+                      autoClear={false}
+                      descriptionText=""
+                      clearText=" "
+                      confirmText=" "
+                      webStyle={`
+                        * { box-sizing: border-box; }
+                        html, body { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: transparent; }
+                        .m-signature-pad { position: absolute; inset: 0; box-shadow: none; border: none; background: transparent; }
+                        .m-signature-pad--body { position: absolute; top: 0; left: 0; right: 0; bottom: 0; border: none; background: #ffffff; border-radius: 14px; }
+                        canvas { width: 100% !important; height: 100% !important; border-radius: 14px; }
+                        .m-signature-pad--footer { display: none !important; }
+                      `}
+                    />
+                    {!drawnSignature && !isDrawing && (
+                      <View style={styles.signPlaceholder} pointerEvents="none">
+                        <Text style={styles.signPlaceholderText}>
+                          Draw your signature here with your finger
+                        </Text>
+                      </View>
+                    )}
+                    {!!drawnSignature && (
+                      <TouchableOpacity
+                        style={styles.signClearBtn}
+                        onPress={() => signaturePadRef.current?.clearSignature()}
+                        activeOpacity={0.85}
+                      >
+                        <RotateCcw size={12} color={COLORS.danger} />
+                        <Text style={styles.signClearText}>Clear</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {/* Auto-generated signature from the signatory's name */}
+                  {signatureMode === "auto" && (
+                    <View style={[styles.signPad, styles.signAutoPad]}>
+                      {autoSignature ? (
+                        <Image
+                          source={{ uri: autoSignature }}
+                          style={styles.signAutoImage}
+                          resizeMode="contain"
+                        />
+                      ) : autoName ? (
+                        <ActivityIndicator color={COLORS.primary} />
+                      ) : (
+                        <Text style={styles.signPlaceholderText}>
+                          Enter your full legal name to auto-generate your
+                          signature
+                        </Text>
+                      )}
+                    </View>
+                  )}
+
+                  {!!autoName && (
+                    <AutoSignatureRenderer
+                      key={autoName}
+                      name={autoName}
+                      onGenerated={setAutoSignature}
+                    />
+                  )}
+
+                  <TouchableOpacity
+                    style={styles.termsRow}
+                    onPress={() => setAgreeTerms((v) => !v)}
+                    activeOpacity={0.85}
+                  >
+                    <View
+                      style={[
+                        styles.checkbox,
+                        agreeTerms && styles.checkboxChecked,
+                      ]}
+                    >
+                      {agreeTerms && <Check size={14} color="#fff" />}
+                    </View>
+                    <Text style={styles.termsText}>
+                      I have read, understood, and agree to the{" "}
+                      <Text
+                        style={styles.termsLink}
+                        onPress={() => setTermsModalVisible(true)}
+                      >
+                        Resource Partner Terms & Conditions
+                      </Text>{" "}
+                      <Text style={styles.reqStar}>*</Text>
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={{ height: 20 }} />
+              </ScrollView>
+              )}
+
+              {modalStep === "rates" ? (
               <View style={styles.modalFooter}>
                 <View style={styles.modalFooterNoteRow}>
                   <Shield
@@ -2118,28 +2676,26 @@ export default function ContractorRatesScreen() {
                     <TouchableOpacity
                       style={[
                         styles.submitBtnModal,
-                        !activeStateComplete && { opacity: 0.5 },
+                        (!activeStateComplete || reviewBlockedNoChange) && {
+                          opacity: 0.5,
+                        },
                         isSubmitMode && styles.submitBtnModalFull,
                       ]}
-                      onPress={handleRequestSubmit}
+                      onPress={handleReviewAndSign}
                       disabled={
-                        submitting || savingExit || !activeStateComplete
+                        submitting ||
+                        savingExit ||
+                        !activeStateComplete ||
+                        reviewBlockedNoChange
                       }
+                      activeOpacity={0.85}
                     >
-                      {submitting ? (
-                        <ActivityIndicator size="small" color="#fff" />
-                      ) : (
-                        <>
-                          <Send
-                            size={16}
-                            color="#fff"
-                            style={{ marginRight: 6 }}
-                          />
-                          <Text style={styles.submitBtnText}>
-                            Save and Submit
-                          </Text>
-                        </>
-                      )}
+                      <Text style={styles.submitBtnText}>Review & Sign</Text>
+                      <FileSignature
+                        size={16}
+                        color="#fff"
+                        style={{ marginLeft: 8 }}
+                      />
                     </TouchableOpacity>
                   </View>
                 ) : (
@@ -2161,12 +2717,181 @@ export default function ContractorRatesScreen() {
                   </TouchableOpacity>
                 )}
 
-                {!activeStateComplete && (
+                {!activeStateComplete ? (
                   <Text style={styles.footerIncompleteHint}>
                     Fill in every field above to continue.
                   </Text>
-                )}
+                ) : reviewBlockedNoChange && isLastWizardState ? (
+                  <Text style={styles.footerIncompleteHint}>
+                    Change at least one rate to enable Review & Sign.
+                  </Text>
+                ) : null}
               </View>
+              ) : (
+              <View style={styles.modalFooter}>
+                <View style={styles.modalFooterNoteRow}>
+                  <Shield
+                    size={14}
+                    color={COLORS.textMuted}
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text style={styles.modalFooterNote}>
+                    {!signatoryName.trim()
+                      ? "Enter your full legal name to enable submission."
+                      : !finalSignature
+                      ? "Please provide your signature above to enable submission."
+                      : !agreeTerms
+                      ? "Please accept the Terms & Conditions above to enable submission."
+                      : "Your request will be reviewed by the Staffoo admin team."}
+                  </Text>
+                </View>
+                <View style={styles.modalFooterButtonsRow}>
+                  <TouchableOpacity
+                    style={styles.saveExitBtn}
+                    onPress={() => setModalStep("rates")}
+                    activeOpacity={0.85}
+                    disabled={submitting}
+                  >
+                    <ArrowLeft
+                      size={15}
+                      color={COLORS.textSecondary}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.saveExitBtnText}>Back to Edit Rates</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.submitBtnModal,
+                      (!canSubmitSigned || submitting) && { opacity: 0.5 },
+                    ]}
+                    onPress={handleRequestSubmit}
+                    disabled={!canSubmitSigned || submitting}
+                    activeOpacity={0.85}
+                  >
+                    {submitting ? (
+                      <ActivityIndicator size="small" color="#fff" />
+                    ) : (
+                      <>
+                        <FileSignature
+                          size={15}
+                          color="#fff"
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text style={[styles.submitBtnText, { fontSize: 12.5 }]}>
+                          Acknowledge, Sign & Submit
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+              )}
+
+              {/* Resource Partner Terms & Conditions */}
+              <Modal
+                visible={termsModalVisible}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setTermsModalVisible(false)}
+              >
+                <View style={styles.tcOverlay}>
+                  <View style={styles.tcBox}>
+                    <LinearGradient
+                      colors={[COLORS.heroBg1, COLORS.primary]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.tcHeader}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.tcHeaderLabel}>
+                          RESOURCE PARTNER TERMS & CONDITIONS
+                        </Text>
+                        <Text style={styles.tcHeaderTitle}>
+                          {POLICY_CONTENT.contractor.title}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => setTermsModalVisible(false)}
+                        style={styles.closeBtn}
+                      >
+                        <X size={18} color="#fff" />
+                      </TouchableOpacity>
+                    </LinearGradient>
+
+                    <ScrollView
+                      style={{ flex: 1 }}
+                      contentContainerStyle={styles.tcScrollContent}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      <Text style={styles.tcBrand}>STAFFOO PLATFORM</Text>
+                      <Text style={styles.tcVersion}>
+                        {POLICY_CONTENT.contractor.version}
+                      </Text>
+                      <Text style={styles.tcIntro}>
+                        {POLICY_CONTENT.contractor.intro}
+                      </Text>
+
+                      {POLICY_CONTENT.contractor.sections.map((section, sIdx) => (
+                        <View key={sIdx} style={styles.tcSection}>
+                          <View style={styles.tcSectionHeader}>
+                            <View style={styles.tcSectionAccent} />
+                            <Text style={styles.tcSectionHeading}>
+                              {section.heading}
+                            </Text>
+                          </View>
+                          {section.items.map((item, iIdx) => (
+                            <View key={iIdx} style={styles.tcItem}>
+                              {item.title ? (
+                                <Text style={styles.tcItemTitle}>
+                                  {item.title}
+                                </Text>
+                              ) : null}
+                              <Text style={styles.tcItemBody}>{item.body}</Text>
+                              {item.bullets?.map((bullet, bIdx) => (
+                                <View key={bIdx} style={styles.tcBulletRow}>
+                                  <Text style={styles.tcBulletDot}>•</Text>
+                                  <Text style={styles.tcBulletText}>
+                                    {bullet}
+                                  </Text>
+                                </View>
+                              ))}
+                            </View>
+                          ))}
+                        </View>
+                      ))}
+
+                      <Text style={styles.tcFooterText}>
+                        Staffoo • Capital Services Pty Ltd (ABN 48 613 317 838)
+                      </Text>
+                    </ScrollView>
+
+                    <View style={styles.tcFooter}>
+                      <TouchableOpacity
+                        style={styles.saveExitBtn}
+                        onPress={() => setTermsModalVisible(false)}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.saveExitBtnText}>Close</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.submitBtnModal}
+                        onPress={() => {
+                          setAgreeTerms(true);
+                          setTermsModalVisible(false);
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Check
+                          size={15}
+                          color="#fff"
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text style={styles.submitBtnText}>I Agree</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              </Modal>
             </View>
           </View>
         </KeyboardAvoidingBase>
@@ -2373,6 +3098,58 @@ function KeyboardAvoidingBase({ children }: { children: React.ReactNode }) {
   return <View style={{ flex: 1 }}>{children}</View>;
 }
 
+/**
+ * Draws the name in a handwriting style on a hidden canvas and returns it as a
+ * transparent PNG data URL ("data:image/png;base64,...") – the same format the
+ * drawn signature uses.
+ */
+function AutoSignatureRenderer({
+  name,
+  onGenerated,
+}: {
+  name: string;
+  onGenerated: (dataUrl: string) => void;
+}) {
+  const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"></head><body style="margin:0">
+<canvas id="c" width="640" height="220"></canvas>
+<script>
+  var name = ${JSON.stringify(name)};
+  var c = document.getElementById('c');
+  var x = c.getContext('2d');
+  var fonts = '"Snell Roundhand","Apple Chancery","Brush Script MT","Segoe Script","Dancing Script",cursive';
+  var size = 96;
+  x.font = 'italic ' + size + 'px ' + fonts;
+  while (x.measureText(name).width > 590 && size > 26) {
+    size -= 4;
+    x.font = 'italic ' + size + 'px ' + fonts;
+  }
+  x.fillStyle = '#0b1b2b';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(name, 320, 110);
+  window.ReactNativeWebView.postMessage(c.toDataURL('image/png'));
+</script></body></html>`;
+
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
+    >
+      <WebView
+        originWhitelist={["*"]}
+        source={{ html }}
+        javaScriptEnabled
+        scrollEnabled={false}
+        style={{ width: 1, height: 1 }}
+        onMessage={(e) => {
+          const data = e.nativeEvent.data;
+          if (data && data.startsWith("data:image/png")) onGenerated(data);
+        }}
+      />
+    </View>
+  );
+}
+
 type RateInputCardProps = {
   title: string;
   time: string;
@@ -2446,6 +3223,417 @@ function RateInputCard({
 }
 
 const styles = StyleSheet.create({
+  // ── Step 2: Review & Sign ──
+  stepPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    marginLeft: 15,
+    marginTop: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    backgroundColor: "rgba(0,0,0,0.25)",
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  stepPillText: {
+    color: COLORS.primary,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+  },
+  declarationCard: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: COLORS.successBg,
+    borderWidth: 1,
+    borderColor: COLORS.successBorder,
+  },
+  declarationHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 8,
+  },
+  declarationTitle: {
+    flex: 1,
+    color: COLORS.success,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  declarationText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 19,
+  },
+  summaryCard: {
+    marginHorizontal: 16,
+    marginTop: 14,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  summaryHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 12,
+  },
+  summaryIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLORS.primaryGlow,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  summaryTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  summarySub: { color: COLORS.textSecondary, fontSize: 11, marginTop: 2 },
+  editRatesBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    backgroundColor: COLORS.cardAlt,
+  },
+  editRatesBtnText: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  summaryStateBox: {
+    marginTop: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    backgroundColor: COLORS.cardAlt,
+    overflow: "hidden",
+  },
+  summaryStateHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.cardBorder,
+  },
+  summaryStateLeft: { flexDirection: "row", alignItems: "center", gap: 6 },
+  summaryStateName: { color: COLORS.text, fontSize: 13.5, fontWeight: "800" },
+  summaryProposedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 14,
+    backgroundColor: COLORS.primaryGlow,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  summaryProposedText: {
+    color: COLORS.primary,
+    fontSize: 10.5,
+    fontWeight: "700",
+  },
+  summaryTableHead: {
+    flexDirection: "row",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.cardBorder,
+  },
+  summaryHeadText: {
+    flex: 1,
+    color: COLORS.textMuted,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  summaryCenter: { flex: 1, alignItems: "center" },
+  summaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.cardBorder,
+  },
+  summarySlotLabel: { color: COLORS.text, fontSize: 12.5, fontWeight: "700" },
+  summarySlotTime: { color: COLORS.textMuted, fontSize: 10.5, marginTop: 1 },
+  summaryMetroPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: COLORS.successBg,
+    borderWidth: 1,
+    borderColor: COLORS.successBorder,
+  },
+  summaryMetroText: { color: COLORS.success, fontSize: 12, fontWeight: "800" },
+  summaryRegPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: COLORS.infoBg,
+    borderWidth: 1,
+    borderColor: COLORS.infoBorder,
+  },
+  summaryRegText: { color: COLORS.info, fontSize: 12, fontWeight: "800" },
+  summaryNotesBox: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: COLORS.cardAlt,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  summaryNotesText: { color: COLORS.textSecondary, fontSize: 12.5 },
+  signCard: {
+    marginHorizontal: 16,
+    marginTop: 14,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  signTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 14,
+  },
+  signTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  reqStar: { color: COLORS.danger, fontWeight: "800" },
+  signLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
+    marginBottom: 6,
+  },
+  signNameInput: {
+    backgroundColor: COLORS.cardAlt,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: COLORS.text,
+    fontSize: 14,
+    marginBottom: 16,
+  },
+  signModeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  signToggle: {
+    flexDirection: "row",
+    padding: 3,
+    borderRadius: 12,
+    backgroundColor: COLORS.cardAlt,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  signToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+  },
+  signToggleBtnActive: { backgroundColor: COLORS.primary },
+  signToggleText: {
+    color: COLORS.textSecondary,
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  signToggleTextActive: { color: "#fff" },
+  signPad: {
+    height: 190,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  signAutoPad: { alignItems: "center", justifyContent: "center", padding: 12 },
+  signAutoImage: { width: "100%", height: "100%" },
+  signPlaceholder: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  signPlaceholderText: {
+    color: "#94A3B8",
+    fontSize: 12.5,
+    textAlign: "center",
+    paddingHorizontal: 20,
+  },
+  signClearBtn: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: "rgba(248,88,88,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(248,88,88,0.35)",
+  },
+  signClearText: { color: COLORS.danger, fontSize: 11, fontWeight: "700" },
+  termsRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    marginTop: 16,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: COLORS.textMuted,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  checkboxChecked: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  termsText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 12.5,
+    lineHeight: 19,
+  },
+  termsLink: {
+    color: COLORS.primary,
+    fontWeight: "800",
+    textDecorationLine: "underline",
+  },
+
+  // ── Resource Partner Terms & Conditions modal ──
+  tcOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(8,14,20,0.75)",
+    justifyContent: "flex-end",
+  },
+  tcBox: {
+    height: "90%",
+    backgroundColor: COLORS.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    overflow: "hidden",
+  },
+  tcHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    padding: 16,
+    paddingBottom: 14,
+  },
+  tcHeaderLabel: {
+    color: "rgba(255,255,255,0.75)",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  tcHeaderTitle: { color: "#fff", fontSize: 15, fontWeight: "800" },
+  tcScrollContent: { padding: 16, paddingBottom: 30 },
+  tcBrand: {
+    color: COLORS.primary,
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 1,
+  },
+  tcVersion: { color: COLORS.textMuted, fontSize: 11, marginTop: 4 },
+  tcIntro: {
+    color: COLORS.textSecondary,
+    fontSize: 12.5,
+    lineHeight: 20,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  tcSection: { marginTop: 18 },
+  tcSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 8,
+  },
+  tcSectionAccent: {
+    width: 3,
+    height: 16,
+    borderRadius: 2,
+    backgroundColor: COLORS.primary,
+  },
+  tcSectionHeading: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 13.5,
+    fontWeight: "800",
+  },
+  tcItem: {
+    backgroundColor: COLORS.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    padding: 12,
+    marginBottom: 8,
+  },
+  tcItemTitle: {
+    color: COLORS.text,
+    fontSize: 12.5,
+    fontWeight: "700",
+    marginBottom: 4,
+  },
+  tcItemBody: { color: COLORS.textSecondary, fontSize: 12, lineHeight: 19 },
+  tcBulletRow: { flexDirection: "row", gap: 8, marginTop: 6 },
+  tcBulletDot: { color: COLORS.primary, fontSize: 14, lineHeight: 19 },
+  tcBulletText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 19,
+  },
+  tcFooterText: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: 22,
+  },
+  tcFooter: {
+    flexDirection: "row",
+    gap: 10,
+    padding: 16,
+    backgroundColor: COLORS.card,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.cardBorder,
+  },
+
   safe: {
     flex: 1,
     backgroundColor: COLORS.background,

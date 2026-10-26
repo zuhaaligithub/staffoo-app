@@ -160,7 +160,7 @@
       "platforms": {
         "ios": {
           "podspecPath": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/@react-native-documents/picker/react-native-document-picker.podspec",
-          "version": "12.0.1",
+          "version": "12.0.2",
           "configurations": [],
           "scriptPhases": []
         },
@@ -199,6 +199,30 @@
             "RNGoogleSigninButtonComponentDescriptor"
           ],
           "cmakeListsPath": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/@react-native-google-signin/google-signin/android/build/generated/source/codegen/jni/CMakeLists.txt",
+          "cxxModuleCMakeListsModuleName": null,
+          "cxxModuleCMakeListsPath": null,
+          "cxxModuleHeaderName": null,
+          "isPureCxxDependency": false
+        }
+      }
+    },
+    "@react-native-ml-kit/text-recognition": {
+      "root": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/@react-native-ml-kit/text-recognition",
+      "name": "@react-native-ml-kit/text-recognition",
+      "platforms": {
+        "ios": {
+          "podspecPath": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/@react-native-ml-kit/text-recognition/RNMLKitTextRecognition.podspec",
+          "version": "2.0.0",
+          "configurations": [],
+          "scriptPhases": []
+        },
+        "android": {
+          "sourceDir": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/@react-native-ml-kit/text-recognition/android",
+          "packageImportPath": "import com.rnmlkit.textrecognition.TextRecognitionPackage;",
+          "packageInstance": "new TextRecognitionPackage()",
+          "buildTypes": [],
+          "componentDescriptors": [],
+          "cmakeListsPath": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/@react-native-ml-kit/text-recognition/android/build/generated/source/codegen/jni/CMakeLists.txt",
           "cxxModuleCMakeListsModuleName": null,
           "cxxModuleCMakeListsPath": null,
           "cxxModuleHeaderName": null,
@@ -678,6 +702,31 @@
             "RNPDFPdfViewComponentDescriptor"
           ],
           "cmakeListsPath": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/react-native-pdf/android/build/generated/source/codegen/jni/CMakeLists.txt",
+          "cxxModuleCMakeListsModuleName": null,
+          "cxxModuleCMakeListsPath": null,
+          "cxxModuleHeaderName": null,
+          "isPureCxxDependency": false
+        }
+      }
+    },
+    "react-native-pdf-thumbnail": {
+      "root": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/react-native-pdf-thumbnail",
+      "name": "react-native-pdf-thumbnail",
+      "platforms": {
+        "ios": {
+          "podspecPath": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/react-native-pdf-thumbnail/react-native-pdf-thumbnail.podspec",
+          "version": "2.0.0",
+          "configurations": [],
+          "scriptPhases": []
+        },
+        "android": {
+          "sourceDir": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/react-native-pdf-thumbnail/android",
+          "packageImportPath": "import org.songsterq.pdfthumbnail.PdfThumbnailPackage;",
+          "packageInstance": "new PdfThumbnailPackage()",
+          "buildTypes": [],
+          "libraryName": "PdfThumbnailSpec",
+          "componentDescriptors": [],
+          "cmakeListsPath": "/Users/test/Desktop/infomatic/staffooApp/staffoo-app/node_modules/react-native-pdf-thumbnail/android/build/generated/source/codegen/jni/CMakeLists.txt",
           "cxxModuleCMakeListsModuleName": null,
           "cxxModuleCMakeListsPath": null,
           "cxxModuleHeaderName": null,

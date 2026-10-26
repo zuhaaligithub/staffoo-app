@@ -933,7 +933,9 @@ export default function InductionQuestionsScreen() {
 
     try {
       setSubmitting(true);
+
       const token = await AsyncStorage.getItem("@auth_token");
+
       if (!token) {
         showAlert("Session Expired", "Please login again", "error");
         return;
@@ -945,6 +947,16 @@ export default function InductionQuestionsScreen() {
       submitFormData.append("guard_id", userId);
       submitFormData.append("marks", marks.toString());
       submitFormData.append("questionnaire_id", routeInductionId.toString());
+
+      // Console: Submit induction payload
+      console.log("========== SUBMIT INDUCTION API ==========");
+      console.log("URL:", `${BASE_URL}/submit-guard-questionnaire`);
+      console.log("METHOD: POST");
+      console.log("PAYLOAD:", {
+        guard_id: userId,
+        marks: marks.toString(),
+        questionnaire_id: routeInductionId.toString(),
+      });
 
       const submitResponse = await fetch(
         `${BASE_URL}/submit-guard-questionnaire`,
@@ -960,19 +972,39 @@ export default function InductionQuestionsScreen() {
 
       const submitData = await submitResponse.json();
 
+      console.log("SUBMIT RESPONSE STATUS:", submitResponse.status);
+      console.log("SUBMIT RESPONSE DATA:", submitData);
+
       if (submitData.success) {
         const statusFormData = new FormData();
         statusFormData.append("guard_id", userId);
         statusFormData.append("id", questionnaireId?.toString() || "1");
 
-        await fetch(`${BASE_URL}/update-induction-read-status`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/json",
-          },
-          body: statusFormData,
+        // Console: Update induction read status payload
+        console.log("========== UPDATE READ STATUS API ==========");
+        console.log("URL:", `${BASE_URL}/update-induction-read-status`);
+        console.log("METHOD: POST");
+        console.log("PAYLOAD:", {
+          guard_id: userId,
+          id: questionnaireId?.toString() || "1",
         });
+
+        const statusResponse = await fetch(
+          `${BASE_URL}/update-induction-read-status`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: "application/json",
+            },
+            body: statusFormData,
+          },
+        );
+
+        const statusData = await statusResponse.json();
+
+        console.log("STATUS RESPONSE CODE:", statusResponse.status);
+        console.log("STATUS RESPONSE DATA:", statusData);
 
         if (marks > 80) {
           showAlert(
@@ -1253,7 +1285,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
-    paddingTop:20
+    paddingTop: 20,
   },
   center: {
     flex: 1,
@@ -1354,7 +1386,7 @@ const styles = StyleSheet.create({
     padding: 20,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: '#8c8a8add',
+    borderColor: "#8c8a8add",
   },
   questionTypeRow: {
     marginBottom: 12,
@@ -1411,7 +1443,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderWidth: 1.5,
-  borderColor: '#434242dd',
+    borderColor: "#434242dd",
   },
   optionCardSelected: {
     borderColor: COLORS.primary,

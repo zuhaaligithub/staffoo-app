@@ -136,7 +136,7 @@ export default function MessageScreen({ navigation }: Props) {
 
       const token = await AsyncStorage.getItem("@auth_token");
 
-      const response = await fetch(`${BASE_URL}/admin`, {
+      const response = await fetch(`${BASE_URL}/admin/support-admin`, {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: "application/json",

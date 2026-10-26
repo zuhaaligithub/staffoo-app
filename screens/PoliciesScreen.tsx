@@ -52,7 +52,7 @@ const COLORS = {
 /* ────────────────────────────────────────────────
    POLICY CONTENT
 ──────────────────────────────────────────────── */
-const POLICY_CONTENT: Record<
+export const POLICY_CONTENT: Record<
   UserType,
   {
     title: string;

@@ -31,7 +31,26 @@ import ProfileScreen from "./ProfileScreen";
 import AvailableJobsScreen from "./AvailableJobsScreen";
 import AcceptedJobsScreen from "./AcceptedJobsScreen";
 import { BASE_URL, getUserProfile } from "../services/authApi";
-import { useFocusEffect, useRoute } from "@react-navigation/native";
+import {
+  useFocusEffect,
+  useRoute,
+  useNavigation,
+} from "@react-navigation/native";
+import InstructionsModal from "./InstructionsModal";
+import {
+  CopilotProvider,
+  CopilotStep,
+  walkthroughable,
+  useCopilot,
+} from "react-native-copilot";
+import TourTooltip, { TOUR_CARD_COLOR } from "./TourTooltip";
+import {
+  tourStore,
+  useTourPhase,
+  TAB_TOUR_TEXT,
+} from "./tour";
+
+const CopilotTouchable = walkthroughable(TouchableOpacity);
 import CreateJobScreen from "./CreateJobScreen";
 import ReviewConfirmScreen from "./ReviewConfirmScreen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -67,6 +86,8 @@ function CustomTabBar({
   availableJobsCount,
 }: any) {
   const insets = useSafeAreaInsets();
+  const tourPhase = useTourPhase();
+  const { copilotEvents } = useCopilot();
   const translateY = React.useRef(new Animated.Value(0)).current;
   const opacity = React.useRef(new Animated.Value(1)).current;
   const [hidden, setHidden] = useState(false);
@@ -120,6 +141,23 @@ function CustomTabBar({
       hideSub.remove();
     };
   }, []);
+
+  // Tour: when the tab-bar phase is finished, move on to the Profile cards
+  useEffect(() => {
+    const onStop = () => {
+      if (tourStore.phase === "main" && tourStore.finished) {
+        tourStore.finished = false;
+        navigation.navigate("Profile");
+        tourStore.requestProfile();
+      } else {
+        tourStore.reset();
+      }
+    };
+    copilotEvents.on("stop", onStop);
+    return () => {
+      copilotEvents.off("stop", onStop);
+    };
+  }, [copilotEvents, navigation]);
 
   const userType = userData?.user_type ?? null;
   const isStaffooStaff = Number(userData?.user_id) === 1;
@@ -196,6 +234,8 @@ function CustomTabBar({
       : customerTabs;
 
   const currentRouteName = state.routes[state.index]?.name;
+  // let the tour know which tab the user is on (so it can guide the right one)
+  tourStore.currentTab = currentRouteName;
 
   return (
     <>
@@ -211,7 +251,7 @@ function CustomTabBar({
         ]}
       >
         <View style={styles.bottomTab}>
-          {visibleTabs.map((tab: any) => {
+          {visibleTabs.map((tab: any, tabIndex: number) => {
             const isFocused = currentRouteName === tab.name;
             const accessible = canAccess(tab.name);
             const iconColor =
@@ -224,22 +264,28 @@ function CustomTabBar({
             if (tab.isAdd) {
               return (
                 <View key={tab.name} style={styles.addButtonContainer}>
-                  <TouchableOpacity
-                    style={styles.floatingAddButton}
-                    onPress={() => handlePress(tab.name, isFocused)}
-                    activeOpacity={0.9}
+                  <CopilotStep
+                    name={`tab-${tab.name}`}
+                    order={10 + tabIndex}
+                    text={TAB_TOUR_TEXT[tab.name] || tab.label}
+                    active={tourPhase === "main"}
                   >
-                    <View style={styles.floatingInner}>
-                      <Plus size={32} color="#fff" strokeWidth={2.8} />
-                    </View>
-                  </TouchableOpacity>
+                    <CopilotTouchable
+                      style={styles.floatingAddButton}
+                      onPress={() => handlePress(tab.name, isFocused)}
+                      activeOpacity={0.9}
+                    >
+                      <View style={styles.floatingInner}>
+                        <Plus size={32} color="#fff" strokeWidth={2.8} />
+                      </View>
+                    </CopilotTouchable>
+                  </CopilotStep>
                 </View>
               );
             }
 
-            return (
-              <TouchableOpacity
-                key={tab.name}
+            const tabItem = (
+              <CopilotTouchable
                 style={styles.tabItem}
                 onPress={() => handlePress(tab.name, isFocused)}
               >
@@ -268,7 +314,19 @@ function CustomTabBar({
                 >
                   {tab.label}
                 </Text>
-              </TouchableOpacity>
+              </CopilotTouchable>
+            );
+
+            return (
+              <CopilotStep
+                key={tab.name}
+                name={`tab-${tab.name}`}
+                order={10 + tabIndex}
+                text={TAB_TOUR_TEXT[tab.name] || tab.label}
+                active={tourPhase === "main"}
+              >
+                {tabItem}
+              </CopilotStep>
             );
           })}
         </View>
@@ -329,8 +387,81 @@ function CustomTabBar({
   );
 }
 
+/** Tooltip wrapper: transparent, full width with side gutters */
+const tourTooltipStyle = {
+  backgroundColor: "transparent",
+  paddingTop: 0,
+  paddingHorizontal: 0,
+  borderRadius: 18,
+  overflow: "visible" as const,
+  left: 16,
+  right: 16,
+  maxWidth: undefined,
+};
+
+/** Rounded spotlight cut-out with a little breathing room (svg overlay) */
+const roundedSpotlightPath = ({ size, position, canvasSize }: any) => {
+  const PAD = 6;
+  const R = 18;
+  const x = position.x._value - PAD;
+  const y = position.y._value - PAD;
+  const w = size.x._value + PAD * 2;
+  const h = size.y._value + PAD * 2;
+  return (
+    `M0,0H${canvasSize.x}V${canvasSize.y}H0V0Z` +
+    `M${x + R},${y}H${x + w - R}Q${x + w},${y} ${x + w},${y + R}` +
+    `V${y + h - R}Q${x + w},${y + h} ${x + w - R},${y + h}` +
+    `H${x + R}Q${x},${y + h} ${x},${y + h - R}` +
+    `V${y + R}Q${x},${y} ${x + R},${y}Z`
+  );
+};
+
 export default function MainTabs() {
+  const insets = useSafeAreaInsets();
+
+  // react-native-copilot always subtracts the status-bar height from the
+  // highlighted element on Android. That is only correct when the app window
+  // is translucent but the tour overlay is not (older Android). On phones where
+  // the app is edge-to-edge (Android 15+) or sits below the status bar
+  // (insets.top === 0) the subtraction pushes the spotlight + tooltip UP, so
+  // the tooltip covers half of the card. Telling copilot the status bar is
+  // already counted fixes the position on those phones and keeps older ones as is.
+  const statusBarAlreadyCounted =
+    Platform.OS === "android" &&
+    (insets.top === 0 || Number(Platform.Version) >= 35);
+
+  return (
+    <CopilotProvider
+      androidStatusBarVisible={statusBarAlreadyCounted}
+      tooltipComponent={TourTooltip}
+      stepNumberComponent={() => null}
+      backdropColor="rgba(2,8,16,0.82)"
+      arrowColor={TOUR_CARD_COLOR}
+      arrowSize={9}
+      margin={12}
+      // The tooltip card draws its own background, so the library's default
+      // white box / padding is removed (this was the "half outside" look).
+      tooltipStyle={tourTooltipStyle}
+      svgMaskPath={roundedSpotlightPath}
+      // NOTE: no verticalOffset – it shifted the highlight ~24px down on
+      // Android, so the spotlight only covered half of the card.
+      stopOnOutsideClick={false}
+      animated
+    >
+      <MainTabsContent />
+    </CopilotProvider>
+  );
+}
+
+function MainTabsContent() {
   const route = useRoute<any>();
+  const { start, stop } = useCopilot();
+  const startTourRef = React.useRef(start);
+  startTourRef.current = start; // always the latest copy (fresh steps)
+  const stopTourRef = React.useRef(stop);
+  stopTourRef.current = stop;
+  const tourPhase = useTourPhase();
+  const rootNavigation = useNavigation<any>();
   const [availableJobsCount, setAvailableJobsCount] = useState(0);
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -403,6 +534,40 @@ export default function MainTabs() {
     }, [fetchUserData, fetchAvailableJobsCount]),
   );
 
+  // ───────── Tour guide: stays on until the profile is active ─────────
+  // Customers have no activation step, so they only get the first-time tour.
+  const needsGuide =
+    !loading && !!userData && userData.user_type !== "customer"
+      ? userData.is_active !== true
+      : false;
+
+  /** Starts the guide on whichever tab the user is currently on */
+  const launchTour = useCallback(() => {
+    if (tourStore.currentTab === "Profile") {
+      // already on Profile → guide the profile cards directly
+      tourStore.finished = false;
+      tourStore.requestProfile();
+    } else {
+      tourStore.begin();
+      setTimeout(() => startTourRef.current(), 700);
+    }
+  }, []);
+
+  // The user became active → the guide is no longer needed, stop it for good.
+  const wasNeedingGuide = React.useRef(false);
+  useEffect(() => {
+    if (wasNeedingGuide.current && !needsGuide && !loading) {
+      if (tourStore.phase !== "idle") {
+        try {
+          stopTourRef.current();
+        } catch {}
+        tourStore.reset();
+      }
+    }
+    if (needsGuide) wasNeedingGuide.current = true;
+    else if (!loading) wasNeedingGuide.current = false;
+  }, [needsGuide, loading]);
+
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -420,6 +585,7 @@ export default function MainTabs() {
     route.params?.screen || (isFullyAccessible ? "Home" : "Profile");
 
   return (
+    <View style={{ flex: 1 }}>
     <Tab.Navigator
       initialRouteName={initialTab}
       tabBar={(props) => (
@@ -455,6 +621,23 @@ export default function MainTabs() {
         options={{ tabBarButton: () => null }}
       />
     </Tab.Navigator>
+    <InstructionsModal
+      userType={userData?.user_type}
+      userId={userData?.user_id}
+      onOpenGuide={() =>
+        rootNavigation.navigate("HowToUse", { userType: userData?.user_type })
+      }
+      isActive={
+        userData?.user_type === "customer" ? true : userData?.is_active === true
+      }
+      onGotIt={(isFirstTime) => {
+        // Inactive users get the tour every time (refresh / re-login) until
+        // their profile is active. Others only get it the first time.
+        if (!isFirstTime && !needsGuide) return;
+        launchTour();
+      }}
+    />
+    </View>
   );
 }
 

@@ -1358,6 +1358,11 @@ import {
   Timer,
 } from "lucide-react-native";
 import BrandLoader from "./BrandLoader";
+import { CopilotStep, walkthroughable } from "react-native-copilot";
+import { useTourPhase } from "./tour";
+
+const CopilotTouchable = walkthroughable(TouchableOpacity);
+const CopilotView = walkthroughable(View);
 
 const { width } = Dimensions.get("window");
 
@@ -1464,6 +1469,7 @@ const getJobStatusInfo = (
   };
 };
 export default function HomeScreen({ navigation }: any) {
+  const tourPhase = useTourPhase();
   const [sites, setSites] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
@@ -1914,7 +1920,8 @@ export default function HomeScreen({ navigation }: any) {
 
       {/* Fixed Header */}
       <View style={styles.header}>
-        <TouchableOpacity
+        <CopilotStep name="home-profile" order={1} text="Tap your photo to open and edit your profile details." active={tourPhase === "main"}>
+<CopilotTouchable
           style={styles.avatarBox}
           onPress={() => navigation.navigate("ProfileSetup")}
           activeOpacity={0.85}
@@ -1938,7 +1945,8 @@ export default function HomeScreen({ navigation }: any) {
               </Text>
             </View>
           </View>
-        </TouchableOpacity>
+        </CopilotTouchable>
+</CopilotStep>
 
         {canSeeJobNotifications && (
           <TouchableOpacity
@@ -2017,7 +2025,8 @@ export default function HomeScreen({ navigation }: any) {
               <Text style={styles.overviewText}>Overview</Text>
             </View>
           )}
-          <View style={styles.statsGrid}>
+          <CopilotStep name="home-stats" order={2} text="Your overview - jobs and shift numbers update here." active={tourPhase === "main"}>
+<CopilotView style={styles.statsGrid}>
             {/* Show all 4 cards for Staffoo staff (user_id === 1) AND contractors */}
             {(user?.user_id === 1 ||
               user?.id === 1 ||
@@ -2081,7 +2090,8 @@ export default function HomeScreen({ navigation }: any) {
                 </View>
               </>
             )}
-          </View>
+          </CopilotView>
+</CopilotStep>
 
           {(userType === "staff" || userType === "contractor") && (
             <TouchableOpacity

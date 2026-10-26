@@ -144,7 +144,7 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
     }
   };
 
-  const fetchInductions = async (userId: string, token: string) => {
+const fetchInductions = async (userId: string, token: string) => {
     try {
       const response = await fetch(`${BASE_URL}/get-questionnaire/${userId}`, {
         method: "GET",
@@ -160,9 +160,10 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
         !Array.isArray(data.data) ||
         data.data.length === 0
       ) {
-        setInductions([]); // important
+        setInductions([]);
         return;
       }
+
       const formatted = data.data
         .sort(
           (a: any, b: any) =>
@@ -173,6 +174,8 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
           title: item.title,
           subtitle: item.sub_heading?.[0] || "",
           status: item.status || "pending",
+          // ✅ NEW: capture the score from the API
+          marks: item.marks ?? item.score ?? null,
           questions: item.questionnaire?.length || 0,
           date: item.created_at
             ? new Date(item.created_at).toLocaleDateString("en-AU", {
@@ -219,6 +222,7 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
 };
   const renderInductionItem = ({ item }: { item: any }) => {
     const done = isCompleted(item.status);
+    const score = item.marks != null ? Math.round(Number(item.marks)) : 100;
 
     return (
       <TouchableOpacity
@@ -233,10 +237,10 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
 
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>{capitalizeText(item.title)}</Text>
-
             <Text style={styles.cardDate}>{item.date}</Text>
           </View>
 
+          {/* ✅ UPDATED STATUS BADGE – matches web style */}
           <View
             style={[
               styles.statusBadge,
@@ -246,12 +250,10 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
             <Text
               style={[
                 styles.statusText,
-                {
-                  color: done ? "#22c55e" : "#f59e0b",
-                },
+                { color: done ? "#22c55e" : "#f59e0b" },
               ]}
             >
-              {done ? "Completed" : "Pending"}
+              {done ? `PASSED (${score}/100)` : "PENDING"}
             </Text>
           </View>
         </View>
@@ -261,13 +263,12 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
         <View style={styles.cardFooter}>
           <View style={styles.questionsBox}>
             <FileQuestion size={18} color={COLORS.primary} />
-
             <Text style={styles.questionsText}>
-              {item.questions} {item.questions === 1 ? "Question" : "Questions"}
+              {item.questions}{" "}
+              {item.questions === 1 ? "Question" : "Questions"}
             </Text>
           </View>
 
-          {/* Only show Start button for pending */}
           {!done && (
             <TouchableOpacity
               style={styles.actionButton}
@@ -296,10 +297,14 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
     );
   }
 
-  const recentDone = recentInduction
+const recentDone = recentInduction
     ? isCompleted(recentInduction.status)
     : false;
 
+  const recentScore =
+    recentInduction?.marks != null
+      ? Math.round(Number(recentInduction.marks))
+      : 100;
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#fff" />
@@ -348,82 +353,75 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
           </TouchableOpacity>
         </View>
 
-        {recentInduction && (
-          <TouchableOpacity
-            activeOpacity={0.9}
-            style={styles.heroCard}
-            onPress={() => handleStartInduction(recentInduction)}
-          >
-            <View style={styles.heroTop}>
-              <View style={styles.heroIcon}>
-                <Award
-                  size={30}
-                  color={recentDone ? "#22c55e" : COLORS.primary}
-                />
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={styles.heroSmall}>
-                  {recentDone ? "Latest Completed" : "Recently Added"}
-                </Text>
-
-                <Text style={styles.heroTitle}>
-                  {capitalizeText(recentInduction.title)}
-                </Text>
-
-                <Text style={styles.heroDate}>{recentInduction.date}</Text>
-              </View>
-
-              {recentDone && <CheckCircle size={28} color="#22c55e" />}
+       {/* {recentInduction && (
+        <TouchableOpacity
+          activeOpacity={0.9}
+          style={styles.heroCard}
+          onPress={() => handleStartInduction(recentInduction)}
+        >
+          <View style={styles.heroTop}>
+            <View style={styles.heroIcon}>
+              <Award
+                size={30}
+                color={recentDone ? "#22c55e" : COLORS.primary}
+              />
             </View>
 
-            <View style={styles.heroDivider} />
-
-            <View style={styles.heroStatsRow}>
-              <View style={styles.heroStatBox}>
-                <Text style={styles.heroStatValue}>
-                  {recentInduction.questions}
-                </Text>
-
-                <Text style={styles.heroStatLabel}>
-                  {recentInduction.questions === 1 ? "Question" : "Questions"}
-                </Text>
-              </View>
-
-              <View style={styles.heroStatBox}>
-                <Text
-                  style={[
-                    styles.heroStatValue,
-                    {
-                      color: recentDone ? "#22c55e" : "#f59e0b",
-                    },
-                  ]}
-                >
-                  {recentDone ? "Done" : "Pending"}
-                </Text>
-
-                <Text style={styles.heroStatLabel}>Status</Text>
-              </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.heroSmall}>
+                {recentDone ? "Latest Completed" : "Recently Added"}
+              </Text>
+              <Text style={styles.heroTitle}>
+                {capitalizeText(recentInduction.title)}
+              </Text>
+              <Text style={styles.heroDate}>{recentInduction.date}</Text>
             </View>
 
-            {!recentDone ? (
-              <TouchableOpacity
-                style={styles.heroButton}
-                onPress={() => handleStartInduction(recentInduction)}
+            {recentDone && <CheckCircle size={28} color="#22c55e" />}
+          </View>
+
+          <View style={styles.heroDivider} />
+
+          <View style={styles.heroStatsRow}>
+            <View style={styles.heroStatBox}>
+              <Text style={styles.heroStatValue}>
+                {recentInduction.questions}
+              </Text>
+              <Text style={styles.heroStatLabel}>
+                {recentInduction.questions === 1 ? "Question" : "Questions"}
+              </Text>
+            </View>
+
+            <View style={styles.heroStatBox}>
+              <Text
+                style={[
+                  styles.heroStatValue,
+                  { color: recentDone ? "#22c55e" : "#f59e0b" },
+                ]}
               >
-                <Text style={styles.heroButtonText}>Continue Induction →</Text>
-              </TouchableOpacity>
-            ) : (
-              <View style={styles.completedHeroBadge}>
-                <CheckCircle size={16} color="#22c55e" />
+                {recentDone ? `PASSED (${recentScore}/100)` : "Pending"}
+              </Text>
+              <Text style={styles.heroStatLabel}>Status</Text>
+            </View>
+          </View>
 
-                <Text style={styles.completedHeroText}>
-                  Completed Successfully
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        )}
+          {!recentDone ? (
+            <TouchableOpacity
+              style={styles.heroButton}
+              onPress={() => handleStartInduction(recentInduction)}
+            >
+              <Text style={styles.heroButtonText}>Continue Induction →</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.completedHeroBadge}>
+              <CheckCircle size={16} color="#22c55e" />
+              <Text style={styles.completedHeroText}>
+                Completed Successfully · {recentScore}/100
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      )} */}
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -986,24 +984,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
 
-  statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
 
-  completedBadge: {
-    backgroundColor: "rgba(34,197,94,.15)",
-  },
-
-  pendingBadge: {
-    backgroundColor: "rgba(245,158,11,.15)",
-  },
-
-  statusText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
 
   cardDivider: {
     height: 1,
@@ -1112,5 +1093,21 @@ modalStartText: {
   color: "#fff",
   fontWeight: "800",
   fontSize: 14,
+},
+statusBadge: {
+  paddingHorizontal: 10,
+  paddingVertical: 5,
+  borderRadius: 20,
+},
+completedBadge: {
+  backgroundColor: "rgba(34,197,94,0.15)",
+},
+pendingBadge: {
+  backgroundColor: "rgba(245,158,11,0.15)",
+},
+statusText: {
+  fontSize: 11,
+  fontWeight: "700",
+  letterSpacing: 0.3,
 },
 });

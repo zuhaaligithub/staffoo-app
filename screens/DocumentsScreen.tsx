@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -32,12 +32,33 @@ import {
   AlertCircle,
   IdCard,
   CheckCircle2,
+  Image as ImageIcon,
 } from "lucide-react-native";
 import Toast from "react-native-toast-message";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { BASE_URL, getUserProfile, uploadFile } from "../services/authApi";
 import { launchImageLibrary } from "react-native-image-picker";
+import {
+  pick as pickDocument,
+  keepLocalCopy,
+  types as pickerTypes,
+  isErrorWithCode,
+  errorCodes as pickerErrorCodes,
+} from "@react-native-documents/picker";
+import RNFS from "react-native-fs";
+import FileViewer from "react-native-file-viewer";
+import {
+  extractDocumentText,
+  textContainsDocumentNumber,
+  textContainsDate,
+  textHasAnyDate,
+  toDateKey,
+} from "./utils/documentOcr";
+import {
+  evaluateDocumentText,
+  resolveDocumentTypeKey,
+} from "./utils/documentValidationRules";
 import LinearGradient from "react-native-linear-gradient";
 import DateTimePicker from "@react-native-community/datetimepicker";
 
@@ -79,7 +100,8 @@ const THEME = {
   success: "#2ec4b6",
 };
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+const MAX_FILE_SIZE_LABEL = "10MB";
 const DOC_NO_MAX = 20;
 
 const ALLOWED_FILE_TYPES = [
@@ -191,10 +213,57 @@ const isImageFile = (
   return /\.(jpg|jpeg|png|gif|webp)$/i.test(fileStr);
 };
 
+// Folder the server REALLY stores uploads in. Learned from the upload response
+// (and remembered), because the saved record only keeps the file name.
+let learnedFileBase: string | null = null;
+
+const dirOf = (url: string): string => url.slice(0, url.lastIndexOf("/") + 1);
+
+/** True when the server really serves this file (HTTP 2xx) */
+const remoteFileExists = async (url: string): Promise<boolean> => {
+  try {
+    const r = await fetch(url, { method: "GET", headers: { Range: "bytes=0-0" } });
+    console.log("remoteFileExists", r.status, url);
+    return r.status >= 200 && r.status < 300;
+  } catch (e) {
+    console.log("remoteFileExists error", url, e);
+    return false;
+  }
+};
+
+const safeDecode = (v: string): string => {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+};
+
+/**
+ * Makes a file name safe for upload: no spaces, brackets or symbols, so the
+ * server never has to URL-encode it (e.g. "A B.pdf" → "A_B.pdf").
+ */
+const toSafeFileName = (name?: string | null): string => {
+  const raw = (name || "file").trim();
+  const dot = raw.lastIndexOf(".");
+  const ext =
+    dot > 0 ? raw.slice(dot).toLowerCase().replace(/[^a-z0-9.]/g, "") : "";
+  const base =
+    (dot > 0 ? raw.slice(0, dot) : raw)
+      .replace(/[^A-Za-z0-9_-]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "document";
+  return `${base}${ext}`;
+};
+
 const getFileUrl = (file?: string | null): string | null => {
   if (!file) return null;
   if (file.startsWith("http") || file.startsWith("file://")) return file;
-  return `${FILE_BASE_URL}${file}`;
+  // Normalise: names saved as "A%20B.pdf" or "A B.pdf" both become "A%20B.pdf"
+  const path = file
+    .split("/")
+    .map((seg) => encodeURIComponent(safeDecode(seg)))
+    .join("/");
+  return `${learnedFileBase || FILE_BASE_URL}${path}`;
 };
 
 const getExpiryStatus = (
@@ -204,6 +273,8 @@ const getExpiryStatus = (
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const expiry = new Date(expiryStr);
+  // text value (e.g. "current, pending renewal") – not a date, no badge
+  if (isNaN(expiry.getTime())) return "none";
   expiry.setHours(0, 0, 0, 0);
   const diffDays = Math.ceil(
     (expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
@@ -223,10 +294,31 @@ const formatAUDate = (dateSource?: string | Date | null): string => {
     return `${day}/${month}/${year}`;
   }
 
-  const [year, month, day] = dateSource.split("-");
+  // Only real YYYY-MM-DD dates are reformatted – any other text value
+  // (e.g. "current, pending renewal") is shown exactly as it is.
+  if (!/^\d{4}-\d{1,2}-\d{1,2}/.test(dateSource.trim())) return dateSource;
+  const [year, month, day] = dateSource.trim().slice(0, 10).split("-");
   if (!year || !month || !day) return dateSource;
   return `${day}/${month}/${year}`;
 };
+
+/** White Card has no expiry field — it is always saved with this fixed date,
+ *  in the same YYYY-MM-DD format the API already gets. */
+const WHITE_CARD_FIXED_EXPIRY = "2030-05-05"; // 5 May 2030
+
+const isWhiteCardDoc = (
+  value?: string | null,
+  label?: string | null,
+): boolean => resolveDocumentTypeKey(value || "", label || "") === "white_card";
+
+/** Working With Children Check (WWCC) is exempt from the file-content,
+ *  document-number and expiry-date match checks. Every other document keeps
+ *  the restriction. */
+const isWwccDoc = (
+  value?: string | null,
+  label?: string | null,
+): boolean =>
+  resolveDocumentTypeKey(value || "", label || "") === "working_with_children";
 
 const isVerifiableDocType = (opts: {
   label?: string | null;
@@ -318,7 +410,7 @@ const LazyImage = ({ uri, style }: { uri: string; style: any }) => {
       <Image
         source={{ uri }}
         style={[style, { position: "absolute", top: 0, left: 0 }]}
-        resizeMode="cover"
+        resizeMode="contain"
         onLoadStart={() => {
           setLoading(true);
           setError(false);
@@ -393,11 +485,35 @@ export default function DocumentsScreen({ navigation }: Props) {
   const [visaGrantNumber, setVisaGrantNumber] = useState("");
   const [visaGrantNumberError, setVisaGrantNumberError] = useState("");
   const [expirationDate, setExpirationDate] = useState<Date | null>(null);
+  // Expiry saved as plain text (not a date), e.g. "current, pending renewal"
+  const [expiryText, setExpiryText] = useState("");
   const [showExpiryPicker, setShowExpiryPicker] = useState(false);
   const [selectedFile, setSelectedFile] = useState<any>(null);
   const [uploadedFilePath, setUploadedFilePath] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  // true while the file's contents are being read & checked (Resource Partner)
+  const [checkingContent, setCheckingContent] = useState(false);
+  // Custom dialogs (replace the native Alert.alert)
+  const [sourceDialogVisible, setSourceDialogVisible] = useState(false);
+  const [warningDialog, setWarningDialog] = useState<{
+    title: string;
+    message: string;
+    retry?: () => void;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
+  // Text read (OCR) from the file picked in the modal – used to confirm the
+  // typed document number really appears inside the uploaded photo / PDF
+  const scannedTextRef = useRef<string>("");
+  // Number that was saved before an edit started (skip re-check if unchanged)
+  const originalDocNoRef = useRef<string>("");
+  // true when the last number check really compared the number with the file
+  const numberMatchedRef = useRef<boolean>(false);
+  // Expiry date (YYYY-MM-DD) saved before an edit started (skip re-check if unchanged)
+  const originalExpiryRef = useRef<string>("");
+  // true when the last expiry check really found the date inside the file
+  const expiryMatchedRef = useRef<boolean>(false);
+  // File text read during the current Save (so the file is scanned only once)
+  const fileTextCacheRef = useRef<string | null>(null);
   const [uploadedDocuments, setUploadedDocuments] = useState<Document[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [userId, setUserId] = useState<string | number | null>(null);
@@ -504,6 +620,23 @@ export default function DocumentsScreen({ navigation }: Props) {
   const isStaff =
     (userProfile?.user_type || "").toLowerCase().trim() === "staff";
 
+  /** Key of the 3 documents every contractor shares across all states */
+  const commonDocKey = (name?: string): string | null => {
+    const key = normalizeDocKey(name);
+    if (key.includes("public liability")) return "public_liability";
+    if (key.includes("asic")) return "asic_report";
+    if (key.includes("security") && key.includes("member"))
+      return "security_membership";
+    return null;
+  };
+
+  /** Documents of one state tab, WITHOUT the 3 common documents */
+  const getStateSpecificDocs = (docs: Document[], category: string | null) =>
+    docs.filter(
+      (d) =>
+        d.document_category === category && !isSharedDocumentType(d.document_name),
+    );
+
   /**
    * A document type requires the "Verify" flow when:
    *  - it's in the always-verifiable list (visa, security license), OR
@@ -561,6 +694,47 @@ export default function DocumentsScreen({ navigation }: Props) {
     return STATE_TAB_CONFIG.filter((tab) => allowedCodes.includes(tab.code));
   }, [isContractor, userProfile?.states_allowed]);
 
+  /** Common documents are shown ONCE – on the first state tab only */
+  const commonHostCategory = contractorStateTabs[0]?.category ?? null;
+
+  /**
+   * One entry per common document (Public Liability, ASIC Report, Security
+   * Industry Membership Certificate). Prefers the copy that already has a file.
+   */
+  const commonDocuments = useMemo((): Document[] => {
+    if (!isContractor) return [];
+    const order = ["public_liability", "asic_report", "security_membership"];
+    const byKey = new Map<string, Document>();
+    uploadedDocuments.forEach((d) => {
+      const k = commonDocKey(d.document_name);
+      if (!k) return;
+      const hasFile = !!(d.file && String(d.file).trim());
+      const isHost = d.document_category === commonHostCategory;
+      const cur = byKey.get(k);
+      if (!cur) {
+        byKey.set(k, d);
+        return;
+      }
+      const curHasFile = !!(cur.file && String(cur.file).trim());
+      const curIsHost = cur.document_category === commonHostCategory;
+      // Prefer a copy that has a file; between equals prefer the first-state row
+      // so the same row is always the one shown and edited.
+      if (
+        (hasFile && !curHasFile) ||
+        (hasFile === curHasFile && isHost && !curIsHost)
+      ) {
+        byKey.set(k, d);
+      }
+    });
+    return order.map((k) => byKey.get(k)).filter(Boolean) as Document[];
+  }, [isContractor, uploadedDocuments, commonHostCategory]);
+
+  const commonUploadedCount = commonDocuments.filter(
+    (d) => !!(d.file && String(d.file).trim()),
+  ).length;
+  const commonDocsComplete =
+    commonDocuments.length > 0 && commonUploadedCount === commonDocuments.length;
+
   useEffect(() => {
     if (!isContractor) {
       setSelectedStateCategory(null);
@@ -573,9 +747,11 @@ export default function DocumentsScreen({ navigation }: Props) {
 
     // Prefer a tab that still has missing documents
     const firstIncompleteTab = contractorStateTabs.find((tab) => {
-      const tabDocs = uploadedDocuments.filter(
-        (d) => d.document_category === tab.category,
-      );
+      // The tab that hosts the common documents is incomplete until they are done
+      if (tab.category === commonHostCategory && !commonDocsComplete) {
+        return true;
+      }
+      const tabDocs = getStateSpecificDocs(uploadedDocuments, tab.category);
 
       // No docs assigned yet → treat as incomplete
       if (tabDocs.length === 0) return true;
@@ -605,15 +781,13 @@ export default function DocumentsScreen({ navigation }: Props) {
     if (!stillValid) {
       setSelectedStateCategory(contractorStateTabs[0].category);
     }
-  }, [isContractor, contractorStateTabs, uploadedDocuments]);
+  }, [isContractor, contractorStateTabs, uploadedDocuments, commonDocsComplete]);
 
   const displayedDocuments = useMemo(() => {
     if (!isContractor) return uploadedDocuments;
     if (!selectedStateCategory) return uploadedDocuments;
 
-    return uploadedDocuments.filter(
-      (d) => d.document_category === selectedStateCategory,
-    );
+    return getStateSpecificDocs(uploadedDocuments, selectedStateCategory);
   }, [isContractor, uploadedDocuments, selectedStateCategory]);
 
   const allRequiredStateDocuments = useMemo(() => {
@@ -635,7 +809,13 @@ export default function DocumentsScreen({ navigation }: Props) {
     Array.isArray(allRequiredStateDocuments) &&
     allRequiredStateDocuments.length > 0 &&
     allRequiredStateDocuments.every(
-      (d) => !!(d.file && String(d.file).trim().length > 0),
+      (d) =>
+        !!(d.file && String(d.file).trim().length > 0) ||
+        !!findSharedUploadedDoc(
+          uploadedDocuments,
+          d.document_name,
+          d.document_category,
+        ),
     );
 
   const everyAllowedStateHasDocs = useMemo(() => {
@@ -643,9 +823,7 @@ export default function DocumentsScreen({ navigation }: Props) {
     if (contractorStateTabs.length === 0) return true;
 
     return contractorStateTabs.every((tab) => {
-      const tabDocs = uploadedDocuments.filter(
-        (d) => d.document_category === tab.category,
-      );
+      const tabDocs = getStateSpecificDocs(uploadedDocuments, tab.category);
       if (tabDocs.length === 0) return false;
 
       return tabDocs.every((d) => {
@@ -671,10 +849,17 @@ export default function DocumentsScreen({ navigation }: Props) {
       !(d.file && String(d.file).trim().length > 0);
 
     if (isContractor && contractorStateTabs.length > 0) {
+      const commonMissing = commonDocuments
+        .filter((d) => isDocMissing(d))
+        .map((d) => d.document_name || "Unknown document");
+      if (commonMissing.length > 0) {
+        groups.push({
+          stateLabel: "Common documents (all states)",
+          items: commonMissing,
+        });
+      }
       contractorStateTabs.forEach((tab) => {
-        const tabDocs = uploadedDocuments.filter(
-          (d) => d.document_category === tab.category,
-        );
+        const tabDocs = getStateSpecificDocs(uploadedDocuments, tab.category);
         const missing = tabDocs
           .filter((d) => isDocMissing(d))
           .map((d) => d.document_name || "Unknown document");
@@ -698,7 +883,7 @@ export default function DocumentsScreen({ navigation }: Props) {
     }
 
     return groups;
-  }, [isContractor, contractorStateTabs, uploadedDocuments]);
+  }, [isContractor, contractorStateTabs, uploadedDocuments, commonDocuments]);
 
   const totalMissingCount = missingDocumentsByState.reduce(
     (sum, g) => sum + g.items.length,
@@ -838,6 +1023,14 @@ export default function DocumentsScreen({ navigation }: Props) {
   };
 
   const hideExpiryDate = showWorkDocument || isBridgingVisaDocument();
+  // White Card: no expiry field, fixed date is sent instead
+  const isWhiteCardSelected =
+    !!selectedDocType &&
+    isWhiteCardDoc(selectedDocType.value, selectedDocType.label);
+
+  // WWCC: no file / number / expiry match restriction
+  const isWwccSelected =
+    !!selectedDocType && isWwccDoc(selectedDocType.value, selectedDocType.label);
 
   const getPassportDocument = (): Document | undefined => {
     return userProfile?.documents?.find(
@@ -960,6 +1153,10 @@ export default function DocumentsScreen({ navigation }: Props) {
     try {
       setLoadingDocs(true);
 
+      if (!learnedFileBase) {
+        learnedFileBase = await AsyncStorage.getItem("@doc_file_base");
+      }
+
       const uid = await AsyncStorage.getItem("@user_id");
       const userStr = await AsyncStorage.getItem("user");
       let id: string | number | null = uid;
@@ -997,13 +1194,304 @@ export default function DocumentsScreen({ navigation }: Props) {
     }
   };
 
+  /** Resolver of the "Upload document" dialog (photo / file / cancel) */
+  const sourceResolverRef = useRef<
+    ((v: "photo" | "file" | null) => void) | null
+  >(null);
+
+  const askUploadSource = () =>
+    new Promise<"photo" | "file" | null>((resolve) => {
+      sourceResolverRef.current = resolve;
+      setSourceDialogVisible(true);
+    });
+
+  const closeSourceDialog = (choice: "photo" | "file" | null) => {
+    setSourceDialogVisible(false);
+    const resolve = sourceResolverRef.current;
+    sourceResolverRef.current = null;
+    // iOS cannot open the picker while the dialog is still animating out
+    setTimeout(() => resolve?.(choice), Platform.OS === "ios" ? 400 : 50);
+  };
+
+  /** Shows the custom warning dialog (used when a document is rejected) */
+  const showWarning = (title: string, message: string, retry?: () => void) =>
+    setWarningDialog({ title, message, retry });
+
+  /**
+   * Reads all text inside a picked photo / PDF (OCR).
+   * Returns null when the file could not be read at all.
+   */
+  const readDocumentText = async (file: {
+    uri: string;
+    type?: string | null;
+  }): Promise<string | null> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race<string>([
+        extractDocumentText(file.uri, file.type),
+        new Promise<string>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timeout")), 60000);
+        }),
+      ]);
+    } catch (e: any) {
+      console.log("Document OCR failed:", e);
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  /**
+   * Checks that the CONTENT of the picked file matches the selected document
+   * (keywords from documentValidationRules.js). Returns an error message, or
+   * null when the file is accepted. Document number is NOT used.
+   */
+  const checkFileMatchesDocument = async (
+    file: { uri: string; type?: string | null },
+    docType: { label?: string; value?: string; category?: string } | null,
+    forcedTypeKey?: string,
+  ): Promise<string | null> => {
+    const typeKey =
+      forcedTypeKey || resolveDocumentTypeKey(docType?.value, docType?.label);
+
+    // WWCC: file content is not checked – accept the file
+    if (!forcedTypeKey && isWwccDoc(docType?.value, docType?.label)) return null;
+
+    setCheckingContent(true);
+    const text = await readDocumentText(file);
+    setCheckingContent(false);
+
+    if (text === null) {
+      return "We could not read this file. Please upload a clearer photo or PDF.";
+    }
+
+    // Keep the text so Save can compare it with the typed document number
+    // (not for the separate work-rights file)
+    if (forcedTypeKey !== "working_rights") {
+      scannedTextRef.current = text;
+    }
+
+    if (!typeKey) return null; // no keyword rule for this document → accept
+
+    const category =
+      docType?.category || (isContractor ? selectedStateCategory : "") || "";
+    const result = evaluateDocumentText(
+      text,
+      typeKey,
+      category,
+      docType?.label || docType?.value || "",
+    );
+    return result.isValid ? null : result.error || "Invalid document.";
+  };
+
+  /**
+   * Returns the text of the file being saved (read once per Save).
+   * - file picked in this session → text read at upload time
+   * - already saved file → downloaded and read
+   * Returns null when the file could not be read.
+   */
+  const loadFileTextForCheck = async (): Promise<string | null> => {
+    if (fileTextCacheRef.current !== null) return fileTextCacheRef.current;
+
+    let text = "";
+    if (selectedFile) {
+      text = scannedTextRef.current;
+    } else if (uploadedFilePath) {
+      const url = getFileUrl(uploadedFilePath);
+      if (!url) return null;
+      const ext = (uploadedFilePath.split(".").pop() || "jpg")
+        .split("?")[0]
+        .toLowerCase();
+      const localPath = `${RNFS.CachesDirectoryPath}/numcheck_${Date.now()}.${ext}`;
+      try {
+        await RNFS.downloadFile({ fromUrl: url, toFile: localPath }).promise;
+        const read = await readDocumentText({
+          uri: `file://${localPath}`,
+          type: ext === "pdf" ? "application/pdf" : `image/${ext}`,
+        });
+        text = read || "";
+      } catch (e) {
+        console.log("File check download failed:", e);
+        return null;
+      } finally {
+        RNFS.unlink(localPath).catch(() => {});
+      }
+    }
+    fileTextCacheRef.current = text;
+    return text;
+  };
+
+  /**
+   * Expiry date ↔ file check.
+   * The expiry date chosen in the form must be written somewhere inside the
+   * uploaded photo / PDF (any common date format, e.g. 8/08/2027,
+   * 08-08-2027, 8 Aug 2027). Returns an error message when it is NOT found
+   * (nothing is saved), or null when it matches / does not need checking.
+   */
+  const verifyExpiryMatchesFile = async (): Promise<string | null> => {
+    expiryMatchedRef.current = false;
+    if (!selectedDocType || !expirationDate) return null;
+    // No expiry field / auto-filled from online verification → nothing to compare
+    if (hideExpiryDate || isWhiteCardSelected || needsVerification) return null;
+    if (isWwccSelected) return null; // WWCC: no expiry-date match restriction
+    if (!selectedFile && !uploadedFilePath) return null;
+
+    const typeKey = resolveDocumentTypeKey(
+      selectedDocType.value,
+      selectedDocType.label,
+    );
+    if (typeKey === "driver_license_back") return null;
+
+    // Existing saved file: only re-check when the expiry date was changed
+    if (
+      !selectedFile &&
+      uploadedFilePath &&
+      isEditing &&
+      toDateKey(expirationDate) === originalExpiryRef.current
+    )
+      return null;
+
+    const docLabel = getDisplayName(
+      selectedDocType.label || selectedDocType.value,
+    );
+    const text = await loadFileTextForCheck();
+    if (text === null || !text.trim()) {
+      return "We could not read the uploaded file to verify the expiry date. Please upload a clearer photo or PDF.";
+    }
+    if (!textHasAnyDate(text)) {
+      return `We could not find any date in the uploaded ${docLabel} file. Please upload the correct file.`;
+    }
+    if (!textContainsDate(text, expirationDate)) {
+      return `The expiry date ${formatAUDate(
+        expirationDate,
+      )} does not match any date found in the uploaded ${docLabel} file. Please correct the expiry date or upload the correct file.`;
+    }
+    expiryMatchedRef.current = true;
+    return null;
+  };
+
+  /**
+   * Document number ↔ file check.
+   * The number typed in the form must appear inside the uploaded photo / PDF.
+   * Returns an error message when it does NOT match (nothing is saved),
+   * or null when it matches / does not need checking.
+   */
+  const verifyNumberMatchesFile = async (): Promise<string | null> => {
+    numberMatchedRef.current = false;
+    const number = (
+      isVisaSelected ? visaGrantNumber : documentNumber
+    ).trim();
+    if (!number || !selectedDocType) return null;
+    if (isWwccSelected) return null; // WWCC: no document-number match restriction
+
+    // The back of a driver licence does not carry the licence number
+    const typeKey = resolveDocumentTypeKey(
+      selectedDocType.value,
+      selectedDocType.label,
+    );
+    if (typeKey === "driver_license_back") return null;
+
+    const docLabel = getDisplayName(
+      selectedDocType.label || selectedDocType.value,
+    );
+    const mismatch = `The document number "${number}" does not match the number found in the uploaded ${docLabel} file. Please correct the number or upload the correct file.`;
+    const unreadable =
+      "We could not read the uploaded file to verify the document number. Please upload a clearer photo or PDF.";
+
+    if (!selectedFile && !uploadedFilePath) return null;
+    // Existing saved file: only re-check when the number was changed
+    if (
+      !selectedFile &&
+      uploadedFilePath &&
+      isEditing &&
+      number === originalDocNoRef.current
+    )
+      return null;
+
+    const text = await loadFileTextForCheck();
+    if (text === null) return unreadable;
+
+    if (!text.trim()) return unreadable;
+    if (!textContainsDocumentNumber(text, number)) return mismatch;
+    numberMatchedRef.current = true;
+    return null;
+  };
+
+  /** Lets the user pick a photo OR a PDF and returns a local file */
+  const pickDocumentFile = async (
+    fallbackName: string,
+  ): Promise<{
+    uri: string;
+    type: string;
+    name: string;
+    size?: number | null;
+  } | null> => {
+    const source = await askUploadSource();
+    if (!source) return null;
+
+    if (source === "photo") {
+      const result = await launchImageLibrary({
+        mediaType: "photo",
+        // shrink big phone photos so they stay under the upload limit
+        quality: 0.7,
+        maxWidth: 2400,
+        maxHeight: 2400,
+        selectionLimit: 1,
+      });
+      if (result.didCancel || !result.assets?.[0]) return null;
+      const a = result.assets[0];
+      return {
+        uri: a.uri!,
+        type: a.type || "image/jpeg",
+        name: a.fileName || `${fallbackName}_${Date.now()}.jpg`,
+        size: a.fileSize,
+      };
+    }
+
+    try {
+      const [picked] = await pickDocument({
+        type: [pickerTypes.pdf, pickerTypes.images],
+        allowMultiSelection: false,
+      });
+      if (!picked) return null;
+      const name = picked.name || `${fallbackName}_${Date.now()}`;
+      // copy into app storage so OCR / PDF rendering / upload can read it
+      const [copy] = await keepLocalCopy({
+        files: [{ uri: picked.uri, fileName: name }],
+        destination: "cachesDirectory",
+      });
+      if (copy.status !== "success") throw new Error(copy.copyError);
+      const lower = name.toLowerCase();
+      const type =
+        picked.type ||
+        (lower.endsWith(".pdf")
+          ? "application/pdf"
+          : lower.endsWith(".png")
+          ? "image/png"
+          : "image/jpeg");
+      return { uri: copy.localUri, type, name, size: picked.size };
+    } catch (e) {
+      if (
+        isErrorWithCode(e) &&
+        e.code === pickerErrorCodes.OPERATION_CANCELED
+      ) {
+        return null;
+      }
+      throw e;
+    }
+  };
+
   const resetForm = () => {
+    scannedTextRef.current = "";
+    originalDocNoRef.current = "";
+    originalExpiryRef.current = "";
     setSelectedFile(null);
     setUploadedFilePath(null);
     setDocumentNumber("");
     setVisaGrantNumber("");
     setVisaGrantNumberError("");
     setExpirationDate(null);
+    setExpiryText("");
     setShowExpiryPicker(false);
     setFileError("");
     setDocNumberError("");
@@ -1056,6 +1544,7 @@ export default function DocumentsScreen({ navigation }: Props) {
     setSelectedDocType(docType);
     setIsVerified(false);
     setExpirationDate(null);
+    setExpiryText("");
 
     if (isVisaDocType(docType)) {
       const passportDoc = getPassportDocument();
@@ -1082,6 +1571,7 @@ export default function DocumentsScreen({ navigation }: Props) {
 
     resetForm();
     setIsEditing(true);
+    originalDocNoRef.current = (item.document_no || "").trim();
 
     const docType = {
       label: item.document_name,
@@ -1101,7 +1591,14 @@ export default function DocumentsScreen({ navigation }: Props) {
 
     if (item.document_expiry) {
       const d = parseApiExpiryDate(item.document_expiry);
-      if (d) setExpirationDate(d);
+      if (d) {
+        setExpirationDate(d);
+        setExpiryText("");
+        originalExpiryRef.current = toDateKey(d);
+      } else {
+        // value is a text, not a date -> show it as it is
+        setExpiryText(String(item.document_expiry).trim());
+      }
     }
 
     if (item.file) {
@@ -1140,20 +1637,79 @@ export default function DocumentsScreen({ navigation }: Props) {
     const url = getFileUrl(file);
     if (!url) return;
     try {
-      const canOpen = await Linking.canOpenURL(url);
-      if (canOpen) {
-        await Linking.openURL(url);
+      let localPath = "";
+
+      if (url.startsWith("file://")) {
+        // File just picked on this phone – open it directly
+        localPath = url.replace("file://", "");
       } else {
-        Toast.show({
-          type: "error",
-          text1: "Cannot open file",
-          position: "bottom",
-        });
+        // Saved file on the server – try the common spellings of the name
+        const clean = url.split("?")[0];
+        const slash = clean.lastIndexOf("/");
+        const base = clean.slice(0, slash);
+        const seg = clean.slice(slash + 1);
+        const apiOrigin = (BASE_URL.match(/^(https?:\/\/[^/]+)/i) || [])[1];
+        const bases = Array.from(
+          new Set(
+            [
+              base + "/",
+              learnedFileBase,
+              FILE_BASE_URL,
+              "https://apis.staffoo.com.au/staff_documents/",
+              "https://apis-staging.staffoo.com.au/staff_documents/",
+              apiOrigin ? `${apiOrigin}/staff_documents/` : null,
+              apiOrigin ? `${apiOrigin}/uploads/` : null,
+            ].filter(Boolean) as string[],
+          ),
+        );
+        const names = Array.from(
+          new Set([
+            encodeURIComponent(safeDecode(seg)),
+            seg,
+            encodeURIComponent(seg),
+          ]),
+        );
+        const candidates = bases.flatMap((b) => names.map((n) => `${b}${n}`));
+        console.log("openFile candidates:", candidates);
+        const ext = (safeDecode(seg).split(".").pop() || "pdf").toLowerCase();
+        localPath = `${RNFS.CachesDirectoryPath}/document_${Date.now()}.${ext}`;
+
+        let ok = false;
+        for (const candidate of candidates) {
+          try {
+            const res = await RNFS.downloadFile({
+              fromUrl: candidate,
+              toFile: localPath,
+            }).promise;
+            console.log("openFile", res.statusCode, candidate);
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              ok = true;
+              break;
+            }
+          } catch (e) {
+            console.log("openFile download error", candidate, e);
+          }
+        }
+        if (!ok) {
+          RNFS.unlink(localPath).catch(() => {});
+          Toast.show({
+            type: "error",
+            text1: "File not found on server",
+            text2: clean,
+            position: "bottom",
+            visibilityTime: 7000,
+          });
+          return;
+        }
       }
-    } catch {
+
+      await FileViewer.open(decodeURI(localPath), { showOpenWithDialog: true });
+    } catch (e: any) {
+      console.log("openFile failed:", e);
       Toast.show({
         type: "error",
         text1: "Failed to open file",
+        text2: "No app found to open this file type.",
         position: "bottom",
       });
     }
@@ -1161,39 +1717,68 @@ export default function DocumentsScreen({ navigation }: Props) {
 
   const handleUpload = async () => {
     try {
-      const result = await launchImageLibrary({
-        mediaType: "photo",
-        quality: 0.8,
-        selectionLimit: 1,
-      });
-      if (result.didCancel || !result.assets?.[0]) return;
-      const asset = result.assets[0];
+      const asset = await pickDocumentFile("file");
+      if (!asset) return;
       if (!asset.type || !ALLOWED_FILE_TYPES.includes(asset.type)) {
         Toast.show({
           type: "error",
           text1: "Unsupported file type",
+          text2: "Please upload a JPG, PNG or PDF",
           position: "bottom",
         });
         return;
       }
-      if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE) {
+      if (asset.size && asset.size > MAX_FILE_SIZE) {
         Toast.show({
           type: "error",
-          text1: "File too large (Max 5MB)",
+          text1: `File too large (Max ${MAX_FILE_SIZE_LABEL})`,
           position: "bottom",
         });
         return;
       }
       const file = {
-        uri: asset.uri!,
-        type: asset.type || "image/jpeg",
-        name: asset.fileName || `file_${Date.now()}`,
+        uri: asset.uri,
+        type: asset.type,
+        name: toSafeFileName(asset.name),
       };
+
+      // ── The file's CONTENT (text found in the photo / PDF) must match the
+      //    selected document, otherwise it is not uploaded or saved ──
+      setUploading(true);
+      setFileError("");
+      const contentError = await checkFileMatchesDocument(file, selectedDocType);
+      if (contentError) {
+        setFileError(contentError);
+        setUploading(false);
+        showWarning("Document not accepted", contentError, handleUpload);
+        return; // nothing is uploaded – user can pick another file
+      }
+
       setSelectedFile(file);
       setFileError("");
+      setDocNumberError("");
+      setVisaGrantNumberError("");
       setUploading(true);
       const uploaded = await uploadFile(file);
+      console.log("uploadFile response:", JSON.stringify(uploaded));
       const filePath = uploaded?.url || uploaded?.path || uploaded?.file || "";
+      if (/^https?:\/\//i.test(filePath)) {
+        learnedFileBase = dirOf(filePath);
+        AsyncStorage.setItem("@doc_file_base", learnedFileBase).catch(() => {});
+      }
+      // Make sure the server really stored the file where it says it did,
+      // otherwise the saved record would point to a file that does not exist.
+      const uploadedUrl = getFileUrl(filePath);
+      if (uploadedUrl && !(await remoteFileExists(uploadedUrl))) {
+        setUploading(false);
+        setSelectedFile(null);
+        showWarning(
+          "Upload not stored on server",
+          "The server did not keep this file (it returned 404). Please upload it again.",
+          handleUpload,
+        );
+        return;
+      }
       setUploadedFilePath(filePath);
       Toast.show({
         type: "success",
@@ -1204,18 +1789,14 @@ export default function DocumentsScreen({ navigation }: Props) {
       Toast.show({ type: "error", text1: "Upload failed", position: "bottom" });
     } finally {
       setUploading(false);
+      setCheckingContent(false);
     }
   };
 
   const handleWorkRightsUpload = async () => {
     try {
-      const result = await launchImageLibrary({
-        mediaType: "photo",
-        quality: 0.8,
-        selectionLimit: 1,
-      });
-      if (result.didCancel || !result.assets?.[0]) return;
-      const asset = result.assets[0];
+      const asset = await pickDocumentFile("work_right");
+      if (!asset) return;
       if (!asset.type || !ALLOWED_FILE_TYPES.includes(asset.type)) {
         Toast.show({
           type: "error",
@@ -1224,22 +1805,37 @@ export default function DocumentsScreen({ navigation }: Props) {
         });
         return;
       }
-      if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE) {
+      if (asset.size && asset.size > MAX_FILE_SIZE) {
         Toast.show({
           type: "error",
-          text1: "File too large (Max 5MB)",
+          text1: `File too large (Max ${MAX_FILE_SIZE_LABEL})`,
           position: "bottom",
         });
         return;
       }
       const file = {
-        uri: asset.uri!,
-        type: asset.type || "image/jpeg",
-        name: asset.fileName || `work_right_${Date.now()}`,
+        uri: asset.uri,
+        type: asset.type,
+        name: toSafeFileName(asset.name),
       };
-      setWorkRightsFile(file);
       setWorkRightsError("");
       setUploadingWorkRights(true);
+      const contentError = await checkFileMatchesDocument(
+        file,
+        selectedDocType,
+        "working_rights",
+      );
+      if (contentError) {
+        setWorkRightsError(contentError);
+        setUploadingWorkRights(false);
+        showWarning(
+          "Document not accepted",
+          contentError,
+          handleWorkRightsUpload,
+        );
+        return;
+      }
+      setWorkRightsFile(file);
       const uploaded = await uploadFile(file);
       const filePath = uploaded?.url || uploaded?.path || uploaded?.file || "";
       setWorkRightsFilePath(filePath);
@@ -1489,6 +2085,7 @@ export default function DocumentsScreen({ navigation }: Props) {
       if (data?.success === false) {
         setIsVerified(false);
         setExpirationDate(null);
+        setExpiryText("");
         setShowWorkDocument(false);
         setWorkEntitlement(null);
         Toast.show({
@@ -1523,11 +2120,19 @@ export default function DocumentsScreen({ navigation }: Props) {
           const dateObj = parseApiExpiryDate(expiryRaw);
           if (dateObj) {
             setExpirationDate(dateObj);
+            setExpiryText("");
+            setShowExpiryPicker(false);
+            setExpiryError("");
+          } else {
+            // text value (not a date) -> show it as it is
+            setExpirationDate(null);
+            setExpiryText(String(expiryRaw).trim());
             setShowExpiryPicker(false);
             setExpiryError("");
           }
         } else if (!shouldShowWorkDoc) {
           setExpirationDate(null);
+          setExpiryText("");
         }
 
         setIsVerified(true);
@@ -1554,10 +2159,18 @@ export default function DocumentsScreen({ navigation }: Props) {
         const dateObj = parseApiExpiryDate(expiryRaw);
         if (dateObj) {
           setExpirationDate(dateObj);
+          setExpiryText("");
           setShowExpiryPicker(false);
+        } else {
+          // text value (not a date) -> show it as it is
+          setExpirationDate(null);
+          setExpiryText(String(expiryRaw).trim());
+          setShowExpiryPicker(false);
+          setExpiryError("");
         }
       } else {
         setExpirationDate(null);
+        setExpiryText("");
       }
       Toast.show({
         type: "success",
@@ -1571,6 +2184,7 @@ export default function DocumentsScreen({ navigation }: Props) {
 
       setIsVerified(false);
       setExpirationDate(null);
+      setExpiryText("");
       setShowWorkDocument(false);
       setWorkEntitlement(null);
 
@@ -1590,9 +2204,7 @@ export default function DocumentsScreen({ navigation }: Props) {
   const isSelectedStateComplete = useMemo(() => {
     if (!isContractor || !selectedStateCategory) return true;
 
-    const tabDocs = uploadedDocuments.filter(
-      (d) => d.document_category === selectedStateCategory,
-    );
+    const tabDocs = getStateSpecificDocs(uploadedDocuments, selectedStateCategory);
 
     if (tabDocs.length === 0) return false;
 
@@ -1612,6 +2224,7 @@ export default function DocumentsScreen({ navigation }: Props) {
     if (event?.type === "dismissed") return;
     if (date) {
       setExpirationDate(date);
+      setExpiryText("");
       setExpiryError("");
     }
   };
@@ -1659,7 +2272,7 @@ export default function DocumentsScreen({ navigation }: Props) {
           setWorkRightsError("Please upload work rights document");
           hasError = true;
         }
-      } else if (!expirationDate) {
+      } else if (!expirationDate && !expiryText && !isWhiteCardSelected) {
         Toast.show({
           type: "error",
           text1: "Please select an expiry date",
@@ -1667,7 +2280,7 @@ export default function DocumentsScreen({ navigation }: Props) {
         });
         return;
       }
-    } else if (!expirationDate) {
+    } else if (!expirationDate && !expiryText && !isWhiteCardSelected) {
       setExpiryError("Please select an expiry date");
       hasError = true;
     }
@@ -1681,11 +2294,49 @@ export default function DocumentsScreen({ navigation }: Props) {
       return;
     }
 
+    // ── Document number must match the number inside the uploaded file.
+    //    If it does not match → warning, and nothing is saved. ──
     setSaving(true);
+    fileTextCacheRef.current = null;
+    const numberError = await verifyNumberMatchesFile();
+    if (numberError) {
+      setSaving(false);
+      if (isVisaSelected) setVisaGrantNumberError("Number does not match the file");
+      else setDocNumberError("Number does not match the file");
+      showWarning("Document number does not match", numberError);
+      return;
+    }
+
+    // ── Expiry date must also appear inside the uploaded file. ──
+    const expiryMismatch = await verifyExpiryMatchesFile();
+    if (expiryMismatch) {
+      setSaving(false);
+      setExpiryError("Expiry date does not match the file");
+      showWarning("Expiry date does not match", expiryMismatch);
+      return;
+    }
+
+    if (numberMatchedRef.current || expiryMatchedRef.current) {
+      Toast.show({
+        type: "success",
+        text1:
+          numberMatchedRef.current && expiryMatchedRef.current
+            ? "Document number & expiry date matched"
+            : numberMatchedRef.current
+            ? "Document number matched"
+            : "Expiry date matched",
+        text2: "Details match the uploaded file.",
+        position: "bottom",
+        visibilityTime: 2000,
+      });
+    }
+
     try {
       let fileName = "";
       if (uploadedFilePath) {
-        fileName = uploadedFilePath.split("/").pop() || uploadedFilePath;
+        fileName = safeDecode(
+          uploadedFilePath.split("/").pop() || uploadedFilePath,
+        );
       } else if (selectedFile?.name) {
         fileName = selectedFile.name;
       } else {
@@ -1693,11 +2344,17 @@ export default function DocumentsScreen({ navigation }: Props) {
       }
 
       let expDate = "";
-      if (expirationDate) {
+      if (isWhiteCardSelected) {
+        // Same YYYY-MM-DD format as every other document
+        expDate = WHITE_CARD_FIXED_EXPIRY;
+      } else if (expirationDate) {
         const year = expirationDate.getFullYear();
         const month = String(expirationDate.getMonth() + 1).padStart(2, "0");
         const day = String(expirationDate.getDate()).padStart(2, "0");
         expDate = `${year}-${month}-${day}`;
+      } else if (expiryText) {
+        // text expiry (e.g. "current, pending renewal") is saved as it is
+        expDate = expiryText;
       }
 
       const savedDocumentNo = isVisaSelected
@@ -1766,6 +2423,54 @@ export default function DocumentsScreen({ navigation }: Props) {
           "Content-Type": "application/json",
         },
       });
+
+      // Common documents (Public Liability / ASIC / Security Industry
+      // Membership) are uploaded once → copy to the same document of every
+      // other state so each state shows it as completed.
+      if (isContractor && isSharedDocumentType(selectedDocType!.value)) {
+        const thisKey = commonDocKey(selectedDocType!.value);
+        const targets = uploadedDocuments.filter(
+          (d) =>
+            d.id !== existingDoc?.id &&
+            commonDocKey(d.document_name) === thisKey,
+        );
+        let copyFailed = 0;
+        for (const t of targets) {
+          try {
+            await axios.post(
+              `${BASE_URL}/guard-update-documents`,
+              {
+                ...payload,
+                id: t.id,
+                document_name: t.document_name,
+                document_type:
+                  t.document_type ||
+                  String(t.document_name).toLowerCase().replace(/\s+/g, "_"),
+                document_category: t.document_category,
+                exp: (t as any).exp ?? false,
+                no: (t as any).no ?? false,
+              },
+              {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+              },
+            );
+          } catch (e) {
+            copyFailed += 1;
+            console.log("Common document copy failed for", t.id, e);
+          }
+        }
+        if (copyFailed > 0) {
+          Toast.show({
+            type: "info",
+            text1: "Saved, but some states were not updated",
+            text2: "Open the common document again and tap Update.",
+            position: "bottom",
+          });
+        }
+      }
 
       Toast.show({
         type: "success",
@@ -1904,6 +2609,12 @@ export default function DocumentsScreen({ navigation }: Props) {
                   </View>
                 )}
                 <ExpiryBadge status={status} />
+                {isContractor && isSharedDocumentType(item.document_name) && (
+                  <View style={styles.completedBadge}>
+                    <CheckCircle2 size={11} color="#2ecc71" />
+                    <Text style={styles.completedBadgeText}>COMPLETED</Text>
+                  </View>
+                )}
               </View>
             </View>
           </View>
@@ -1916,12 +2627,14 @@ export default function DocumentsScreen({ navigation }: Props) {
               {item.document_no || "—"}
             </Text>
           </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Expiration Date</Text>
-            <Text style={styles.infoValue}>
-              {formatAUDate(item.document_expiry)}
-            </Text>
-          </View>
+          {!isWhiteCardDoc(item.document_name, item.document_name) && (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoLabel}>Expiration Date</Text>
+              <Text style={styles.infoValue}>
+                {formatAUDate(item.document_expiry)}
+              </Text>
+            </View>
+          )}
 
           {!item.file && (
             <Text style={{ color: "#ff6b6b", fontSize: 12, marginTop: 8 }}>
@@ -1956,7 +2669,6 @@ export default function DocumentsScreen({ navigation }: Props) {
   };
 
   const renderEmptyCard = (item: Document) => {
-   
     const docPoints = isStaff ? getStaffDocPoints(item) : 0;
 
     const openAdd = () =>
@@ -2047,24 +2759,70 @@ export default function DocumentsScreen({ navigation }: Props) {
     return isFilled ? renderFilledCard(item) : renderEmptyCard(item);
   };
 
+  const renderCommonSection = () => {
+    if (!isContractor || commonDocuments.length === 0) return null;
+    // Shown only once – on the first state tab
+    if (selectedStateCategory !== commonHostCategory) return null;
+    return (
+      <View style={styles.commonSection}>
+        <View style={styles.commonHeaderRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.commonTitle}>Common Documents</Text>
+            <Text style={styles.commonSubtitle}>
+              Upload once – applies to all your states.
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.commonStatusPill,
+              commonDocsComplete
+                ? styles.commonStatusPillDone
+                : styles.commonStatusPillPending,
+            ]}
+          >
+            {commonDocsComplete ? (
+              <CheckCircle2 size={13} color="#2ecc71" />
+            ) : (
+              <AlertCircle size={13} color="#F5A623" />
+            )}
+            <Text
+              style={[
+                styles.commonStatusText,
+                { color: commonDocsComplete ? "#2ecc71" : "#F5A623" },
+              ]}
+            >
+              {commonDocsComplete
+                ? "Completed"
+                : `${commonUploadedCount}/${commonDocuments.length} uploaded`}
+            </Text>
+          </View>
+        </View>
+        {commonDocuments.map((doc) => (
+          <View key={`common-${doc.id}`}>{renderItem({ item: doc })}</View>
+        ))}
+        {contractorStateTabs.length > 0 && (
+          <Text style={styles.stateDocsHeading}>State Documents</Text>
+        )}
+      </View>
+    );
+  };
+
   const renderStateTabs = () => {
     if (!isContractor || contractorStateTabs.length === 0) return null;
 
     // Sort: incomplete tabs first, complete tabs last
     const sortedTabs = [...contractorStateTabs].sort((a, b) => {
-      const aDocs = uploadedDocuments.filter(
-        (d) => d.document_category === a.category,
-      );
+      const aDocs = getStateSpecificDocs(uploadedDocuments, a.category);
       const aComplete =
         aDocs.length > 0 &&
-        aDocs.every((d) => !!(d.file && String(d.file).trim().length > 0));
+        aDocs.every((d) => !!(d.file && String(d.file).trim().length > 0)) &&
+        (a.category !== commonHostCategory || commonDocsComplete);
 
-      const bDocs = uploadedDocuments.filter(
-        (d) => d.document_category === b.category,
-      );
+      const bDocs = getStateSpecificDocs(uploadedDocuments, b.category);
       const bComplete =
         bDocs.length > 0 &&
-        bDocs.every((d) => !!(d.file && String(d.file).trim().length > 0));
+        bDocs.every((d) => !!(d.file && String(d.file).trim().length > 0)) &&
+        (b.category !== commonHostCategory || commonDocsComplete);
 
       // Incomplete (false) comes before complete (true)
       if (aComplete === bComplete) return 0;
@@ -2080,15 +2838,14 @@ export default function DocumentsScreen({ navigation }: Props) {
         >
           {sortedTabs.map((tab) => {
             const isActive = tab.category === selectedStateCategory;
-            const tabDocs = uploadedDocuments.filter(
-              (d) => d.document_category === tab.category,
-            );
+            const tabDocs = getStateSpecificDocs(uploadedDocuments, tab.category);
             // Complete only when every doc for this state has its own file
             const tabComplete =
               tabDocs.length > 0 &&
               tabDocs.every(
                 (d) => !!(d.file && String(d.file).trim().length > 0),
-              );
+              ) &&
+              (tab.category !== commonHostCategory || commonDocsComplete);
 
             return (
               <TouchableOpacity
@@ -2322,6 +3079,8 @@ export default function DocumentsScreen({ navigation }: Props) {
                   </View>
                 ) : null}
 
+                {renderCommonSection()}
+
                 {/* NEW: Expired documents banner */}
                 {/* {hasExpiredDocuments ? (
                   <View
@@ -2360,7 +3119,11 @@ export default function DocumentsScreen({ navigation }: Props) {
               </>
             }
             ListEmptyComponent={
-              <Text style={styles.emptyText}>No documents found</Text>
+              isContractor &&
+              commonDocuments.length > 0 &&
+              selectedStateCategory === commonHostCategory ? null : (
+                <Text style={styles.emptyText}>No documents found</Text>
+              )
             }
           />
 
@@ -2511,7 +3274,16 @@ export default function DocumentsScreen({ navigation }: Props) {
                   disabled={uploading}
                 >
                   {uploading ? (
-                    <ActivityIndicator color="#fff" />
+                    <>
+                      <ActivityIndicator color="#fff" />
+                      {checkingContent ? (
+                        <Text
+                          style={[styles.uploadTriggerText, { marginLeft: 10 }]}
+                        >
+                          Checking document contents...
+                        </Text>
+                      ) : null}
+                    </>
                   ) : (
                     <>
                       <CloudUpload
@@ -2570,6 +3342,7 @@ export default function DocumentsScreen({ navigation }: Props) {
                         setDocumentNumber(formattedText);
                         setIsVerified(false);
                         setExpirationDate(null);
+                        setExpiryText("");
                         setExpiryError("");
                         setShowWorkDocument(false);
                         setWorkEntitlement(null);
@@ -2645,6 +3418,7 @@ export default function DocumentsScreen({ navigation }: Props) {
                           setDocumentNumber(formattedText);
                           setIsVerified(false);
                           setExpirationDate(null);
+                          setExpiryText("");
                           setExpiryError("");
                         }}
                       />
@@ -2689,7 +3463,7 @@ export default function DocumentsScreen({ navigation }: Props) {
               {/* Expiration Date — hidden entirely for bridging-visa staff
                   on the Visa document, or when the visa check returned
                   show_document: true */}
-              {!hideExpiryDate && (
+              {!hideExpiryDate && !isWhiteCardSelected && (
                 <>
                   <Text style={[styles.fieldLabel, { marginTop: 18 }]}>
                     EXPIRATION DATE *
@@ -2711,11 +3485,18 @@ export default function DocumentsScreen({ navigation }: Props) {
                     <Text
                       style={[
                         styles.dateText,
-                        { color: expirationDate ? "#fff" : THEME.textMuted },
+                        {
+                          color:
+                            expirationDate || expiryText
+                              ? "#fff"
+                              : THEME.textMuted,
+                        },
                       ]}
                     >
                       {expirationDate
                         ? formatAUDate(expirationDate)
+                        : expiryText
+                        ? expiryText
                         : needsVerification
                         ? "Verify document to auto-fill expiry date"
                         : "Tap to select expiry date"}
@@ -2832,6 +3613,97 @@ export default function DocumentsScreen({ navigation }: Props) {
         </View>
 
         <Toast />
+
+        {/* Custom "Upload document" dialog (replaces Alert.alert) */}
+        <Modal
+          transparent
+          animationType="fade"
+          visible={sourceDialogVisible}
+          onRequestClose={() => closeSourceDialog(null)}
+        >
+          <View style={styles.dialogOverlay}>
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              onPress={() => closeSourceDialog(null)}
+            />
+            <View style={styles.dialogCard}>
+             
+              <Text style={styles.dialogTitle}>Upload document</Text>
+              <Text style={styles.dialogMessage}>
+                Choose how you want to add your document
+              </Text>
+
+              <TouchableOpacity
+                style={styles.dialogPrimaryBtn}
+                onPress={() => closeSourceDialog("photo")}
+              >
+                <ImageIcon size={18} color="#fff" style={{ marginRight: 8 }} />
+                <Text style={styles.dialogPrimaryText}>Photo Library</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.dialogSecondaryBtn}
+                onPress={() => closeSourceDialog("file")}
+              >
+                <FileText
+                  size={18}
+                  color={THEME.teal}
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.dialogSecondaryText}>PDF / File</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.dialogCancelBtn}
+                onPress={() => closeSourceDialog(null)}
+              >
+                <Text style={styles.dialogCancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Custom warning dialog – document does not match */}
+        <Modal
+          transparent
+          animationType="fade"
+          visible={!!warningDialog}
+          onRequestClose={() => setWarningDialog(null)}
+        >
+          <View style={styles.dialogOverlay}>
+            <View style={styles.dialogCard}>
+         
+              <Text style={styles.dialogTitle}>{warningDialog?.title}</Text>
+              <Text style={styles.dialogMessage}>{warningDialog?.message}</Text>
+
+              {warningDialog?.retry ? (
+                <TouchableOpacity
+                  style={styles.dialogPrimaryBtn}
+                  onPress={() => {
+                    const retry = warningDialog?.retry;
+                    setWarningDialog(null);
+                    setTimeout(
+                      () => retry?.(),
+                      Platform.OS === "ios" ? 400 : 50,
+                    );
+                  }}
+                >
+                  <Text style={styles.dialogPrimaryText}>
+                    Upload Another File
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+
+              <TouchableOpacity
+                style={styles.dialogCancelBtn}
+                onPress={() => setWarningDialog(null)}
+              >
+                <Text style={styles.dialogCancelText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
       </Modal>
     </SafeAreaView>
   );
@@ -3157,6 +4029,81 @@ const styles = StyleSheet.create({
   badgeTextExpired: { color: "#ff6b6b" },
   badgeTextExpiringSoon: { color: "#f0a500" },
 
+  // ── Custom dialogs ──
+  dialogOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+  },
+  dialogCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: THEME.cardBg,
+    borderRadius: 20,
+    padding: 22,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: THEME.border,
+  },
+  dialogIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(137,231,208,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  dialogTitle: {
+    color: THEME.textLight,
+    fontSize: 16,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  dialogMessage: {
+    color: THEME.textMuted,
+    fontSize: 12,
+    lineHeight: 15,
+    textAlign: "center",
+    marginTop: 8,
+    marginBottom: 18,
+  },
+  dialogPrimaryBtn: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: THEME.accent,
+    borderRadius: 8,
+    paddingVertical: 10,
+  },
+  dialogPrimaryText: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  dialogSecondaryBtn: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+    paddingVertical: 7,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: THEME.teal,
+  },
+  dialogSecondaryText: {
+    color: THEME.teal,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  dialogCancelBtn: {
+    width: "100%",
+    alignItems: "center",
+    paddingVertical: 10,
+    marginTop: 6,
+  },
+  dialogCancelText: { color: THEME.textMuted, fontSize: 12, fontWeight: "600" },
+
   // ── Modal ──
   modalOverlay: {
     flex: 1,
@@ -3321,8 +4268,8 @@ const styles = StyleSheet.create({
   // ─── Preview Containers ────────────────────────────
   imagePlaceholder: {
     width: "100%",
-    height: 160,
-    // backgroundColor: THEME.cardBg,
+    height: 220,
+    backgroundColor: "rgba(255,255,255,0.04)",
     borderRadius: 8,
     overflow: "hidden",
     alignItems: "center",
@@ -3334,7 +4281,7 @@ const styles = StyleSheet.create({
   previewImage: {
     width: "100%",
     height: "100%",
-    resizeMode: "cover",
+    resizeMode: "contain",
   },
   errorPreviewContainer: {
     alignItems: "center",
@@ -3596,6 +4543,79 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     borderWidth: 1,
     borderColor: THEME.border,
+  },
+
+  completedBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(46,204,113,0.12)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginLeft: 6,
+  },
+
+  completedBadgeText: {
+    color: "#2ecc71",
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    marginLeft: 3,
+  },
+
+  commonSection: {
+    marginBottom: 6,
+  },
+
+  commonHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+
+  commonTitle: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+
+  commonSubtitle: {
+    color: THEME.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+
+  commonStatusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+
+  commonStatusPillDone: {
+    backgroundColor: "rgba(46,204,113,0.12)",
+    borderColor: "rgba(46,204,113,0.4)",
+  },
+
+  commonStatusPillPending: {
+    backgroundColor: "rgba(245,166,35,0.12)",
+    borderColor: "rgba(245,166,35,0.4)",
+  },
+
+  commonStatusText: {
+    fontSize: 11,
+    fontWeight: "800",
+    marginLeft: 5,
+  },
+
+  stateDocsHeading: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "800",
+    marginTop: 6,
+    marginBottom: 4,
   },
 
   requiredBadgeText: {

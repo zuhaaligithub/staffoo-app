@@ -32,7 +32,12 @@ import {
   Headphones,
   Info,
   AlertCircle,
+  Compass,
 } from "lucide-react-native";
+import { CopilotStep, walkthroughable, useCopilot } from "react-native-copilot";
+import { tourStore, useTourPhase, PROFILE_CARD_TOUR_TEXT } from "./tour";
+
+const CopilotTouchable = walkthroughable(TouchableOpacity);
 import DeviceInfo from "react-native-device-info";
 import Geolocation from "@react-native-community/geolocation";
 import { PermissionsAndroid } from "react-native";
@@ -87,6 +92,77 @@ const COLORS = {
 };
 
 export default function ProfileScreen({ navigation }: Props) {
+  const tourPhase = useTourPhase();
+  const { start: startTour, copilotEvents, goToNth } = useCopilot();
+  const goToNthRef = useRef(goToNth);
+  goToNthRef.current = goToNth;
+  // names of the profile tour steps in order (filled while rendering the cards)
+  const tourStepNamesRef = useRef<string[]>([]);
+  const lastScrolledStepRef = useRef<string>("");
+  const tourScrollRef = useRef<ScrollView>(null);
+  const startTourRef = useRef(startTour);
+  startTourRef.current = startTour; // always the latest copy (fresh steps)
+
+  // Guided tour (profile cards) – only runs when requested by the tour store
+  useEffect(() => {
+    let timer: any;
+    const maybeStart = () => {
+      if (tourStore.pendingProfile) {
+        tourStore.pendingProfile = false;
+        timer = setTimeout(() => {
+          lastScrolledStepRef.current = "";
+          // NOTE: the ScrollView is NOT passed to copilot. Copilot v3 calls
+          // measureLayout with a numeric node handle, which the new
+          // architecture (Fabric / bridgeless) rejects. We scroll ourselves
+          // in the "stepChange" listener below instead.
+          startTourRef.current();
+        }, 700);
+      }
+    };
+    maybeStart();
+    const unsub = tourStore.subscribe(maybeStart);
+    return () => {
+      unsub();
+      clearTimeout(timer);
+    };
+  }, []);
+
+  // Scroll the highlighted card into view (Fabric-safe replacement for
+  // copilot's built-in scroll handling), then re-measure the step once.
+  useEffect(() => {
+    const onStepChange = (step: any) => {
+      if (!step || tourStore.phase !== "profile") return;
+      if (lastScrolledStepRef.current === step.name) return; // already done
+      lastScrolledStepRef.current = step.name;
+
+      const scroll: any = tourScrollRef.current;
+      const inner = scroll?.getInnerViewRef?.();
+      const target = step.wrapperRef?.current;
+      if (!inner || !target) return;
+
+      try {
+        target.measureLayout(
+          inner,
+          (_x: number, y: number, _w: number, h: number) => {
+            const yOffset = y > 0 ? y - h / 2 : 0;
+            scroll.scrollTo({ y: yOffset, animated: false });
+            // let the scroll settle, then re-run this step so the highlight
+            // is measured at its new on-screen position
+            setTimeout(() => {
+              const n = tourStepNamesRef.current.indexOf(step.name) + 1;
+              if (n > 0) goToNthRef.current(n);
+            }, 120);
+          },
+          () => {},
+        );
+      } catch {}
+    };
+    copilotEvents.on("stepChange", onStepChange);
+    return () => {
+      copilotEvents.off("stepChange", onStepChange);
+    };
+  }, [copilotEvents]);
+
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [user, setUser] = useState<any>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -232,10 +308,9 @@ export default function ProfileScreen({ navigation }: Props) {
               `@popup_shown_${uid}`,
             );
 
-            const shouldShowChargeRatePopup =
-              freshData?.user_type === "contractor" &&
-              isInactive &&
-              hasSeenPopup !== "true"; // Only true if it hasn't been flagged in storage
+            // "Complete Your Profile Requirements" popup is disabled –
+            // the new Instructions modal (MainTabs) replaces it.
+            const shouldShowChargeRatePopup = false;
 
             if (mounted && shouldShowChargeRatePopup) {
               // Immediately flag in AsyncStorage so it never triggers again
@@ -559,6 +634,12 @@ export default function ProfileScreen({ navigation }: Props) {
         route: "Support",
       },
       {
+        title: "How to Use",
+        icon: <Compass size={20} color="#FACC15" />,
+        iconBg: "rgba(250,204,21,0.15)",
+        route: "HowToUse",
+      },
+      {
         title: "Induction",
         icon: <BookOpen size={20} color="#63B6DD" />,
         iconBg: "rgba(99,182,221,0.15)",
@@ -757,7 +838,12 @@ export default function ProfileScreen({ navigation }: Props) {
     const isLocked = (title: string): boolean => {
       if (isActive) return false;
 
-      if (title === "Personal Information" || title === "Log Out") {
+      if (
+        title === "Personal Information" ||
+        title === "Support" ||
+        title === "How to Use" ||
+        title === "Log Out"
+      ) {
         return false;
       }
 
@@ -796,6 +882,7 @@ export default function ProfileScreen({ navigation }: Props) {
 
         "Job History",
         "Support",
+        "How to Use",
         "Log Out",
       ];
 
@@ -812,6 +899,7 @@ export default function ProfileScreen({ navigation }: Props) {
         "My Rates",
         "Privacy Policy",
         "Support",
+        "How to Use",
         "Staff Management",
         "Job History",
         "Timesheet",
@@ -829,6 +917,7 @@ export default function ProfileScreen({ navigation }: Props) {
           "Manage Cards",
           "Privacy Policy",
           "Support",
+          "How to Use",
           "Log Out",
         ].includes(s.title),
       );
@@ -885,6 +974,11 @@ export default function ProfileScreen({ navigation }: Props) {
 
     if (route === "DeleteProfile") {
       navigation.navigate("DeleteProfileVerification");
+      return;
+    }
+
+    if (route === "HowToUse") {
+      navigation.navigate("HowToUse", { userType: user?.user_type });
       return;
     }
 
@@ -1030,249 +1124,274 @@ export default function ProfileScreen({ navigation }: Props) {
   }
 
   const sections = getProfileSections(user?.user_type);
+  tourStepNamesRef.current = sections
+    .filter((sec: any) => PROFILE_CARD_TOUR_TEXT[sec.title])
+    .map((sec: any) => `profile-${sec.title}`);
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 }}
+      <LinearGradient
+        colors={[COLORS.heroBg2, COLORS.heroBg1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={styles.heroSection}
       >
-        <LinearGradient
-          colors={[COLORS.heroBg2, COLORS.heroBg1]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={styles.heroSection}
-        >
-          {/* Glow dot */}
-          <View style={styles.heroGlowDot} />
+        {/* Glow dot */}
+        <View style={styles.heroGlowDot} />
 
-          <View style={styles.innercontainer}>
-            <View style={styles.heroTopRow}>
-              <Text style={styles.heroTitle}>My Profile</Text>
-            </View>
+        <View style={styles.innercontainer}>
+          <View style={styles.heroTopRow}>
+            <Text style={styles.heroTitle}>My Profile</Text>
+          </View>
 
-            <View style={styles.profileInfoContainer}>
-              <TouchableOpacity
-                style={styles.avatarWrapper}
-                activeOpacity={0.85}
-              >
-                {profileImage ? (
-                  <Image source={{ uri: profileImage }} style={styles.avatar} />
-                ) : (
-                  <LinearGradient
-                    colors={["#0D3B38", "#1A5C55"]}
-                    style={styles.initialsAvatar}
+          <View style={styles.profileInfoContainer}>
+            <TouchableOpacity style={styles.avatarWrapper} activeOpacity={0.85}>
+              {profileImage ? (
+                <Image source={{ uri: profileImage }} style={styles.avatar} />
+              ) : (
+                <LinearGradient
+                  colors={["#0D3B38", "#1A5C55"]}
+                  style={styles.initialsAvatar}
+                >
+                  <Text style={styles.initialsText}>
+                    {getInitials(user?.name || "User")}
+                  </Text>
+                </LinearGradient>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.nameSection}>
+              <Text style={styles.greeting}>
+                {capitalizeName(user?.name || "User")}
+              </Text>
+
+              {!!user?.email && (
+                <Text style={styles.emailText}>{user.email}</Text>
+              )}
+
+              <View style={styles.statusRow}>
+                {user?.user_type !== "customer" && (
+                  <View
+                    style={[
+                      styles.statusChip,
+                      {
+                        borderColor: isActive
+                          ? "rgba(52,200,138,0.25)"
+                          : "rgba(248,113,113,0.25)",
+                      },
+                    ]}
                   >
-                    <Text style={styles.initialsText}>
-                      {getInitials(user?.name || "User")}
-                    </Text>
-                  </LinearGradient>
-                )}
-              </TouchableOpacity>
-
-              <View style={styles.nameSection}>
-                <Text style={styles.greeting}>
-                  {capitalizeName(user?.name || "User")}
-                </Text>
-
-                {!!user?.email && (
-                  <Text style={styles.emailText}>{user.email}</Text>
-                )}
-
-                <View style={styles.statusRow}>
-                  {user?.user_type !== "customer" && (
                     <View
                       style={[
-                        styles.statusChip,
+                        styles.statusDot,
                         {
-                          borderColor: isActive
-                            ? "rgba(52,200,138,0.25)"
-                            : "rgba(248,113,113,0.25)",
+                          backgroundColor: isActive
+                            ? COLORS.success
+                            : COLORS.danger,
+                        },
+                      ]}
+                    />
+
+                    <Text
+                      style={[
+                        styles.statusChipText,
+                        {
+                          color: isActive ? COLORS.success : COLORS.danger,
+                          marginLeft: 4,
                         },
                       ]}
                     >
-                      <View
-                        style={[
-                          styles.statusDot,
-                          {
-                            backgroundColor: isActive
-                              ? COLORS.success
-                              : COLORS.danger,
-                          },
-                        ]}
-                      />
+                      {isActive ? "Active" : "Inactive"}
+                    </Text>
+                  </View>
+                )}
 
-                      <Text
-                        style={[
-                          styles.statusChipText,
-                          {
-                            color: isActive ? COLORS.success : COLORS.danger,
-                            marginLeft: 4,
-                          },
-                        ]}
-                      >
-                        {isActive ? "Active" : "Inactive"}
-                      </Text>
-                    </View>
-                  )}
+                {user?.address ? (
+                  <View style={styles.addressChip}>
+                    <MapPin size={12} color={COLORS.textSecondary} />
 
-                  {user?.address ? (
-                    <View style={styles.addressChip}>
-                      <MapPin size={12} color={COLORS.textSecondary} />
-
-                      <Text
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
-                        style={styles.addressText}
-                      >
-                        {getFormattedLocation(user)}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={styles.addressText}
+                    >
+                      {getFormattedLocation(user)}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </View>
-
-            {user?.user_type === "customer" && (
-              <Text style={styles.infoTextBottom}>
-                Keep your profile information up to date to ensure it stays
-                accurate and complete.
-              </Text>
-            )}
-
-            {user?.user_type !== "customer" && (
-              <View style={styles.progressSection}>
-                <View style={styles.progressLabelRow}>
-                  <Text style={styles.progressLabel}>Profile Completion</Text>
-
-                  <Text style={styles.progressValue}>
-                    {completionPercentage}%
-                  </Text>
-                </View>
-
-                <View style={styles.progressBarBg}>
-                  <LinearGradient
-                    colors={[COLORS.primary, "#34D1C5"]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={[
-                      styles.progressBarFill,
-                      { width: `${completionPercentage}%` as any },
-                    ]}
-                  />
-                </View>
-              </View>
-            )}
           </View>
-        </LinearGradient>
 
-        {/* ── Activation Banner ── */}
-        {isOnlyBasicInfo() &&
-          (user?.user_type === "contractor" || user?.user_type === "staff") && (
-            <View style={styles.activationBanner}>
-              <Info
-                size={18}
-                color="#D97706"
-                style={{ marginRight: 0, marginTop: 2 }}
-              />
-              <Text style={styles.activationBannerText}>
-                Please open the{" "}
-                <Text style={{ fontWeight: "700" }}>Personal Information</Text>{" "}
-                tab and complete your details to activate your profile.
-              </Text>
-            </View>
+          {user?.user_type === "customer" && (
+            <Text style={styles.infoTextBottom}>
+              Keep your profile information up to date to ensure it stays
+              accurate and complete.
+            </Text>
           )}
 
-        {/* ── Expired Documents Banner ── */}
-        {(() => {
-          const expiredDocuments = getExpiredDocuments(user);
-          const showExpiredBanner =
-            expiredDocuments.length > 0 &&
-            completionPercentage < 100 &&
-            (user?.user_type === "contractor" || user?.user_type === "staff");
+          {user?.user_type !== "customer" && (
+            <View style={styles.progressSection}>
+              <View style={styles.progressLabelRow}>
+                <Text style={styles.progressLabel}>Profile Completion</Text>
 
-          if (!showExpiredBanner) return null;
+                <Text style={styles.progressValue}>
+                  {completionPercentage}%
+                </Text>
+              </View>
 
-          return (
-            <View style={styles.incompleteTopBanner}>
-              <AlertCircle
-                size={18}
-                color="#ff6b6b"
-                style={{ marginRight: 10, marginTop: 2 }}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.incompleteTopBannerTitle}>
-                  {expiredDocuments.length === 1
-                    ? "1 document has expired"
-                    : `${expiredDocuments.length} documents have expired`}
-                </Text>
-                <Text style={styles.incompleteTopBannerText}>
-                  {expiredDocuments
-                    .map((d) => getDisplayName(d.document_name))
-                    .join(", ")}
-                  . Please update{" "}
-                  {expiredDocuments.length === 1
-                    ? "this document"
-                    : "these documents"}{" "}
-                  to keep your profile active.
-                </Text>
+              <View style={styles.progressBarBg}>
+                <LinearGradient
+                  colors={[COLORS.primary, "#34D1C5"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[
+                    styles.progressBarFill,
+                    { width: `${completionPercentage}%` as any },
+                  ]}
+                />
               </View>
             </View>
-          );
-        })()}
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Account Settings</Text>
+          )}
         </View>
+      </LinearGradient>
 
+      {/* ── Activation Banner ── */}
+      {isOnlyBasicInfo() &&
+        (user?.user_type === "contractor" || user?.user_type === "staff") && (
+          <View style={styles.activationBanner}>
+            <Info
+              size={18}
+              color="#D97706"
+              style={{ marginRight: 0, marginTop: 2 }}
+            />
+            <Text style={styles.activationBannerText}>
+              Please open the{" "}
+              <Text style={{ fontWeight: "700" }}>Personal Information</Text>{" "}
+              tab and complete your details to activate your profile.
+            </Text>
+          </View>
+        )}
+
+      {/* ── Expired Documents Banner ── */}
+      {(() => {
+        const expiredDocuments = getExpiredDocuments(user);
+        const showExpiredBanner =
+          expiredDocuments.length > 0 &&
+          completionPercentage < 100 &&
+          (user?.user_type === "contractor" || user?.user_type === "staff");
+
+        if (!showExpiredBanner) return null;
+
+        return (
+          <View style={styles.incompleteTopBanner}>
+            <AlertCircle
+              size={18}
+              color="#ff6b6b"
+              style={{ marginRight: 10, marginTop: 2 }}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.incompleteTopBannerTitle}>
+                {expiredDocuments.length === 1
+                  ? "1 document has expired"
+                  : `${expiredDocuments.length} documents have expired`}
+              </Text>
+              <Text style={styles.incompleteTopBannerText}>
+                {expiredDocuments
+                  .map((d) => getDisplayName(d.document_name))
+                  .join(", ")}
+                . Please update{" "}
+                {expiredDocuments.length === 1
+                  ? "this document"
+                  : "these documents"}{" "}
+                to keep your profile active.
+              </Text>
+            </View>
+          </View>
+        );
+      })()}
+
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Account Settings</Text>
+      </View>
+
+      <ScrollView
+        ref={tourScrollRef}
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 100 }}
+        keyboardShouldPersistTaps="handled"
+        bounces={true}
+      >
         <View style={styles.gridContainer}>
-          {sections.map((section, index) => (
-            <TouchableOpacity
-              key={index}
-              onPress={() =>
-                handleSectionPress(section.route, section.locked, section.title)
-              }
-              activeOpacity={0.75}
-              style={styles.cardWrapper}
-            >
-              <View
-                style={[
-                  styles.card,
-                  section.isDanger && styles.cardDanger,
-                  section.locked && styles.cardLocked, // optional style
-                ]}
+          {sections.map((section, index) => {
+            const tourText = PROFILE_CARD_TOUR_TEXT[section.title];
+            const Touch: any = tourText ? CopilotTouchable : TouchableOpacity;
+            const cardEl = (
+              <Touch
+                key={index}
+                onPress={() =>
+                  handleSectionPress(
+                    section.route,
+                    section.locked,
+                    section.title,
+                  )
+                }
+                activeOpacity={0.75}
+                style={styles.cardWrapper}
               >
-                <View style={styles.cardHighlight} />
-                <View style={styles.cardShimmer} />
-
                 <View
                   style={[
-                    styles.cardIconWrapper,
-                    { backgroundColor: section.iconBg },
+                    styles.card,
+                    section.isDanger && styles.cardDanger,
+                    section.locked && styles.cardLocked, // optional style
                   ]}
                 >
-                  {section.icon}
-                  {section.locked && (
-                    <View style={styles.lockBadge}>
-                      <Lock size={12} color="#fff" />
-                    </View>
-                  )}
-                </View>
+                  <View style={styles.cardHighlight} />
+                  <View style={styles.cardShimmer} />
 
-                <Text
-                  style={[
-                    styles.cardLabel,
-                    section.isDanger && styles.cardLabelDanger,
-                    section.locked && styles.cardLabelLocked,
-                  ]}
-                >
-                  {section.title}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          ))}
+                  <View
+                    style={[
+                      styles.cardIconWrapper,
+                      { backgroundColor: section.iconBg },
+                    ]}
+                  >
+                    {section.icon}
+                    {section.locked && (
+                      <View style={styles.lockBadge}>
+                        <Lock size={12} color="#fff" />
+                      </View>
+                    )}
+                  </View>
+
+                  <Text
+                    style={[
+                      styles.cardLabel,
+                      section.isDanger && styles.cardLabelDanger,
+                      section.locked && styles.cardLabelLocked,
+                    ]}
+                  >
+                    {section.title}
+                  </Text>
+                </View>
+              </Touch>
+            );
+            return tourText ? (
+              <CopilotStep
+                key={index}
+                name={`profile-${section.title}`}
+                order={100 + index}
+                text={tourText}
+                active={tourPhase === "profile"}
+              >
+                {cardEl}
+              </CopilotStep>
+            ) : (
+              cardEl
+            );
+          })}
         </View>
       </ScrollView>
 

@@ -42,6 +42,7 @@ import MainTabs from "../screens/MainTabs";
 import TimesheetScreen from "../screens/Timesheetscreen";
 import ContractorRatesScreen from "../screens/ContractorRatesScreen";
 import SupportScreen from "../screens/SupportScreen";
+import HowToUseScreen from "../screens/HowToUseScreen";
 
 // ─── Route param types ───────────────────────────────────────────────────────
 export type RootStackParamList = {
@@ -102,6 +103,7 @@ export type RootStackParamList = {
   CreateJob: undefined;
   Timesheet: undefined;
   ContractorRates: undefined;
+  HowToUse: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -185,6 +187,8 @@ export default function AppNavigator() {
       <Stack.Screen name="StaffManagement" component={StaffManagement} />
       <Stack.Screen name="CoverJobs" component={CoverJobsScreen} />
       <Stack.Screen name="ContractorRates" component={ContractorRatesScreen} />
+   
+<Stack.Screen name="HowToUse" component={HowToUseScreen} />
       <Stack.Screen
         name="DeleteProfileVerification"
         component={DeleteProfileVerification}
