@@ -12,6 +12,7 @@ import {
   Alert,
   Dimensions,
   Platform,
+  useWindowDimensions,
 } from "react-native";
 import {
   LogOut,
@@ -40,6 +41,20 @@ import { tourStore, useTourPhase, PROFILE_CARD_TOUR_TEXT } from "./tour";
 const CopilotTouchable = walkthroughable(TouchableOpacity);
 import DeviceInfo from "react-native-device-info";
 import Geolocation from "@react-native-community/geolocation";
+
+// Prefer Google Play services (fused provider) when the library supports it;
+// ignored harmlessly by older versions.
+Geolocation.setRNConfiguration({
+  skipPermissionRequests: false,
+  authorizationLevel: "whenInUse",
+  locationProvider: "auto",
+} as any);
+
+// Promise wrapper so we can try a fast network fix first, then GPS.
+const getPosition = (opts: any): Promise<any> =>
+  new Promise((resolve, reject) =>
+    Geolocation.getCurrentPosition(resolve, reject, opts),
+  );
 import { PermissionsAndroid } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { launchImageLibrary } from "react-native-image-picker";
@@ -71,28 +86,42 @@ const { width } = Dimensions.get("window");
 const isSmall = width < 375;
 const isTablet = width >= 768;
 const isSmallMobile = width < 375;
+
+// ─── Theme (Staffoo brand: teal #087F72 + lime #A6BE4E) ─────────────────────
+// Max width of the content column on tablet / desktop / web
+const PROFILE_MAX_WIDTH = 1100;
+
+const LOGO = require("../assets/staffoo.png");
+
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardElevated: "#131D1B",
+  cardBorder: "rgba(255,255,255,0.09)",
+  primary: "#087F72",
+  primaryLight: "#0A9A8A",
+  primaryGlow: "rgba(8,127,114,0.22)",
+  primaryBorder: "rgba(8,127,114,0.40)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166,190,78,0.16)",
+  limeBorder: "rgba(166,190,78,0.40)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#B4C3BF",
+  textMuted: "#7E8F8B",
   success: "#34C88A",
   danger: "#F87171",
-  dangerBg: "rgba(248,88,88,0.12)",
+  dangerBg: "rgba(248,113,113,0.12)",
   warning: "#F5A623",
-  warningBg: "rgba(245,166,35,0.08)",
-  heroBg1: "#0e2231",
-  heroBg2: "#071318",
+  warningBg: "rgba(245,166,35,0.10)",
+  heroBg1: "#0B4A43",
+  heroBg2: "#07201D",
+  heroBg3: "#050807",
 };
 
 export default function ProfileScreen({ navigation }: Props) {
   const tourPhase = useTourPhase();
+  const { width: winW } = useWindowDimensions();
   const { start: startTour, copilotEvents, goToNth } = useCopilot();
   const goToNthRef = useRef(goToNth);
   goToNthRef.current = goToNth;
@@ -240,6 +269,10 @@ export default function ProfileScreen({ navigation }: Props) {
     );
   };
   const hasUpdatedRef = useRef(false);
+  // Guards so only one location request runs at a time and a missing GPS
+  // provider is reported once instead of spamming errors.
+  const locationRunningRef = useRef(false);
+  const locationWarnedRef = useRef(false);
 
   const applyProfileData = useCallback((freshData: any) => {
     if (!freshData) return;
@@ -429,71 +462,80 @@ export default function ProfileScreen({ navigation }: Props) {
   }, [userId, user?.user_type]);
 
   const updateCoordinatesWithGoogle = async (uid: string) => {
+    // Only one location request at a time (called from two places)
+    if (locationRunningRef.current) return;
+    locationRunningRef.current = true;
+
     try {
       const token = await AsyncStorage.getItem("@auth_token");
       if (!token || !uid) {
         console.log("❌ Missing token or user id");
         return;
       }
-      let hasPermission = true;
+
       if (Platform.OS === "android") {
         const result = await PermissionsAndroid.request(
           PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
         );
-
-        hasPermission = result === PermissionsAndroid.RESULTS.GRANTED;
-      }
-      if (!hasPermission) {
-        console.log("❌ Location permission denied");
-        return;
+        if (result !== PermissionsAndroid.RESULTS.GRANTED) {
+          console.log("❌ Location permission denied");
+          return;
+        }
       }
 
-      Geolocation.getCurrentPosition(
-        async (position) => {
-          try {
-            const { latitude, longitude } = position.coords;
-            const payload = {
-              current_coordinates: `${latitude},${longitude}`,
-            };
-            console.log("📍 Sending Coordinates:", payload.current_coordinates);
-            const response = await fetch(
-              `${BASE_URL}/update-coordinates/${uid}`,
-              {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify(payload),
-              },
-            );
-            const data = await response.json();
-            console.log("📍 Update Coordinate Response:", data);
-            if (response.ok && data.success) {
-              console.log("✅ Coordinates updated successfully");
-            } else {
-              console.log("❌ Update failed:", data);
-            }
-          } catch (apiError) {
-            console.error("❌ API Error:", apiError);
-          }
-        },
-        (error) => {
-          console.error("❌ Geolocation Error:", error);
-        },
-        {
+      // 1) quick network/cached fix, 2) fall back to a real GPS fix
+      let position: any;
+      try {
+        position = await getPosition({
           enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 300000,
+        });
+      } catch (firstErr: any) {
+        console.log(
+          "📍 Network location failed, trying GPS:",
+          firstErr?.message || firstErr,
+        );
+        position = await getPosition({
+          enableHighAccuracy: true,
           timeout: 20000,
-          maximumAge: 10000,
+          maximumAge: 0,
+        });
+      }
+
+      const { latitude, longitude } = position.coords;
+      const payload = { current_coordinates: `${latitude},${longitude}` };
+      console.log("📍 Sending Coordinates:", payload.current_coordinates);
+
+      const response = await fetch(`${BASE_URL}/update-coordinates/${uid}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
-      );
-    } catch (error) {
-      console.error("❌ Failed to update coordinates:", error);
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      console.log("📍 Update Coordinate Response:", data);
+      if (response.ok && data.success) {
+        console.log("✅ Coordinates updated successfully");
+      } else {
+        console.log("❌ Update failed:", data);
+      }
+    } catch (error: any) {
+      // No location provider / timeout / network – not fatal. Warn once and
+      // try again on the next 10-minute cycle.
+      if (!locationWarnedRef.current) {
+        locationWarnedRef.current = true;
+        console.warn(
+          "📍 Could not get location – check that Location is ON and Precise location is allowed:",
+          error?.message || error,
+        );
+      }
+    } finally {
+      locationRunningRef.current = false;
     }
   };
-
-  updateCoordinatesWithGoogle.isRunning = false;
-  updateCoordinatesWithGoogle.hasShownError = false;
 
   useEffect(() => {
     if (!userId) return;
@@ -501,10 +543,6 @@ export default function ProfileScreen({ navigation }: Props) {
     let interval: NodeJS.Timeout | null = null;
 
     const updateLocation = async () => {
-      if ((updateCoordinatesWithGoogle as any).isRunning) {
-        console.log("⏭️ Location update already in progress");
-        return;
-      }
       console.log("📍 Updating coordinates...");
       await updateCoordinatesWithGoogle(userId);
     };
@@ -653,8 +691,8 @@ export default function ProfileScreen({ navigation }: Props) {
       },
       {
         title: "Job History",
-        icon: <Briefcase size={20} color="#00A99D" />,
-        iconBg: "rgba(0,169,157,0.15)",
+        icon: <Briefcase size={20} color={COLORS.primary} />,
+        iconBg: "rgba(8,127,114,0.15)",
         route: "Applications",
       },
       {
@@ -897,6 +935,7 @@ export default function ProfileScreen({ navigation }: Props) {
         "Personal Information",
         "Documents",
         "My Rates",
+        "Induction",
         "Privacy Policy",
         "Support",
         "How to Use",
@@ -1128,101 +1167,180 @@ export default function ProfileScreen({ navigation }: Props) {
     .filter((sec: any) => PROFILE_CARD_TOUR_TEXT[sec.title])
     .map((sec: any) => `profile-${sec.title}`);
 
+  // ─── Responsive layout (mobile / tablet / desktop) ──────────────────────
+  const isTabletView = winW >= 768;
+  const isDesktopView = winW >= 1100;
+  const contentW = Math.min(winW, PROFILE_MAX_WIDTH);
+  const pad = isDesktopView ? 32 : isTabletView ? 24 : 16;
+  const innerW = contentW - pad * 2;
+  const gridCols = isDesktopView ? 5 : isTabletView ? 4 : 3;
+  const gridGap = isTabletView ? 14 : 10;
+  const cardW = Math.floor((innerW - gridGap * (gridCols - 1)) / gridCols);
+  const cardH = isTabletView ? 108 : winW < 360 ? 88 : 96;
+  const showProgress = user?.user_type !== "customer";
+
+  const progressBlock = showProgress ? (
+    <View
+      style={[
+        styles.progressSection,
+        isTabletView && styles.progressSectionWide,
+      ]}
+    >
+      <View style={styles.progressLabelRow}>
+        <Text style={styles.progressLabel}>Profile Completion</Text>
+
+        <Text style={styles.progressValue}>{completionPercentage}%</Text>
+      </View>
+
+      <View style={styles.progressBarBg}>
+        <LinearGradient
+          colors={[COLORS.primary, COLORS.lime]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={[
+            styles.progressBarFill,
+            { width: `${completionPercentage}%` as any },
+          ]}
+        />
+      </View>
+    </View>
+  ) : null;
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
 
       <LinearGradient
-        colors={[COLORS.heroBg2, COLORS.heroBg1]}
+        colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
         start={{ x: 0, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
+        end={{ x: 0.6, y: 1 }}
         style={styles.heroSection}
       >
-        {/* Glow dot */}
+        {/* Glow dots */}
         <View style={styles.heroGlowDot} />
+        <View style={styles.heroGlowLime} />
 
-        <View style={styles.innercontainer}>
+        <View
+          style={[
+            styles.innercontainer,
+            { width: contentW, paddingHorizontal: pad },
+          ]}
+        >
           <View style={styles.heroTopRow}>
             <Text style={styles.heroTitle}>My Profile</Text>
+            {isTabletView && (
+              <Image
+                source={LOGO}
+                style={styles.heroLogo}
+                resizeMode="contain"
+              />
+            )}
           </View>
 
-          <View style={styles.profileInfoContainer}>
-            <TouchableOpacity style={styles.avatarWrapper} activeOpacity={0.85}>
-              {profileImage ? (
-                <Image source={{ uri: profileImage }} style={styles.avatar} />
-              ) : (
+          <View style={isTabletView ? styles.heroRowWide : undefined}>
+            <View
+              style={[
+                styles.profileInfoContainer,
+                isTabletView && { flex: 1, marginBottom: 0 },
+              ]}
+            >
+              <TouchableOpacity
+                style={styles.avatarWrapper}
+                activeOpacity={0.85}
+              >
                 <LinearGradient
-                  colors={["#0D3B38", "#1A5C55"]}
-                  style={styles.initialsAvatar}
+                  colors={[COLORS.lime, COLORS.primary]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.avatarRing}
                 >
-                  <Text style={styles.initialsText}>
-                    {getInitials(user?.name || "User")}
-                  </Text>
-                </LinearGradient>
-              )}
-            </TouchableOpacity>
-
-            <View style={styles.nameSection}>
-              <Text style={styles.greeting}>
-                {capitalizeName(user?.name || "User")}
-              </Text>
-
-              {!!user?.email && (
-                <Text style={styles.emailText}>{user.email}</Text>
-              )}
-
-              <View style={styles.statusRow}>
-                {user?.user_type !== "customer" && (
-                  <View
-                    style={[
-                      styles.statusChip,
-                      {
-                        borderColor: isActive
-                          ? "rgba(52,200,138,0.25)"
-                          : "rgba(248,113,113,0.25)",
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.statusDot,
-                        {
-                          backgroundColor: isActive
-                            ? COLORS.success
-                            : COLORS.danger,
-                        },
-                      ]}
+                  {profileImage ? (
+                    <Image
+                      source={{ uri: profileImage }}
+                      style={styles.avatar}
                     />
-
-                    <Text
-                      style={[
-                        styles.statusChipText,
-                        {
-                          color: isActive ? COLORS.success : COLORS.danger,
-                          marginLeft: 4,
-                        },
-                      ]}
+                  ) : (
+                    <LinearGradient
+                      colors={["#064E48", "#0A7A6E"]}
+                      style={styles.initialsAvatar}
                     >
-                      {isActive ? "Active" : "Inactive"}
-                    </Text>
-                  </View>
+                      <Text style={styles.initialsText}>
+                        {getInitials(user?.name || "User")}
+                      </Text>
+                    </LinearGradient>
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+
+              <View style={styles.nameSection}>
+                <Text style={styles.greeting} numberOfLines={2}>
+                  {capitalizeName(user?.name || "User")}
+                </Text>
+
+                {!!user?.email && (
+                  <Text style={styles.emailText} numberOfLines={1}>
+                    {user.email}
+                  </Text>
                 )}
 
-                {user?.address ? (
-                  <View style={styles.addressChip}>
-                    <MapPin size={12} color={COLORS.textSecondary} />
-
-                    <Text
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      style={styles.addressText}
+                <View style={styles.statusRow}>
+                  {user?.user_type !== "customer" && (
+                    <View
+                      style={[
+                        styles.statusChip,
+                        {
+                          borderColor: isActive
+                            ? "rgba(52,200,138,0.40)"
+                            : "rgba(248,113,113,0.40)",
+                          backgroundColor: isActive
+                            ? "rgba(52,200,138,0.10)"
+                            : "rgba(248,113,113,0.10)",
+                        },
+                      ]}
                     >
-                      {getFormattedLocation(user)}
-                    </Text>
-                  </View>
-                ) : null}
+                      <View
+                        style={[
+                          styles.statusDot,
+                          {
+                            backgroundColor: isActive
+                              ? COLORS.success
+                              : COLORS.danger,
+                          },
+                        ]}
+                      />
+
+                      <Text
+                        style={[
+                          styles.statusChipText,
+                          {
+                            color: isActive ? COLORS.success : COLORS.danger,
+                            marginLeft: 6,
+                          },
+                        ]}
+                      >
+                        {isActive ? "Active" : "Inactive"}
+                      </Text>
+                    </View>
+                  )}
+
+                  {user?.address ? (
+                    <View style={styles.addressChip}>
+                      <MapPin size={13} color={COLORS.lime} />
+
+                      <Text
+                        numberOfLines={1}
+                        ellipsizeMode="tail"
+                        style={styles.addressText}
+                      >
+                        {getFormattedLocation(user)}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               </View>
             </View>
+
+            {isTabletView && progressBlock}
           </View>
 
           {user?.user_type === "customer" && (
@@ -1232,166 +1350,158 @@ export default function ProfileScreen({ navigation }: Props) {
             </Text>
           )}
 
-          {user?.user_type !== "customer" && (
-            <View style={styles.progressSection}>
-              <View style={styles.progressLabelRow}>
-                <Text style={styles.progressLabel}>Profile Completion</Text>
-
-                <Text style={styles.progressValue}>
-                  {completionPercentage}%
-                </Text>
-              </View>
-
-              <View style={styles.progressBarBg}>
-                <LinearGradient
-                  colors={[COLORS.primary, "#34D1C5"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={[
-                    styles.progressBarFill,
-                    { width: `${completionPercentage}%` as any },
-                  ]}
-                />
-              </View>
-            </View>
-          )}
+          {!isTabletView && progressBlock}
         </View>
       </LinearGradient>
-
-      {/* ── Activation Banner ── */}
-      {isOnlyBasicInfo() &&
-        (user?.user_type === "contractor" || user?.user_type === "staff") && (
-          <View style={styles.activationBanner}>
-            <Info
-              size={18}
-              color="#D97706"
-              style={{ marginRight: 0, marginTop: 2 }}
-            />
-            <Text style={styles.activationBannerText}>
-              Please open the{" "}
-              <Text style={{ fontWeight: "700" }}>Personal Information</Text>{" "}
-              tab and complete your details to activate your profile.
-            </Text>
-          </View>
-        )}
-
-      {/* ── Expired Documents Banner ── */}
-      {(() => {
-        const expiredDocuments = getExpiredDocuments(user);
-        const showExpiredBanner =
-          expiredDocuments.length > 0 &&
-          completionPercentage < 100 &&
-          (user?.user_type === "contractor" || user?.user_type === "staff");
-
-        if (!showExpiredBanner) return null;
-
-        return (
-          <View style={styles.incompleteTopBanner}>
-            <AlertCircle
-              size={18}
-              color="#ff6b6b"
-              style={{ marginRight: 10, marginTop: 2 }}
-            />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.incompleteTopBannerTitle}>
-                {expiredDocuments.length === 1
-                  ? "1 document has expired"
-                  : `${expiredDocuments.length} documents have expired`}
-              </Text>
-              <Text style={styles.incompleteTopBannerText}>
-                {expiredDocuments
-                  .map((d) => getDisplayName(d.document_name))
-                  .join(", ")}
-                . Please update{" "}
-                {expiredDocuments.length === 1
-                  ? "this document"
-                  : "these documents"}{" "}
-                to keep your profile active.
-              </Text>
-            </View>
-          </View>
-        );
-      })()}
-
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Account Settings</Text>
-      </View>
 
       <ScrollView
         ref={tourScrollRef}
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ paddingBottom: 120, alignItems: "center" }}
         keyboardShouldPersistTaps="handled"
         bounces={true}
       >
-        <View style={styles.gridContainer}>
-          {sections.map((section, index) => {
-            const tourText = PROFILE_CARD_TOUR_TEXT[section.title];
-            const Touch: any = tourText ? CopilotTouchable : TouchableOpacity;
-            const cardEl = (
-              <Touch
-                key={index}
-                onPress={() =>
-                  handleSectionPress(
-                    section.route,
-                    section.locked,
-                    section.title,
-                  )
-                }
-                activeOpacity={0.75}
-                style={styles.cardWrapper}
-              >
-                <View
-                  style={[
-                    styles.card,
-                    section.isDanger && styles.cardDanger,
-                    section.locked && styles.cardLocked, // optional style
-                  ]}
-                >
-                  <View style={styles.cardHighlight} />
-                  <View style={styles.cardShimmer} />
+        <View style={{ width: contentW, paddingHorizontal: pad }}>
+          {/* ── Activation Banner ── */}
+          {isOnlyBasicInfo() &&
+            (user?.user_type === "contractor" ||
+              user?.user_type === "staff") && (
+              <View style={styles.activationBanner}>
+                <Info
+                  size={18}
+                  color={COLORS.warning}
+                  style={{ marginRight: 0, marginTop: 2 }}
+                />
+                <Text style={styles.activationBannerText}>
+                  Please open the{" "}
+                  <Text style={{ fontWeight: "800", color: COLORS.text }}>
+                    Personal Information
+                  </Text>{" "}
+                  tab and complete your details to activate your profile.
+                </Text>
+              </View>
+            )}
 
-                  <View
-                    style={[
-                      styles.cardIconWrapper,
-                      { backgroundColor: section.iconBg },
-                    ]}
-                  >
-                    {section.icon}
-                    {section.locked && (
-                      <View style={styles.lockBadge}>
-                        <Lock size={12} color="#fff" />
-                      </View>
-                    )}
-                  </View>
+          {/* ── Expired Documents Banner ── */}
+          {(() => {
+            const expiredDocuments = getExpiredDocuments(user);
+            const showExpiredBanner =
+              expiredDocuments.length > 0 &&
+              completionPercentage < 100 &&
+              (user?.user_type === "contractor" || user?.user_type === "staff");
 
-                  <Text
-                    style={[
-                      styles.cardLabel,
-                      section.isDanger && styles.cardLabelDanger,
-                      section.locked && styles.cardLabelLocked,
-                    ]}
-                  >
-                    {section.title}
+            if (!showExpiredBanner) return null;
+
+            return (
+              <View style={styles.incompleteTopBanner}>
+                <AlertCircle
+                  size={18}
+                  color="#ff6b6b"
+                  style={{ marginRight: 10, marginTop: 2 }}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.incompleteTopBannerTitle}>
+                    {expiredDocuments.length === 1
+                      ? "1 document has expired"
+                      : `${expiredDocuments.length} documents have expired`}
+                  </Text>
+                  <Text style={styles.incompleteTopBannerText}>
+                    {expiredDocuments
+                      .map((d) => getDisplayName(d.document_name))
+                      .join(", ")}
+                    . Please update{" "}
+                    {expiredDocuments.length === 1
+                      ? "this document"
+                      : "these documents"}{" "}
+                    to keep your profile active.
                   </Text>
                 </View>
-              </Touch>
+              </View>
             );
-            return tourText ? (
-              <CopilotStep
-                key={index}
-                name={`profile-${section.title}`}
-                order={100 + index}
-                text={tourText}
-                active={tourPhase === "profile"}
-              >
-                {cardEl}
-              </CopilotStep>
-            ) : (
-              cardEl
-            );
-          })}
+          })()}
+
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionHeaderBar} />
+            <Text style={styles.sectionTitle}>Account Settings</Text>
+          </View>
+
+          <View style={[styles.gridContainer, { gap: gridGap }]}>
+            {sections.map((section, index) => {
+              const tourText = PROFILE_CARD_TOUR_TEXT[section.title];
+              const Touch: any = tourText ? CopilotTouchable : TouchableOpacity;
+              const cardEl = (
+                <Touch
+                  key={index}
+                  onPress={() =>
+                    handleSectionPress(
+                      section.route,
+                      section.locked,
+                      section.title,
+                    )
+                  }
+                  activeOpacity={0.75}
+                  style={[styles.cardWrapper, { width: cardW }]}
+                >
+                  <View
+                    style={[
+                      styles.card,
+                      { height: cardH },
+                      section.isDanger && styles.cardDanger,
+                      section.locked && styles.cardLocked,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.cardHighlight,
+                        section.isDanger && styles.cardHighlightDanger,
+                      ]}
+                    />
+
+                    <View
+                      style={[
+                        styles.cardIconWrapper,
+                        isTabletView && styles.cardIconWrapperWide,
+                        { backgroundColor: section.iconBg },
+                      ]}
+                    >
+                      {section.icon}
+                      {section.locked && (
+                        <View style={styles.lockBadge}>
+                          <Lock size={11} color="#fff" />
+                        </View>
+                      )}
+                    </View>
+
+                    <Text
+                      numberOfLines={2}
+                      style={[
+                        styles.cardLabel,
+                        isTabletView && styles.cardLabelWide,
+                        section.isDanger && styles.cardLabelDanger,
+                        section.locked && styles.cardLabelLocked,
+                      ]}
+                    >
+                      {section.title}
+                    </Text>
+                  </View>
+                </Touch>
+              );
+              return tourText ? (
+                <CopilotStep
+                  key={index}
+                  name={`profile-${section.title}`}
+                  order={100 + index}
+                  text={tourText}
+                  active={tourPhase === "profile"}
+                >
+                  {cardEl}
+                </CopilotStep>
+              ) : (
+                cardEl
+              );
+            })}
+          </View>
         </View>
       </ScrollView>
 
@@ -1493,7 +1603,6 @@ export default function ProfileScreen({ navigation }: Props) {
         </View>
       </Modal>
 
-      {/* ── Beautiful Locked Section Modal ── */}
       {/* ── Locked Section Modal (teal theme) ── */}
       <Modal
         visible={lockedModalVisible}
@@ -1516,10 +1625,13 @@ export default function ProfileScreen({ navigation }: Props) {
               <View
                 style={[
                   styles.lockedModalIconCircle,
-                  { backgroundColor: "rgba(0,169,157,0.12)" },
+                  {
+                    backgroundColor: COLORS.primaryGlow,
+                    borderColor: COLORS.primaryBorder,
+                  },
                 ]}
               >
-                <Lock size={28} color={COLORS.primary} />
+                <Lock size={28} color={COLORS.lime} />
               </View>
             </View>
 
@@ -1545,7 +1657,7 @@ export default function ProfileScreen({ navigation }: Props) {
           </View>
         </View>
       </Modal>
-      {/* ── Beautiful Logout Confirmation Modal ── */}
+
       {/* ── Logout Confirmation Modal (red) ── */}
       <Modal
         visible={logoutModalVisible}
@@ -1565,7 +1677,10 @@ export default function ProfileScreen({ navigation }: Props) {
               <View
                 style={[
                   styles.lockedModalIconCircle,
-                  { backgroundColor: "#FEE2E2" },
+                  {
+                    backgroundColor: COLORS.dangerBg,
+                    borderColor: "rgba(248,113,113,0.35)",
+                  },
                 ]}
               >
                 <LogOut size={28} color="#EF4444" />
@@ -1605,16 +1720,14 @@ export default function ProfileScreen({ navigation }: Props) {
   );
 }
 
-const CARD_WIDTH = (width - 36) / 3;
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#030508",
+    backgroundColor: COLORS.background,
   },
   container: {
     flex: 1,
-    backgroundColor: "#030508",
+    backgroundColor: COLORS.background,
     paddingTop: 20,
   },
 
@@ -1626,212 +1739,199 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    fontSize: 15,
+    fontSize: 13,
     color: COLORS.textSecondary,
     fontWeight: "500",
   },
+
+  // ─── Hero ───────────────────────────────────────────────────────────────
   innercontainer: {
-    padding: 16,
+    paddingTop: 16,
+    paddingBottom: 18,
+    alignSelf: "center",
   },
-
   heroSection: {
-    paddingBottom: 5,
-    borderBottomWidth: 1.5,
-    // borderBottomColor: COLORS.primaryBorder,
-    borderBottomLeftRadius: 26,
-    borderBottomRightRadius: 26,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.primaryBorder,
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
     overflow: "hidden",
+    alignItems: "center",
   },
-
   heroGlowDot: {
     position: "absolute",
-    width: 160,
-    height: 160,
-    borderRadius: 80,
+    width: 200,
+    height: 200,
+    borderRadius: 100,
     backgroundColor: COLORS.primaryGlow,
-    top: -70,
-    right: -50,
-    opacity: 0.5,
+    top: -110,
+    right: -60,
   },
-
-  greeting: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    textTransform: "capitalize",
-    letterSpacing: 0.3,
-    // marginBottom: 2,
+  heroGlowLime: {
+    position: "absolute",
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    backgroundColor: COLORS.limeGlow,
+    bottom: -100,
+    left: -100,
   },
-
   heroTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 22,
+    marginBottom: 20,
   },
-
   heroTitle: {
     fontSize: 22,
-    fontWeight: "700",
+    fontWeight: "800",
     color: COLORS.text,
-    letterSpacing: 0.3,
+    letterSpacing: -0.4,
   },
-
-  settingsBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: "rgba(0,169,157,0.1)",
-    borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
-    justifyContent: "center",
+  heroLogo: { width: 90, height: 34 },
+  heroRowWide: {
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    gap: 24,
   },
 
   profileInfoContainer: {
     flexDirection: "row",
     alignItems: "center",
     gap: 16,
-    marginBottom: 10,
+    marginBottom: 14,
   },
-
   avatarWrapper: {
     alignItems: "center",
   },
-
+  avatarRing: {
+    padding: 3,
+    borderRadius: 50,
+    shadowColor: COLORS.lime,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    elevation: 8,
+  },
   avatar: {
-    width: 86,
-    height: 86,
-    borderRadius: 43,
-    borderWidth: 2.5,
-    borderColor: COLORS.primary,
+    width: 78,
+    height: 78,
+    borderRadius: 44,
+    borderWidth: 3,
+    borderColor: COLORS.background,
   },
-  infoTextBottom: {
-    fontSize: 12,
-    color: "#cbcfd8",
-    fontWeight: 800,
-  },
-
   initialsAvatar: {
-    width: 86,
-    height: 86,
-    borderRadius: 43,
+    width: 78,
+    height: 78,
+    borderRadius: 44,
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 2.5,
-    borderColor: COLORS.primary,
+    borderWidth: 3,
+    borderColor: COLORS.background,
   },
-
   initialsText: {
-    color: COLORS.primary,
-    fontSize: 28,
-    fontWeight: "700",
+    color: COLORS.text,
+    fontSize: 22,
+    fontWeight: "800",
   },
-  infoText: {
-    fontSize: 13,
-    color: "#6B7280",
-    marginTop: 8,
-    lineHeight: 18,
-  },
-  editBadge: {
-    marginTop: 6,
-    backgroundColor: "rgba(0,169,157,0.15)",
-    borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-  },
-  editBadgeText: {
-    color: COLORS.primary,
-    fontSize: 11,
-    fontWeight: "600",
-  },
-
   nameSection: {
     flex: 1,
   },
-
-  heroName: {
-    fontSize: 20,
-    fontWeight: "700",
+  greeting: {
+    fontSize: 16,
+    fontWeight: "800",
     color: COLORS.text,
+    textTransform: "capitalize",
+    letterSpacing: -0.2,
+  },
+  emailText: {
+    fontSize: 11.5,
+    color: COLORS.textSecondary,
+    marginTop: 0,
     marginBottom: 8,
   },
-
-  typeBadge: {
-    backgroundColor: "rgba(0,169,157,0.1)",
-    borderWidth: 1,
-    borderColor: "rgba(0,169,157,0.28)",
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    alignSelf: "flex-start",
-    marginBottom: 10,
-  },
-  typeBadgeText: {
-    color: COLORS.primary,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.3,
-  },
-
-  emailText: {
+  infoTextBottom: {
     fontSize: 13,
-    color: "#94A3B8",
-    marginTop: 2,
-    marginBottom: 6,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+    lineHeight: 19,
   },
-  cardLocked: {
-    opacity: 0.55,
-  },
-  cardLabelLocked: {
-    color: "#94A3B8",
-  },
-  lockBadge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    backgroundColor: "#EF4444",
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+
+  statusRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#fff",
+    flexWrap: "nowrap",
+    gap: 8,
+  },
+  statusChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
   },
   statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   statusChipText: {
     fontSize: 10,
+    fontWeight: "800",
+  },
+  addressChip: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.limeBorder,
+    backgroundColor: COLORS.limeGlow,
+  },
+  addressText: {
+    fontSize: 10,
+    color: COLORS.text,
     fontWeight: "600",
+    marginLeft: 6,
+    flexShrink: 1,
   },
 
   progressSection: {
-    marginTop: 2,
+    backgroundColor: "rgba(0,0,0,0.25)",
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  progressSectionWide: {
+    marginTop: 0,
+    width: 340,
   },
   progressLabelRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 8,
+    alignItems: "baseline",
+    marginBottom: 5,
   },
   progressLabel: {
-    color: "#e3e3e3e4",
-    fontSize: 12,
-    fontWeight: "600",
+    color: COLORS.text,
+    fontSize: 11,
+    fontWeight: "300",
   },
   progressValue: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: "600",
+    color: COLORS.lime,
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: -0.3,
   },
   progressBarBg: {
-    height: 5,
-    backgroundColor: "rgba(255,255,255,0.07)",
+    height: 8,
+    backgroundColor: "rgba(255,255,255,0.10)",
     borderRadius: 10,
     overflow: "hidden",
   },
@@ -1840,286 +1940,152 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
 
-  warningCard: {
+  // ─── Section header + grid ──────────────────────────────────────────────
+  sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: COLORS.warningBg,
-    borderLeftWidth: 3,
-    borderLeftColor: COLORS.warning,
-    marginHorizontal: 16,
-    marginTop: 14,
-    marginBottom: 2,
-    padding: 12,
-    borderRadius: 0,
-    borderTopRightRadius: 10,
-    borderBottomRightRadius: 10,
+    paddingTop: 24,
+    paddingBottom: 7,
   },
-  warningText: {
-    flex: 1,
-    fontSize: 12.5,
-    color: "#D4931C",
-    fontWeight: "500",
-    lineHeight: 18,
-  },
-
-  sectionHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 22,
-    paddingBottom: 12,
+  sectionHeaderBar: {
+    width: 5,
+    height: 22,
+    borderRadius: 4,
+    backgroundColor: COLORS.lime,
   },
   sectionTitle: {
     fontSize: 14,
-    fontWeight: "600",
-    color: "#ffff",
-    letterSpacing: 0.8,
-    // textTransform: "uppercase",
+    fontWeight: "400",
+    color: COLORS.text,
+    letterSpacing: -0.2,
   },
-
   gridContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    // justifyContent: "space-between",
-    paddingHorizontal: 12,
-    gap: 5,
-  },
-
-  cardDanger: {
-    borderColor: "rgba(119, 120, 118, 0.79)",
-  },
-
-  cardShimmer: {
-    position: "absolute",
-    top: 0,
-    left: 20,
-    right: 20,
-    height: 1,
-    backgroundColor: "rgba(0,169,157,0.2)",
-  },
-
-  cardIconWrapper: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  cardLabel: {
-    color: "#CBD5E1",
-    fontSize: 10.5,
-    fontWeight: "600",
-    textAlign: "center",
-    lineHeight: 15,
-    marginTop: 8,
-  },
-
-  cardLabelDanger: {
-    color: COLORS.danger,
-  },
-
-  statusChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.04)",
-  },
-
-  statusRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "nowrap",
-    marginTop: 0,
-    gap: 8,
-  },
-  addressChip: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 5,
-    paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "rgba(31, 231, 145, 0.15)",
-    backgroundColor: "rgba(255,255,255,0.04)",
-  },
-  addressText: {
-    fontSize: 10,
-    color: COLORS.textSecondary,
-    marginLeft: 4,
-    flexShrink: 1,
   },
 
   cardWrapper: {
-    borderRadius: 20,
-    marginBottom: 5,
+    borderRadius: 10,
     shadowColor: COLORS.primary,
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    // elevation: 12,
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
   },
-
   card: {
-    width: CARD_WIDTH,
-    height: 100,
+    width: "100%",
     backgroundColor: COLORS.card,
-    borderRadius: 20,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: "rgba(0, 169, 157, 0.35)",
+    borderColor: COLORS.primaryBorder,
     justifyContent: "center",
     alignItems: "center",
     position: "relative",
     overflow: "hidden",
+    paddingHorizontal: 4,
   },
-
-  // Top prominent highlight
   cardHighlight: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    height: 2,
+    height: 3,
     backgroundColor: COLORS.primary,
-    opacity: 0.9,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.7,
-    shadowRadius: 6,
+    opacity: 0.95,
   },
-
-  // Subtle inner shine
-  cardInnerGlow: {
-    position: "absolute",
-    top: 12,
-    left: 12,
-    right: 12,
-    height: 22,
-    backgroundColor: "rgba(255,255,255,0.08)",
+  cardHighlightDanger: {
+    backgroundColor: COLORS.danger,
+  },
+  cardDanger: {
+    borderColor: "rgba(248,113,113,0.40)",
+    backgroundColor: "rgba(248,113,113,0.05)",
+  },
+  cardLocked: {
+    opacity: 0.55,
+  },
+  cardIconWrapper: {
+    width: 40,
+    height: 40,
     borderRadius: 12,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  cardIconWrapperWide: {
+    width: 40,
+    height: 40,
+    borderRadius: 17,
+  },
+  cardLabel: {
+    color: "#E6EEEC",
+    fontSize: 10,
+    fontWeight: "700",
+    textAlign: "center",
+    lineHeight: 10,
+    marginTop: 7,
+  },
+  cardLabelWide: {
+    fontSize: 12,
+    lineHeight: 10,
+  },
+  cardLabelDanger: {
+    color: COLORS.danger,
+  },
+  cardLabelLocked: {
+    color: COLORS.textMuted,
+  },
+  lockBadge: {
+    position: "absolute",
+    top: -5,
+    right: -5,
+    backgroundColor: "#EF4444",
+    width: 19,
+    height: 19,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: COLORS.card,
   },
 
-  // ── Charge Rates Missing popup styles ──
+  // ── Requirements popup (dark) ──
   chargeModalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.65)",
+    backgroundColor: "rgba(0,0,0,0.72)",
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 20,
   },
-  chargeModalCard: {
-    width: "100%",
-    maxWidth: 420,
-    backgroundColor: COLORS.card,
-    borderRadius: 20,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-  },
-  chargeModalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-  },
-  chargeModalHeaderTitle: {
-    color: COLORS.text,
-    fontSize: 17,
-    fontWeight: "700",
-  },
   chargeModalCloseBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  chargeModalBody: {
-    paddingHorizontal: 22,
-    paddingTop: 24,
-    paddingBottom: 22,
-    alignItems: "center",
-  },
-  chargeModalIconWrap: {
-    width: 60,
-    height: 60,
+    width: 32,
+    height: 32,
     borderRadius: 16,
-    backgroundColor: COLORS.warningBg,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  chargeModalTitle: {
-    color: COLORS.text,
-    fontSize: 16,
-    fontWeight: "700",
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  chargeModalDesc: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-    marginBottom: 22,
-  },
-  chargeModalBtnRow: {
-    flexDirection: "row",
-    gap: 10,
-    width: "100%",
-  },
-  chargeModalCloseTextBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    backgroundColor: "rgba(255,255,255,0.10)",
     alignItems: "center",
     justifyContent: "center",
   },
-  chargeModalCloseTextBtnText: {
-    color: COLORS.textSecondary,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  chargeModalPrimaryBtn: {
-    flex: 1.4,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: COLORS.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  chargeModalPrimaryBtnText: {
-    color: "#03211E",
-    fontSize: 13.5,
-    fontWeight: "700",
-  },
-
   reqModalCard: {
     width: "100%",
-    maxWidth: 420,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
+    maxWidth: 480,
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
     overflow: "hidden",
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
   },
   reqModalHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#0B1C2D",
-    paddingHorizontal: 18,
-    paddingVertical: 16,
+    backgroundColor: COLORS.heroBg2,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.primaryBorder,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
   },
   reqModalHeaderTitle: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "700",
+    color: COLORS.text,
+    fontSize: 17,
+    fontWeight: "800",
     flex: 1,
     paddingRight: 8,
   },
@@ -2133,34 +2099,38 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   reqStepLeft: {
-    width: 36,
+    width: 38,
     alignItems: "center",
   },
   reqStepCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
   },
   reqStepCircle1: {
-    backgroundColor: "#D1FAE5",
+    backgroundColor: "rgba(52,200,138,0.18)",
+    borderColor: "rgba(52,200,138,0.5)",
   },
   reqStepCircle2: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: "rgba(245,166,35,0.18)",
+    borderColor: "rgba(245,166,35,0.5)",
   },
   reqStepCircle3: {
-    backgroundColor: "#EDE9FE",
+    backgroundColor: "rgba(167,139,250,0.18)",
+    borderColor: "rgba(167,139,250,0.5)",
   },
   reqStepNumber: {
     fontSize: 13,
-    fontWeight: "700",
-    color: "#1E293B",
+    fontWeight: "800",
+    color: COLORS.text,
   },
   reqStepLine: {
     width: 2,
     flex: 1,
-    backgroundColor: "#E2E8F0",
+    backgroundColor: "rgba(255,255,255,0.10)",
     marginVertical: 4,
     minHeight: 28,
   },
@@ -2171,25 +2141,25 @@ const styles = StyleSheet.create({
   },
   reqStepTitle: {
     fontSize: 15,
-    fontWeight: "700",
-    color: "#0F172A",
+    fontWeight: "800",
+    color: COLORS.text,
     marginBottom: 4,
   },
   reqStepDesc: {
     fontSize: 13,
-    color: "#64748B",
+    color: COLORS.textSecondary,
     lineHeight: 19,
   },
   reqInfoBox: {
     flexDirection: "row",
-    backgroundColor: "#F0FDFA",
-    borderRadius: 12,
+    backgroundColor: COLORS.primaryGlow,
+    borderRadius: 14,
     padding: 14,
     marginTop: 8,
-    marginBottom: 20,
+    marginBottom: 4,
     gap: 10,
     borderWidth: 1,
-    borderColor: "#CCFBF1",
+    borderColor: COLORS.primaryBorder,
   },
   reqInfoIcon: {
     width: 22,
@@ -2203,86 +2173,88 @@ const styles = StyleSheet.create({
   reqInfoIconText: {
     color: "#fff",
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   reqInfoTitle: {
     fontSize: 13,
-    fontWeight: "700",
-    color: "#0F172A",
+    fontWeight: "800",
+    color: COLORS.text,
     marginBottom: 4,
   },
   reqInfoDesc: {
-    fontSize: 12,
-    color: "#475569",
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
     lineHeight: 18,
   },
 
-  // ── Shared modal base ──
+  // ── Shared modal base (dark) ──
   lockedModalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: "rgba(0,0,0,0.72)",
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 24,
   },
   lockedModalCard: {
     width: "100%",
-    maxWidth: 340,
-    backgroundColor: "#fff",
-    borderRadius: 20,
+    maxWidth: 380,
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
     overflow: "hidden",
-    paddingBottom: 20,
+    paddingBottom: 15,
     elevation: 14,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.4,
     shadowRadius: 20,
   },
   lockedModalAccent: {
     height: 5,
-    // color set inline
   },
   lockedModalIconWrap: {
     alignItems: "center",
-    marginTop: 15,
-    // marginBottom: 12,
+    marginTop: 10,
+    marginBottom: 14,
   },
   lockedModalIconCircle: {
-    width: 58,
-    height: 58,
+    width: 44,
+    height: 44,
     borderRadius: 30,
     justifyContent: "center",
     alignItems: "center",
+    borderWidth: 1,
   },
   lockedModalTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#111827",
+    fontSize: 14,
+    fontWeight: "800",
+    color: COLORS.text,
     textAlign: "center",
     marginBottom: 5,
     paddingHorizontal: 24,
   },
   lockedModalMessage: {
-    fontSize: 14,
-    lineHeight: 15,
-    color: "#6B7280",
+    fontSize: 11.5,
+    lineHeight: 14,
+    color: COLORS.textSecondary,
     textAlign: "center",
     paddingHorizontal: 24,
-    marginBottom: 24,
+    marginBottom: 15,
   },
   lockedModalBtn: {
     marginHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
     alignItems: "center",
   },
   lockedModalBtnText: {
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 12.5,
+    fontWeight: "800",
     letterSpacing: 0.3,
   },
 
-  // ── Logout specific (red) ──
+  // ── Logout specific ──
   logoutBtnRow: {
     flexDirection: "row",
     marginHorizontal: 24,
@@ -2290,87 +2262,68 @@ const styles = StyleSheet.create({
   },
   logoutCancelBtn: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
+    paddingVertical: 14,
+    borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: "#E5E7EB",
+    borderColor: COLORS.cardBorder,
     alignItems: "center",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "rgba(255,255,255,0.05)",
   },
   logoutCancelText: {
-    color: "#374151",
+    color: COLORS.text,
     fontSize: 15,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   logoutConfirmBtn: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
+    paddingVertical: 14,
+    borderRadius: 16,
     backgroundColor: "#EF4444",
     alignItems: "center",
   },
   logoutConfirmText: {
     color: "#fff",
     fontSize: 15,
-    fontWeight: "700",
+    fontWeight: "800",
   },
 
+  // ── Banners ──
   activationBanner: {
     flexDirection: "row",
     alignItems: "flex-start",
-    backgroundColor: "rgba(217, 119, 6, 0.10)",
-    borderRadius: 12,
-    padding: 5,
-    marginHorizontal: 16,
-    marginTop: 5,
+    backgroundColor: COLORS.warningBg,
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 16,
     borderWidth: 1,
-    borderColor: "rgba(217, 119, 6, 0.30)",
+    borderColor: "rgba(245,166,35,0.35)",
     gap: 10,
   },
   activationBannerText: {
     flex: 1,
-    fontSize: 12,
-    color: "#B45309",
-    lineHeight: 20,
-  },
-  expiredBanner: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    backgroundColor: "rgba(220, 38, 38, 0.10)",
-    borderRadius: 12,
-    padding: 10,
-    marginHorizontal: 16,
-    marginTop: 5,
-    borderWidth: 1,
-    borderColor: "rgba(220, 38, 38, 0.30)",
-    gap: 10,
-  },
-  expiredBannerText: {
-    flex: 1,
-    fontSize: 12,
-    color: "#B91C1C",
+    fontSize: 13,
+    color: "#F6C471",
     lineHeight: 20,
   },
   incompleteTopBanner: {
     flexDirection: "row",
     alignItems: "flex-start",
     backgroundColor: "rgba(255, 107, 107, 0.10)",
-    borderRadius: 12,
-    padding: 8,
-    marginHorizontal: 14,
-    marginTop: 8,
+    borderRadius: 16,
+    padding: 10,
+    marginTop: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 107, 107, 0.30)",
+    borderColor: "rgba(255, 107, 107, 0.35)",
   },
   incompleteTopBannerTitle: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "800",
     color: "#ff6b6b",
-    marginBottom: 2,
+    marginBottom: 3,
   },
   incompleteTopBannerText: {
-    fontSize: 10,
+    fontSize: 10.5,
     color: "#fca5a5",
-    lineHeight: 18,
+    lineHeight: 14,
   },
 });

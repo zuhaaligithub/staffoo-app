@@ -14,13 +14,13 @@ import { ArrowLeft } from "lucide-react-native";
 import { BASE_URL } from "../services/authApi";
 
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardBorder: "rgba(255,255,255,0.10)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#9AA9A6",
+  textMuted: "#6B7C79",
   danger: "#F87171",
   dangerBg: "rgba(248,88,88,0.12)",
 };

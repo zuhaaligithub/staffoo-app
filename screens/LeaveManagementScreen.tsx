@@ -242,11 +242,11 @@ export default function LeaveManagementScreen({ navigation }: Props) {
           style={styles.backBox}
           onPress={() => navigation.goBack()}
         >
-          <ChevronLeft size={26} color="#000" strokeWidth={2.5} />
+          <ChevronLeft size={26} color="#FFFFFF" strokeWidth={2.5} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Leave Management</Text>
         <TouchableOpacity style={styles.addBtn} onPress={openModal}>
-          <Plus size={20} color="#fff" />
+          <Plus size={20} color="#0A0F0E" />
         </TouchableOpacity>
       </View>
 
@@ -259,7 +259,7 @@ export default function LeaveManagementScreen({ navigation }: Props) {
           >
             <Text
               style={{
-                color: activeTab === tab ? "#fff" : "#374151",
+                color: activeTab === tab ? "#fff" : "#2A3836",
                 fontWeight: "600",
               }}
             >
@@ -351,11 +351,11 @@ export default function LeaveManagementScreen({ navigation }: Props) {
                   {loadingGuards ? (
                     <ActivityIndicator
                       size="small"
-                      color="#3B82F6"
+                      color="#087F72"
                       style={{ padding: 15 }}
                     />
                   ) : guards.length === 0 ? (
-                    <Text style={{ padding: 15, color: "#9CA3AF" }}>
+                    <Text style={{ padding: 15, color: "#9AA9A6" }}>
                       No staff found
                     </Text>
                   ) : (
@@ -404,7 +404,7 @@ export default function LeaveManagementScreen({ navigation }: Props) {
                 setShowDatePicker(true);
               }}
             >
-              <Calendar size={20} color="#6B7280" />
+              <Calendar size={20} color="#7B8B88" />
               <Text style={styles.dateButtonText}>
                 Start Date: {form.startDate || "Select"}
               </Text>
@@ -421,7 +421,7 @@ export default function LeaveManagementScreen({ navigation }: Props) {
                 setShowDatePicker(true);
               }}
             >
-              <Calendar size={20} color="#6B7280" />
+              <Calendar size={20} color="#7B8B88" />
               <Text style={styles.dateButtonText}>
                 End Date: {form.endDate || "Select"}
               </Text>
@@ -458,7 +458,7 @@ export default function LeaveManagementScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#050807",
     paddingTop: Platform.OS === "android" ? 20 : 0,
   },
   header: {
@@ -472,30 +472,30 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: "#fff",
+    backgroundColor: "#141C1B",
     borderWidth: 1,
-    borderColor: "#e0e0e0",
+    borderColor: "rgba(255,255,255,0.10)",
     justifyContent: "center",
     alignItems: "center",
   },
-  headerTitle: { fontSize: 20, fontWeight: "700", color: "#111827" },
-  addBtn: { backgroundColor: "#3B82F6", padding: 10, borderRadius: 999 },
+  headerTitle: { fontSize: 20, fontWeight: "700", color: "#FFFFFF" },
+  addBtn: { backgroundColor: "#A6BE4E", padding: 10, borderRadius: 999 },
 
   tabs: { flexDirection: "row", paddingHorizontal: 16, marginVertical: 8 },
   tab: {
     paddingVertical: 8,
     paddingHorizontal: 20,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: "#141C1B",
     borderRadius: 20,
     marginRight: 10,
   },
-  activeTab: { backgroundColor: "#2869FE" },
+  activeTab: { backgroundColor: "#087F72" },
 
   scrollView: { flex: 1 },
   listContent: { padding: 16, paddingBottom: 100 },
 
   card: {
-    backgroundColor: "#fff",
+    backgroundColor: "#0F1514",
     borderRadius: 14,
     padding: 14,
     marginBottom: 12,
@@ -503,6 +503,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.07,
     shadowRadius: 10,
     elevation: 5,
+    borderColor: "rgba(255,255,255,0.10)",
   },
   cardHeader: {
     flexDirection: "row",
@@ -510,12 +511,12 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     marginBottom: 12,
   },
-  name: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  email: { fontSize: 14, color: "#6B7280", marginTop: 2 },
+  name: { fontSize: 18, fontWeight: "700", color: "#FFFFFF" },
+  email: { fontSize: 14, color: "#8A9A97", marginTop: 2 },
 
   statusBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-  pending: { backgroundColor: "#FEF3C7" },
-  approved: { backgroundColor: "#D1FAE5" },
+  pending: { backgroundColor: "rgba(245,166,35,0.16)" },
+  approved: { backgroundColor: "rgba(52,200,138,0.16)" },
   statusText: { fontWeight: "600", fontSize: 13 },
 
   infoRow: {
@@ -523,20 +524,20 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: 5,
   },
-  label: { color: "#6B7280", fontSize: 15 },
-  value: { fontWeight: "600", color: "#111827", fontSize: 15 },
+  label: { color: "#8A9A97", fontSize: 15 },
+  value: { fontWeight: "600", color: "#FFFFFF", fontSize: 15 },
 
   footer: {
     marginTop: 16,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: "rgba(255,255,255,0.10)",
     alignItems: "center",
   },
   footerText: { color: "#D97706", fontWeight: "600" },
 
   approveBtn: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: "#087F72",
     paddingVertical: 14,
     borderRadius: 10,
     width: "100%",
@@ -552,77 +553,79 @@ const styles = StyleSheet.create({
     borderColor: "#EF4444",
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#fff",
+    backgroundColor: "rgba(248,113,113,0.10)",
   },
 
   empty: {
     textAlign: "center",
     marginTop: 100,
     fontSize: 16,
-    color: "#9CA3AF",
+    color: "#9AA9A6",
   },
 
   modalBg: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(0,0,0,0.72)",
     justifyContent: "flex-end",
   },
   modal: {
-    backgroundColor: "#fff",
+    backgroundColor: "#0F1514",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
     paddingBottom: 40,
     minHeight: 480,
+    borderColor: "rgba(255,255,255,0.10)",
   },
   modalTitle: {
     fontSize: 22,
     fontWeight: "700",
     textAlign: "center",
     marginBottom: 20,
+    color: "#FFFFFF",
   },
   modalLabel: {
     fontSize: 16,
     fontWeight: "600",
     marginBottom: 8,
-    color: "#374151",
+    color: "#C4D0CE",
   },
 
   pickerContainer: {
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: "rgba(255,255,255,0.10)",
     borderRadius: 10,
     marginBottom: 20,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#141C1B",
   },
-  picker: { height: 55, color: "#374151" },
+  picker: { height: 55, color: "#FFFFFF" },
 
   dateButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: "#141C1B",
     padding: 15,
     borderRadius: 10,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: "rgba(255,255,255,0.10)",
   },
-  dateButtonText: { marginLeft: 12, fontSize: 16, color: "#374151" },
+  dateButtonText: { marginLeft: 12, fontSize: 16, color: "#FFFFFF" },
 
   modalBtns: { flexDirection: "row", marginTop: 30, gap: 12 },
   cancelBtn: {
     flex: 1,
     padding: 16,
     alignItems: "center",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: "#141C1B",
     borderRadius: 10,
   },
-  cancelText: { color: "#6B7280", fontWeight: "600" },
+  cancelText: { color: "#C4D0CE", fontWeight: "600" },
   submitBtn: {
     flex: 1,
     padding: 16,
     alignItems: "center",
-    backgroundColor: "#3B82F6",
+    backgroundColor: "#087F72",
     borderRadius: 10,
   },
   submitText: { color: "#fff", fontWeight: "700" },

@@ -33,11 +33,11 @@ import { useCallManagerRN } from "../useCallManagerRN";
 
 type MessageDetailRouteProp = RouteProp<RootStackParamList, "MessageDetail">;
 const COLORS = {
-  primary: "#89E7D0", // mint accent
-  primaryDark: "#4FCBB3",
-  background: "#001F3F",
-  surface: "#20b72c",
-  surface2: "#12243A",
+  primary: "#A6BE4E", // mint accent
+  primaryDark: "#8CA23C",
+  background: "#050807",
+  surface: "#0A0F0E",
+  surface2: "#141C1B",
   card: "rgba(255,255,255,0.06)",
   cardBorder: "rgba(255,255,255,0.08)",
   text: "#FFFFFF",
@@ -276,7 +276,7 @@ export default function MessageDetailScreen() {
           disabled={callLoading}
         >
           {callLoading ? (
-            <ActivityIndicator size="small" color="#0A7C6E" />
+            <ActivityIndicator size="small" color="#087F72" />
           ) : (
             <Phone size={24} color={COLORS.text} />
           )}
@@ -301,7 +301,7 @@ export default function MessageDetailScreen() {
           <TextInput
             style={styles.textInput}
             placeholder="Type a message..."
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor="#9AA9A6"
             value={inputText}
             onChangeText={setInputText}
             multiline
@@ -347,7 +347,7 @@ export default function MessageDetailScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#030508",
+    backgroundColor: "#050807",
   },
   keyboardAvoid: { flex: 1 },
 
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: COLORS.text,
   },
-  closeText: { fontSize: 28, color: "#64748b" },
+  closeText: { fontSize: 28, color: "#7B8B88" },
   sectionTitle: {
     fontSize: 14,
     color: COLORS.textSecondary,

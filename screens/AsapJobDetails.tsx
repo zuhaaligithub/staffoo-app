@@ -27,25 +27,25 @@ import Toast from "react-native-toast-message";
 import { BASE_URL } from "../services/authApi";
 
 const COLORS = {
-  primary: "#89E7D0",
-  primaryDark: "#4FCBB3",
+  primary: "#A6BE4E",
+  primaryDark: "#8CA23C",
 
-  background: "#030508",
-  surface: "#0A2A4D",
-  surface2: "#12243A",
+  background: "#050807",
+  surface: "#0F1514",
+  surface2: "#141C1B",
 
   card: "#FFFFFF",
   cardBorder: "#DCE6F2",
 
-  text: "#001F3F",
-  textSecondary: "#64748B",
-  textMuted: "#94A3B8",
+  text: "#050807",
+  textSecondary: "#7B8B88",
+  textMuted: "#9AA9A6",
 
   success: "#22C55E",
   warning: "#F59E0B",
   danger: "#EF4444",
 
-  border: "#E2E8F0",
+  border: "#E3EAE8",
 };
 
 export default function AsapJobDetails({ route, navigation }: any) {
@@ -473,7 +473,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F8FAFC",
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#E3EAE8",
   },
   sectionTitle: {
     fontSize: 15,

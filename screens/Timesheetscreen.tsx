@@ -33,16 +33,16 @@ const API_BASE = "https://apis-staging.staffoo.com.au/api";
 const GET_TIMESHEET_URL = `${API_BASE}/getTimesheet`;
 const GET_TIMESHEET_DETAILS_URL = `${API_BASE}/get-timesheet-details`;
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardBorder: "rgba(255,255,255,0.10)",
+  primary: "#129082",
+  primaryGlow: "rgba(18,144,130,0.25)",
+  primaryBorder: "rgba(18,144,130,0.25)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#9AA9A6",
+  textMuted: "#6B7C79",
   success: "#34C88A",
   danger: "#F87171",
   dangerBg: "rgba(248,88,88,0.12)",
@@ -50,8 +50,8 @@ const COLORS = {
   warningBg: "rgba(245,166,35,0.08)",
   info: "#5AA9E6",
   infoBg: "rgba(90,169,230,0.12)",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  heroBg1: "#0F1514",
+  heroBg2: "#050807",
 };
 
 type Job = "Regular" | "Public Holiday" | "Saturday" | "Sunday";

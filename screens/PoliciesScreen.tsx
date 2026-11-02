@@ -30,23 +30,23 @@ function resolveUserType(raw: string | null): UserType {
    COLOR THEME
 ──────────────────────────────────────────────── */
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardBorder: "rgba(255,255,255,0.10)",
+  primary: "#129082",
+  primaryGlow: "rgba(18,144,130,0.25)",
+  primaryBorder: "rgba(18,144,130,0.25)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#9AA9A6",
+  textMuted: "#6B7C79",
   success: "#34C88A",
   danger: "#F87171",
   dangerBg: "rgba(248,88,88,0.12)",
   warning: "#F5A623",
   warningBg: "rgba(245,166,35,0.08)",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  heroBg1: "#0F1514",
+  heroBg2: "#050807",
 };
 
 /* ────────────────────────────────────────────────
@@ -639,7 +639,7 @@ export default function PoliciesScreen() {
                 {
                   backgroundColor:
                     modalType === "success"
-                      ? "rgba(0,169,157,0.15)"
+                      ? "rgba(18,144,130,0.15)"
                       : "rgba(248,113,113,0.12)",
                 },
               ]}
@@ -735,26 +735,26 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(255,255,255,0.08)",
   },
   docBrand: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     color: COLORS.primary,
     letterSpacing: 1.2,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   docTitle: {
-    fontSize: 20,
+    fontSize: 14,
     fontWeight: "700",
     color: COLORS.text,
     lineHeight: 28,
     marginBottom: 6,
   },
   docVersion: {
-    fontSize: 13,
+    fontSize: 11,
     color: COLORS.textSecondary,
-    marginBottom: 14,
+    marginBottom: 8,
   },
   docIntro: {
-    fontSize: 14,
+    fontSize: 12,
     color: COLORS.textSecondary,
     lineHeight: 22,
   },
@@ -770,7 +770,7 @@ const styles = StyleSheet.create({
   },
   sectionAccent: {
     width: 4,
-    height: 18,
+    height: 16,
     backgroundColor: COLORS.primary,
     borderRadius: 2,
     marginRight: 10,
@@ -787,13 +787,13 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
   },
   itemTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     color: COLORS.text,
     marginBottom: 4,
   },
   itemBody: {
-    fontSize: 14,
+    fontSize: 12,
     color: COLORS.textSecondary,
     lineHeight: 21,
   },
@@ -811,7 +811,7 @@ const styles = StyleSheet.create({
   },
   bulletText: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 12,
     color: COLORS.textSecondary,
     lineHeight: 21,
   },
@@ -825,7 +825,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   footerText: {
-    fontSize: 12,
+    fontSize: 11,
     color: COLORS.textMuted,
     textAlign: "center",
     marginBottom: 2,

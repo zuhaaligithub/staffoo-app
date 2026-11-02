@@ -17,23 +17,44 @@ import {
 import { ChevronLeft, Plus, Search } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Toast from "react-native-toast-message";
-import LinearGradient from "react-native-linear-gradient";
 
 import { BASE_URL, getConversations } from "../services/authApi";
 
+// ─── Theme Palette (Teal & Lime Dark Modern) ─────────────────────────────────
 const COLORS = {
-  primary: "#89E7D0",
-  primaryDark: "#4FCBB3",
-  background: "#001F3F",
-  surface: "#20b72c",
-  surface2: "#12243A",
+  background: "#070B0A",
+  surface: "#0F1614",
+  card: "#141E1C",
+  cardBorder: "rgba(8, 127, 114, 0.22)",
+  
+  // Brand Colors
+  teal: "#087F72",
+  tealDark: "#055950",
+  tealGlow: "rgba(8, 127, 114, 0.25)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166, 190, 78, 0.20)",
+  
+  // Neutral High Contrast Text
   text: "#FFFFFF",
-  textSecondary: "rgba(255,255,255,0.7)",
-  textMuted: "rgba(255,255,255,0.5)",
-  success: "#22C55E",
-  danger: "#EF4444",
-  border: "rgba(255,255,255,0.08)",
+  textSecondary: "#A3B8B4",
+  textMuted: "#607571",
+  
+  // Functional Colors
+  success: "#34C88A",
+  danger: "#FF5252",
+  dangerBg: "rgba(255, 82, 82, 0.12)",
+  warning: "#FFB300",
+  warningBg: "rgba(255, 179, 0, 0.12)",
 };
+
+const ON_PRIMARY = "#FFFFFF";
+const ON_LIME = "#070B0A";
+const RAISED_BG = "rgba(255, 255, 255, 0.04)";
+const RAISED_BORDER = "rgba(255, 255, 255, 0.10)";
+
+const ACCENT_TEAL = COLORS.teal;
+const ACCENT_LIME = COLORS.lime;
+const BORDER_COLOR = COLORS.cardBorder;
 
 type ChatUser = {
   id: string | number;
@@ -84,6 +105,7 @@ export default function MessageScreen({ navigation }: Props) {
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [admins, setAdmins] = useState<any[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
+
   const fetchChats = async () => {
     setLoading(true);
     try {
@@ -206,22 +228,27 @@ export default function MessageScreen({ navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
 
+      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.navigate("Profile")}>
-          <ChevronLeft size={22} color="#fff" />
+        <TouchableOpacity
+          onPress={() => navigation.navigate("Profile")}
+          style={styles.headerIconBtn}
+        >
+          <ChevronLeft size={22} color={COLORS.text} />
         </TouchableOpacity>
         <Text style={styles.screenTitle}>Messages</Text>
-        <View style={{ width: 40 }} />
+        <View style={{ width: 38 }} />
       </View>
 
+      {/* Search Bar */}
       <View style={styles.searchContainer}>
-        <Search size={20} color="#6B7280" style={{ marginRight: 10 }} />
+        <Search size={18} color={COLORS.textMuted} style={{ marginRight: 10 }} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search conversations..."
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor={COLORS.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -229,13 +256,18 @@ export default function MessageScreen({ navigation }: Props) {
 
       <ScrollView
         style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={ACCENT_TEAL}
+          />
         }
       >
         {loading && chats.length === 0 ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color="#0A7C6E" />
+            <ActivityIndicator size="large" color={ACCENT_TEAL} />
             <Text style={styles.loadingText}>Loading Conversations...</Text>
           </View>
         ) : filteredChats.length === 0 ? (
@@ -250,6 +282,7 @@ export default function MessageScreen({ navigation }: Props) {
           filteredChats.map((chat) => (
             <TouchableOpacity
               key={chat.id}
+              activeOpacity={0.85}
               onPress={() => {
                 navigation.navigate("MessageDetail", {
                   chatId: chat.id,
@@ -257,13 +290,7 @@ export default function MessageScreen({ navigation }: Props) {
                 });
               }}
             >
-              <LinearGradient
-                colors={[
-                  "rgba(255, 255, 255, 0.42)",
-                  "rgba(255, 255, 255, 0.12)",
-                ]}
-                style={styles.chatItem}
-              >
+              <View style={styles.chatItem}>
                 <View style={styles.chatItems}>
                   <View style={styles.avatarContainer}>
                     {chat.avatar ? (
@@ -282,15 +309,7 @@ export default function MessageScreen({ navigation }: Props) {
                       style={{ flexDirection: "row", alignItems: "center" }}
                     >
                       <Text style={styles.chatName}>{chat.name}</Text>
-                      <Text
-                        style={{
-                          color: "#0A7C6E",
-                          fontSize: 13,
-                          marginLeft: 4,
-                        }}
-                      >
-                        (Admin)
-                      </Text>
+                      <Text style={styles.adminBadge}>Admin</Text>
                     </View>
                     <Text style={styles.lastMessage} numberOfLines={1}>
                       {chat.lastMessage || "No messages yet"}
@@ -310,23 +329,27 @@ export default function MessageScreen({ navigation }: Props) {
                     )}
                   </View>
                 </View>
-              </LinearGradient>
+              </View>
             </TouchableOpacity>
           ))
         )}
       </ScrollView>
 
+      {/* Floating Action Button */}
       <TouchableOpacity
         style={styles.fab}
         onPress={handleFabPress}
         disabled={adminLoading}
+        activeOpacity={0.9}
       >
         {adminLoading ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color={ON_PRIMARY} />
         ) : (
-          <Plus size={28} color="#fff" />
+          <Plus size={24} color={ON_PRIMARY} />
         )}
       </TouchableOpacity>
+
+      {/* Admin Selection Popup Modal */}
       <Modal
         visible={showAdminModal}
         transparent
@@ -376,147 +399,185 @@ export default function MessageScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#030508",
-    paddingTop: Platform.OS === "android" ? 20 : 0,
+    backgroundColor: COLORS.background,
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: RAISED_BORDER,
+    paddingTop:25
+  },
+  headerIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
+    alignItems: "center",
+    justifyContent: "center",
   },
   screenTitle: {
-    fontSize: 18,
-    fontWeight: "600",
+    fontSize: 16,
+    fontWeight: "800",
     color: COLORS.text,
+    letterSpacing: 0.3,
   },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: RAISED_BG,
     margin: 16,
     borderRadius: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    borderColor: RAISED_BORDER,
+    height: 48,
   },
   searchInput: {
     flex: 1,
-    fontSize: 16,
-    color: "#111827",
-    paddingVertical: 10,
+    fontSize: 13,
+    color: COLORS.text,
+    fontWeight: "600",
+    paddingVertical: 0,
   },
   scrollView: { flex: 1 },
+  scrollContent: { paddingBottom: 100 },
   center: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     paddingTop: 100,
   },
-  loadingText: { marginTop: 12, color: COLORS.textSecondary },
-  emptyText: { color: COLORS.textSecondary, fontSize: 16 },
+  loadingText: { marginTop: 12, color: COLORS.textSecondary, fontSize: 13 },
+  emptyText: { color: COLORS.textSecondary, fontSize: 14, fontWeight: "600" },
   chatItems: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
     width: "100%",
   },
   chatItem: {
     marginHorizontal: 16,
-    marginBottom: 15,
-    borderRadius: 20,
+    marginBottom: 10,
+    borderRadius: 16,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
     overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 3,
   },
   avatarContainer: { position: "relative" },
-  avatar: { width: 54, height: 54, borderRadius: 27 },
+  avatar: { width: 48, height: 48, borderRadius: 24 },
   avatarInitial: {
-    width: 34,
-    height: 34,
-    borderRadius: 20,
-    backgroundColor: COLORS.primaryDark,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.tealDark,
     justifyContent: "center",
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(8, 127, 114, 0.4)",
   },
-  avatarInitialText: { color: COLORS.text, fontSize: 15, fontWeight: "700" },
-  chatInfo: { flex: 1, marginLeft: 14 },
-  chatName: { fontSize: 16, fontWeight: "700", color: COLORS.text },
-  lastMessage: { fontSize: 14, color: COLORS.textSecondary, marginTop: 2 },
-  rightColumn: { alignItems: "flex-end", minWidth: 70 },
-  timeText: { fontSize: 12, color: COLORS.textMuted },
-  unreadBadge: {
-    backgroundColor: COLORS.danger,
-    borderRadius: 12,
-    minWidth: 22,
-    height: 22,
-    justifyContent: "center",
-    alignItems: "center",
+  avatarInitialText: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
+  chatInfo: { flex: 1, marginLeft: 12 },
+  chatName: { fontSize: 14, fontWeight: "800", color: COLORS.text },
+  adminBadge: {
+    color: ACCENT_LIME,
+    fontSize: 10,
+    fontWeight: "700",
+    marginLeft: 6,
+    backgroundColor: COLORS.limeGlow,
     paddingHorizontal: 6,
-    marginTop: 4,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: "hidden",
   },
-  unreadCount: { color: COLORS.text, fontSize: 12, fontWeight: "600" },
+  lastMessage: { fontSize: 12, color: COLORS.textSecondary, marginTop: 4, fontWeight: "500" },
+  rightColumn: { alignItems: "flex-end", minWidth: 60 },
+  timeText: { fontSize: 11, color: COLORS.textMuted, fontWeight: "600" },
+  unreadBadge: {
+    backgroundColor: ACCENT_LIME,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 5,
+    marginTop: 6,
+  },
+  unreadCount: { color: ON_LIME, fontSize: 11, fontWeight: "800" },
 
   fab: {
     position: "absolute",
-    bottom: 90,
+    bottom: 80,
     right: 20,
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    backgroundColor: "#0A7C6E",
+    width: 46,
+    height: 46,
+    borderRadius: 25,
+    backgroundColor: ACCENT_TEAL,
     justifyContent: "center",
     alignItems: "center",
-    elevation: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 5 },
+    elevation: 8,
+    shadowColor: ACCENT_TEAL,
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
-    shadowRadius: 8,
+    shadowRadius: 10,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.2)",
+    backgroundColor: "rgba(0,0,0,0.8)",
   },
 
   adminPopup: {
     position: "absolute",
-    right: 0,
-    bottom: 80,
-
-    width: 220,
-
-    maxHeight: 400,
-
-    backgroundColor: "#12243A",
-
+    right: 20,
+    bottom: 90,
+    width: 230,
+    maxHeight: 360,
+    backgroundColor: COLORS.card,
     borderRadius: 16,
-
-    padding: 15,
-
-    elevation: 8,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
+    elevation: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
   },
 
   popupTitle: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "700",
-    marginBottom: 12,
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "800",
+    marginBottom: 10,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: RAISED_BORDER,
   },
 
   adminItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: RAISED_BG,
   },
 
   adminName: {
-    color: "#fff",
-    fontSize: 15,
-    marginLeft: 12,
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "700",
+    marginLeft: 10,
   },
 });

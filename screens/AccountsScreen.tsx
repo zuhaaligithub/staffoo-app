@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#111827',
+    color: '#0F1514',
     marginLeft:60
   },
   headerActions: {
@@ -158,17 +158,17 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     marginBottom: 6,
-    color: '#1e293b',
+    color: '#141C1B',
   },
 
   description: {
     fontSize: 14,
-    color: '#64748b',
+    color: '#7B8B88',
     marginBottom: 14,
   },
 
   button: {
-    backgroundColor: '#0f172a',
+    backgroundColor: '#0A0F0E',
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',

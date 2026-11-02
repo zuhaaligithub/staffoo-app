@@ -77,10 +77,19 @@ export const DEFAULT_DOCUMENT_RULES = {
       "public & products liability",
       "commercial liability",
       "commercial general liability",
+      // wording that appears on page 1 of many certificates (page 2 may not
+      // be read), e.g. "LEGAL LIABILITY IN RESPECT OF PERSONAL INJURY OR
+      // PROPERTY DAMAGE"
+      "personal injury or property damage",
+      "products liability",
+      "security liability",
     ],
     supportingKeywords: [
       "certificate of currency",
       "policy number",
+      "policy no",
+      "lloyd's",
+      "underwriting agencies",
       "limit of liability",
       "limit of indemnity",
       "sum insured",
@@ -188,6 +197,15 @@ export const DEFAULT_DOCUMENT_RULES = {
       "security firm license",
       "security agent licence",
       "security agent license",
+      // WA "Security Industry Licence" for a Security Agent (SA), e.g.
+      // "LICENCES HELD Security Agent" / "Agent licence held on behalf of"
+      "security agent",
+      // NSW Master Licence certificate: the words "MASTER LICENCE CERTIFICATE"
+      // are printed vertically / in micro-type and are often not readable
+      "close associate",
+      "nominated person",
+      "agent licence held",
+      "agent license held",
       "security provider licence",
       "security provider license",
       "security business licence",

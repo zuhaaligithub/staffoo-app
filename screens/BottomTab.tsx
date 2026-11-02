@@ -150,9 +150,9 @@ export default function BottomTab({ navigation, activeTab = "Home" }: Props) {
 
   const getIconColor = (screen: string) => {
     if (!canAccess(screen) && screen !== "Profile") {
-      return "#cbd5e1";
+      return "#4A5755";
     }
-    return activeTab === screen ? "#0A7C6E" : "#64748b";
+    return activeTab === screen ? "#A6BE4E" : "#8A9A97";
   };
 
   const getLabelStyle = (screen: string) => {
@@ -286,7 +286,7 @@ export default function BottomTab({ navigation, activeTab = "Home" }: Props) {
               disabled={!isFullyAccessible}
               activeOpacity={0.9}
             >
-              <Plus size={30} color="#fff" strokeWidth={2.8} />
+              <Plus size={30} color="#0A0F0E" strokeWidth={2.8} />
             </TouchableOpacity>
           ) : (
             renderTab(tab.name, tab.label, tab.Icon, tab.badge)
@@ -313,17 +313,17 @@ const styles = StyleSheet.create({
     marginHorizontal: 10,
     borderRadius: 26,
 
-    backgroundColor: "#ffffff",
+    backgroundColor: "#0F1514",
 
     borderWidth: 1,
-    borderColor: "#e2e8f0",
+    borderColor: "rgba(255,255,255,0.10)",
 
     shadowColor: "#000",
     shadowOffset: {
       width: 0,
       height: 6,
     },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.45,
     shadowRadius: 12,
 
     elevation: 10,
@@ -347,23 +347,23 @@ const styles = StyleSheet.create({
   },
 
   activeIconWrapper: {
-    backgroundColor: "#eef2ff",
+    backgroundColor: "rgba(166,190,78,0.16)",
   },
 
   tabLabel: {
     marginTop: 0,
     fontSize: 10,
-    color: "#64748b",
+    color: "#8A9A97",
     fontWeight: "500",
   },
 
   activeLabel: {
-    color: "#0A7C6E",
+    color: "#A6BE4E",
     fontWeight: "700",
   },
 
   disabledLabel: {
-    color: "#cbd5e1",
+    color: "#4A5755",
   },
 
   lockIcon: {
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 4,
     borderWidth: 1.5,
-    borderColor: "#ffffff",
+    borderColor: "#0F1514",
   },
 
   tabBadgeText: {
@@ -398,12 +398,12 @@ const styles = StyleSheet.create({
     height: 60,
     borderRadius: 30,
 
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#A6BE4E",
 
     justifyContent: "center",
     alignItems: "center",
 
-    shadowColor: "#0A7C6E",
+    shadowColor: "#A6BE4E",
     shadowOffset: {
       width: 0,
       height: 8,
@@ -415,7 +415,7 @@ const styles = StyleSheet.create({
   },
 
   tabAddDisabled: {
-    backgroundColor: "#94a3b8",
+    backgroundColor: "#2A3836",
     shadowOpacity: 0,
     elevation: 0,
   },

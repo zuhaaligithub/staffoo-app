@@ -1,5 +1,3 @@
-
-
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -44,11 +42,7 @@ import {
   useCopilot,
 } from "react-native-copilot";
 import TourTooltip, { TOUR_CARD_COLOR } from "./TourTooltip";
-import {
-  tourStore,
-  useTourPhase,
-  TAB_TOUR_TEXT,
-} from "./tour";
+import { tourStore, useTourPhase, TAB_TOUR_TEXT } from "./tour";
 
 const CopilotTouchable = walkthroughable(TouchableOpacity);
 import CreateJobScreen from "./CreateJobScreen";
@@ -60,23 +54,23 @@ import BrandLoader from "./BrandLoader";
 const Tab = createBottomTabNavigator();
 
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardBorder: "rgba(255,255,255,0.10)",
+  primary: "#129082",
+  primaryGlow: "rgba(18,144,130,0.25)",
+  primaryBorder: "rgba(18,144,130,0.25)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#9AA9A6",
+  textMuted: "#6B7C79",
   success: "#34C88A",
   danger: "#F87171",
   dangerBg: "rgba(248,88,88,0.12)",
   warning: "#F5A623",
   warningBg: "rgba(245,166,35,0.08)",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  heroBg1: "#0F1514",
+  heroBg2: "#050807",
 };
 
 function CustomTabBar({
@@ -254,12 +248,13 @@ function CustomTabBar({
           {visibleTabs.map((tab: any, tabIndex: number) => {
             const isFocused = currentRouteName === tab.name;
             const accessible = canAccess(tab.name);
+            // Bottom tab icons
             const iconColor =
               !accessible && tab.name !== "Profile"
-                ? "#cbd5e1"
+                ? "#A0AAA6"
                 : isFocused
-                ? "#0A7C6E"
-                : "#64748b";
+                ? "#087F72" // Active icon: teal
+                : "#52615D"; // Inactive icon: dark gray
 
             if (tab.isAdd) {
               return (
@@ -276,7 +271,7 @@ function CustomTabBar({
                       activeOpacity={0.9}
                     >
                       <View style={styles.floatingInner}>
-                        <Plus size={32} color="#fff" strokeWidth={2.8} />
+                        <Plus size={32} color="#0A0F0E" strokeWidth={2.8} />
                       </View>
                     </CopilotTouchable>
                   </CopilotStep>
@@ -354,7 +349,7 @@ function CustomTabBar({
               <View
                 style={[
                   styles.lockedModalIconCircle,
-                  { backgroundColor: "rgba(0,169,157,0.12)" },
+                  { backgroundColor: "rgba(18,144,130,0.12)" },
                 ]}
               >
                 <Lock size={28} color={COLORS.primary} />
@@ -586,57 +581,59 @@ function MainTabsContent() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Tab.Navigator
-      initialRouteName={initialTab}
-      tabBar={(props) => (
-        <CustomTabBar
-          {...props}
-          userData={userData}
-          availableJobsCount={availableJobsCount}
+      <Tab.Navigator
+        initialRouteName={initialTab}
+        tabBar={(props) => (
+          <CustomTabBar
+            {...props}
+            userData={userData}
+            availableJobsCount={availableJobsCount}
+          />
+        )}
+        screenOptions={{
+          headerShown: false,
+          tabBarStyle: { display: "none" },
+        }}
+      >
+        <Tab.Screen name="Home" component={HomeScreen} />
+        <Tab.Screen name="Applications" component={ApplicationsScreen} />
+        <Tab.Screen name="StaffShifts" component={AvailableJobsScreen} />
+        <Tab.Screen
+          name="AcceptedJobs"
+          component={AcceptedJobsScreen}
+          options={{ tabBarButton: () => null }}
         />
-      )}
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: { display: "none" },
-      }}
-    >
-      <Tab.Screen name="Home" component={HomeScreen} />
-      <Tab.Screen name="Applications" component={ApplicationsScreen} />
-      <Tab.Screen name="StaffShifts" component={AvailableJobsScreen} />
-      <Tab.Screen
-        name="AcceptedJobs"
-        component={AcceptedJobsScreen}
-        options={{ tabBarButton: () => null }}
+        <Tab.Screen name="Messages" component={MessageScreen} />
+        <Tab.Screen name="Profile" component={ProfileScreen} />
+        <Tab.Screen
+          name="ReviewConfirm"
+          component={ReviewConfirmScreen}
+          options={{ tabBarButton: () => null }}
+        />
+        <Tab.Screen
+          name="CreateJob"
+          component={CreateJobScreen}
+          options={{ tabBarButton: () => null }}
+        />
+      </Tab.Navigator>
+      <InstructionsModal
+        userType={userData?.user_type}
+        userId={userData?.user_id}
+        onOpenGuide={() =>
+          rootNavigation.navigate("HowToUse", { userType: userData?.user_type })
+        }
+        isActive={
+          userData?.user_type === "customer"
+            ? true
+            : userData?.is_active === true
+        }
+        onGotIt={(isFirstTime) => {
+          // Inactive users get the tour every time (refresh / re-login) until
+          // their profile is active. Others only get it the first time.
+          if (!isFirstTime && !needsGuide) return;
+          launchTour();
+        }}
       />
-      <Tab.Screen name="Messages" component={MessageScreen} />
-      <Tab.Screen name="Profile" component={ProfileScreen} />
-      <Tab.Screen
-        name="ReviewConfirm"
-        component={ReviewConfirmScreen}
-        options={{ tabBarButton: () => null }}
-      />
-      <Tab.Screen
-        name="CreateJob"
-        component={CreateJobScreen}
-        options={{ tabBarButton: () => null }}
-      />
-    </Tab.Navigator>
-    <InstructionsModal
-      userType={userData?.user_type}
-      userId={userData?.user_id}
-      onOpenGuide={() =>
-        rootNavigation.navigate("HowToUse", { userType: userData?.user_type })
-      }
-      isActive={
-        userData?.user_type === "customer" ? true : userData?.is_active === true
-      }
-      onGotIt={(isFirstTime) => {
-        // Inactive users get the tour every time (refresh / re-login) until
-        // their profile is active. Others only get it the first time.
-        if (!isFirstTime && !needsGuide) return;
-        launchTour();
-      }}
-    />
     </View>
   );
 }
@@ -651,21 +648,22 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   activeIconWrapper: {
-    backgroundColor: "#E6F4F1",
+    backgroundColor: "rgba(166,190,78,0.16)",
     borderRadius: 25,
   },
   tabLabel: {
     marginTop: 0,
     fontSize: 10,
-    color: "#64748b",
+    color: "#52615D", // Visible on white
     fontWeight: "500",
   },
+
   activeLabel: {
-    color: "#0A7C6E",
+    color: "#087F72", // Active text: teal
     fontWeight: "700",
   },
   disabledLabel: {
-    color: "#cbd5e1",
+    color: "#C4D0CE",
   },
   lockIcon: {
     position: "absolute",
@@ -676,17 +674,17 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#A6BE4E",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#0A7C6E",
+    shadowColor: "#A6BE4E",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.28,
     shadowRadius: 10,
     elevation: 12,
   },
   tabAddDisabled: {
-    backgroundColor: "#94a3b8",
+    backgroundColor: "#9AA9A6",
     shadowOpacity: 0,
     elevation: 0,
   },
@@ -716,10 +714,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-around",
     backgroundColor: "#fff",
     borderTopLeftRadius: 30,
+    borderTopWidth: 1,
+    borderTopColor: "#ccc",
     borderTopRightRadius: 30,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.5,
     shadowRadius: 8,
     elevation: 12,
     position: "relative",
@@ -736,7 +736,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 4,
     borderWidth: 1.5,
-    borderColor: "#fff",
+    borderColor: "#0F1514",
   },
   badgeText: {
     color: "#fff",
@@ -764,14 +764,14 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#A6BE4E",
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#0A7C6E",
+    shadowColor: "#A6BE4E",
     shadowOffset: { width: 0, height: 10 },
     elevation: 4,
     borderWidth: 4,
-    borderColor: "#fff",
+    borderColor: "#050807",
   },
 
   // Custom Account Not Active Modal
@@ -813,7 +813,7 @@ const styles = StyleSheet.create({
   lockedModalTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#111827",
+    color: "#0F1514",
     textAlign: "center",
     marginBottom: 7,
     paddingHorizontal: 24,
@@ -821,7 +821,7 @@ const styles = StyleSheet.create({
   lockedModalMessage: {
     fontSize: 12,
     lineHeight: 17,
-    color: "#6B7280",
+    color: "#7B8B88",
     textAlign: "center",
     paddingHorizontal: 24,
     marginBottom: 24,

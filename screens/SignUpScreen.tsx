@@ -41,28 +41,28 @@ import LinearGradient from "react-native-linear-gradient";
 const LOGO = require("../assets/staffoo.png");
 
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
 
-  cardBorder: "rgba(98,97,97,0.35)",
+  cardBorder: "rgba(255,255,255,0.10)",
 
-  primary: "#00A99D",
-  primaryDark: "#007E76",
-  primaryGlow: "rgba(0,169,157,0.25)",
+  primary: "#129082",
+  primaryDark: "#087F72",
+  primaryGlow: "rgba(18,144,130,0.25)",
 
   text: "#FFFFFF",
-  textSecondary: "#B7C4D4",
-  textMuted: "#738295",
+  textSecondary: "#C4D0CE",
+  textMuted: "#8A9A97",
   danger: "#F87171",
 
-  success: "#0A7C6E",
+  success: "#087F72",
   warning: "#F59E0B",
 
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  heroBg1: "#0F1514",
+  heroBg2: "#050807",
 
-  surface2: "#12243A",
+  surface2: "#141C1B",
   border: "rgba(255,255,255,0.08)",
 };
 
@@ -646,9 +646,9 @@ export default function SignUpScreen({ navigation }: { navigation: any }) {
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                   {showPassword ? (
-                    <Eye size={22} color="#6B7280" />
+                    <Eye size={22} color="#7B8B88" />
                   ) : (
-                    <EyeOff size={22} color="#6B7280" />
+                    <EyeOff size={22} color="#7B8B88" />
                   )}
                 </TouchableOpacity>
               </View>
@@ -688,9 +688,9 @@ export default function SignUpScreen({ navigation }: { navigation: any }) {
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                   {showConfirmPassword ? (
-                    <Eye size={22} color="#6B7280" />
+                    <Eye size={22} color="#7B8B88" />
                   ) : (
-                    <EyeOff size={22} color="#6B7280" />
+                    <EyeOff size={22} color="#7B8B88" />
                   )}
                 </TouchableOpacity>
               </View>
@@ -921,7 +921,7 @@ export default function SignUpScreen({ navigation }: { navigation: any }) {
           <View style={styles.verifyModalContent}>
             {/* Icon */}
             <View style={styles.verifyIconContainer}>
-              <Mail size={48} color="#4FCBB3" strokeWidth={1.5} />
+              <Mail size={48} color="#8CA23C" strokeWidth={1.5} />
             </View>
 
             <Text style={styles.verifyTitle}>Verify your email address</Text>
@@ -996,7 +996,7 @@ const styles = StyleSheet.create({
     height: 150,
     borderRadius: 75,
     borderWidth: 1,
-    borderColor: "rgba(0,169,157,0.18)",
+    borderColor: "rgba(18,144,130,0.18)",
   },
   dotAccent1: {
     position: "absolute",
@@ -1258,14 +1258,14 @@ const styles = StyleSheet.create({
   verifyTitle: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#001F3F",
+    color: "#050807",
     marginBottom: 12,
     textAlign: "center",
   },
 
   verifySubtitle: {
     fontSize: 16,
-    color: "#334155",
+    color: "#2A3836",
     textAlign: "center",
     marginBottom: 8,
     lineHeight: 22,
@@ -1273,19 +1273,19 @@ const styles = StyleSheet.create({
 
   verifyDescription: {
     fontSize: 15,
-    color: "#64748B",
+    color: "#7B8B88",
     textAlign: "center",
     marginBottom: 32,
     lineHeight: 22,
   },
 
   emailHighlight: {
-    color: "#4FCBB3",
+    color: "#8CA23C",
     fontWeight: "600",
   },
 
   openGmailButton: {
-    backgroundColor: "#4FCBB3",
+    backgroundColor: "#8CA23C",
     width: "100%",
     paddingVertical: 16,
     borderRadius: 14,
@@ -1294,7 +1294,7 @@ const styles = StyleSheet.create({
   },
 
   openGmailText: {
-    color: "#001F3F",
+    color: "#050807",
     fontSize: 17,
     fontWeight: "700",
   },
@@ -1305,11 +1305,11 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     borderWidth: 1.5,
-    borderColor: "#E2E8F0",
+    borderColor: "#E3EAE8",
   },
 
   goToLoginText: {
-    color: "#475569",
+    color: "#5E6F6C",
     fontSize: 16,
     fontWeight: "600",
   },
@@ -1519,7 +1519,7 @@ const styles = StyleSheet.create({
   termsSectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(0,169,157,0.12)",
+    backgroundColor: "rgba(18,144,130,0.12)",
     paddingVertical: 12,
     paddingHorizontal: 14,
     gap: 12,

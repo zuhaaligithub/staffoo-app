@@ -59,17 +59,17 @@ import { BASE_URL } from "../services/authApi";
 import Toast from "react-native-toast-message";
 
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardAlt: "#0A121C",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardAlt: "#0A0F0E",
   cardBorder: "rgba(148, 163, 184, 0.14)",
-  primary: "#00A99D",
+  primary: "#129082",
   primaryDark: "#00877E",
-  primaryGlow: "rgba(0,169,157,0.18)",
-  primaryBorder: "rgba(0,169,157,0.3)",
+  primaryGlow: "rgba(18,144,130,0.18)",
+  primaryBorder: "rgba(18,144,130,0.3)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
+  textSecondary: "#9AA9A6",
   textMuted: "#5B7086",
   success: "#34C88A",
   successBg: "rgba(52,200,138,0.12)",
@@ -83,8 +83,8 @@ const COLORS = {
   info: "#5B9DFF",
   infoBg: "rgba(91,157,255,0.12)",
   infoBorder: "rgba(91,157,255,0.3)",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  heroBg1: "#0F1514",
+  heroBg2: "#050807",
 };
 
 const CARD_SHADOW = {
@@ -3481,7 +3481,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   signPlaceholderText: {
-    color: "#94A3B8",
+    color: "#9AA9A6",
     fontSize: 12.5,
     textAlign: "center",
     paddingHorizontal: 20,
@@ -3986,7 +3986,7 @@ const styles = StyleSheet.create({
   },
   modalScroll: {
     flex: 1,
-    padding: 16,
+    padding: 5,
   },
   stateSelectCard: {
     backgroundColor: COLORS.card,
@@ -4297,7 +4297,7 @@ const styles = StyleSheet.create({
   },
   saveExitBtnText: {
     color: COLORS.textSecondary,
-    fontSize: 13.5,
+    fontSize: 11.5,
     fontWeight: "700",
   },
   submitBtnModal: {

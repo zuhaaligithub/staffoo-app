@@ -180,7 +180,7 @@ export default function CallOverlay() {
                 {isMuted ? (
                   <MicOff size={22} color="#fff" />
                 ) : (
-                  <Mic size={22} color="#64748b" />
+                  <Mic size={22} color="#7B8B88" />
                 )}
                 <Text style={[styles.controlLabel, isMuted && styles.controlLabelWhite]}>
                   {isMuted ? 'Unmute' : 'Mute'}
@@ -296,12 +296,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 24,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#0A0F0E',
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: '#64748b',
+    color: '#7B8B88',
     textAlign: 'center',
     marginBottom: 32,
   },
@@ -321,14 +321,14 @@ const styles = StyleSheet.create({
   acceptBtn: { backgroundColor: '#22c55e' },
   outlineBtn: {
     borderWidth: 2,
-    borderColor: '#e2e8f0',
+    borderColor: '#E3EAE8',
     backgroundColor: '#f8fafc',
   },
   mutedBtn: { backgroundColor: '#f59e0b' },
   controlLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#374151',
+    color: '#2A3836',
   },
   controlLabelWhite: { color: '#fff' },
 });

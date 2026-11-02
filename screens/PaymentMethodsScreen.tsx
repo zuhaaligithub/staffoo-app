@@ -30,18 +30,30 @@ import LinearGradient from "react-native-linear-gradient";
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 const COLORS = {
-  background: "#030508",
-  surface: "#0A121C",
-  card: "#0F1A28",
-  cardBorder: "rgba(255,255,255,0.08)",
-  primary: "#00A99D",
-  primarySoft: "rgba(0,169,157,0.15)",
-  text: "#FFFFFF",
-  textSecondary: "rgba(255,255,255,0.65)",
-  textMuted: "rgba(255,255,255,0.4)",
-  danger: "#EF4444",
-  dangerSoft: "rgba(239,68,68,0.15)",
-  warning: "#F5A623",
+  background: "#070B0A",
+  surface: "#0F1615",
+  surfaceRaised: "#141E1C",
+  card: "#141E1C",
+  cardSoft: "#0F1615",
+  cardBorder: "rgba(166,190,78,0.12)",
+  cardBorderStrong: "rgba(166,190,78,0.24)",
+  hairline: "rgba(166,190,78,0.08)",
+  primary: "#087F72",
+  primaryDeep: "#055D53",
+  primarySoft: "rgba(8,127,114,0.15)",
+  primaryGlow: "rgba(8,127,114,0.25)",
+  primaryBorder: "rgba(8,127,114,0.30)",
+  text: "#F3F5F8",
+  textSecondary: "#9BA8BA",
+  textMuted: "#6B7B8E",
+  success: "#A6BE4E",
+  successSoft: "rgba(166,190,78,0.15)",
+  successBorder: "rgba(166,190,78,0.35)",
+  danger: "#E5637A",
+  dangerBg: "rgba(229,99,122,0.14)",
+  warning: "#E3A343",
+  warningBg: "rgba(227,163,67,0.14)",
+  textOnPrimary: "#070B0A",
   chip: "#D4AF37",
 };
 
@@ -117,7 +129,6 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
       }
     } catch (error) {
       console.error("Delete card error:", error);
-      // You can add an error modal here later if needed
     } finally {
       setDeleting(false);
     }
@@ -167,13 +178,12 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
     const last4 = item.card_number.replace(/\D/g, "").slice(-4);
 
     return (
-      // <View style={styles.creditCard}>
-       <LinearGradient
-                     colors={["#0B1F3A", "#173F73", "#2457A7"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.creditCard}
-                >
+      <LinearGradient
+        colors={["#0B1F3A", "#173F73", "#2457A7"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.creditCard}
+      >
         {/* Header actions */}
         <View style={styles.cardHeader}>
           <TouchableOpacity
@@ -187,7 +197,7 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
             }
             activeOpacity={0.8}
           >
-            <Pencil size={14} color="#fff" />
+            <Pencil size={12} color="#fff" />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -195,7 +205,7 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
             onPress={() => openDeleteModal(index)}
             activeOpacity={0.8}
           >
-            <Trash2 size={14} color="#fff" />
+            <Trash2 size={12} color="#fff" />
           </TouchableOpacity>
         </View>
 
@@ -233,7 +243,7 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
             </Text>
           </View>
         </View>
-     </LinearGradient>
+      </LinearGradient>
     );
   };
 
@@ -290,7 +300,11 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
         onPress={handleAddNew}
         activeOpacity={0.85}
       >
-        <Plus size={20} color="#fff" style={{ marginRight: 8 }} />
+        <Plus
+          size={20}
+          color={COLORS.textOnPrimary}
+          style={{ marginRight: 8 }}
+        />
         <Text style={styles.addButtonText}>Add New Card</Text>
       </TouchableOpacity>
 
@@ -308,7 +322,7 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
               <View
                 style={[
                   styles.modalIconCircle,
-                  { backgroundColor: COLORS.dangerSoft },
+                  { backgroundColor: COLORS.dangerBg },
                 ]}
               >
                 <AlertTriangle size={28} color={COLORS.danger} />
@@ -362,10 +376,10 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
               <View
                 style={[
                   styles.modalIconCircle,
-                  { backgroundColor: COLORS.primarySoft },
+                  { backgroundColor: COLORS.successSoft },
                 ]}
               >
-                <CheckCircle size={28} color={COLORS.primary} />
+                <CheckCircle size={28} color={COLORS.success} />
               </View>
             </View>
 
@@ -405,7 +419,7 @@ const styles = StyleSheet.create({
   backButton: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
@@ -414,14 +428,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 18,
-    fontWeight: "700",
+    fontWeight: "800",
     color: COLORS.text,
     letterSpacing: 0.2,
   },
   subtitle: {
     fontSize: 13,
     color: COLORS.textSecondary,
-    fontWeight: "600",
+    fontWeight: "700",
     paddingHorizontal: 20,
     marginBottom: 10,
     marginTop: 4,
@@ -431,7 +445,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginHorizontal: 16,
     backgroundColor: COLORS.surface,
-    borderRadius: 18,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     overflow: "hidden",
@@ -450,7 +464,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 17,
-    fontWeight: "700",
+    fontWeight: "800",
     color: COLORS.text,
     marginBottom: 6,
   },
@@ -462,30 +476,29 @@ const styles = StyleSheet.create({
 
   /* Card */
   creditCard: {
-    backgroundColor: "#rgb(30, 60, 114)",
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 10,
-    marginBottom: 9,
-    minHeight: 100,
+    marginBottom: 10,
+    height: 120, // Reduced height as requested
     justifyContent: "space-between",
   },
   cardHeader: {
     flexDirection: "row",
     justifyContent: "flex-end",
-   
+    gap: 6,
+    marginBottom: 2,
   },
   editButton: {
-    width: 30,
-    height: 30,
+    width: 26,
+    height: 26,
     borderRadius: 6,
     backgroundColor: "#2563EB",
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 8,
   },
   deleteButton: {
-    width: 30,
-    height: 30,
+    width: 26,
+    height: 26,
     backgroundColor: "#EF4444",
     borderRadius: 6,
     justifyContent: "center",
@@ -496,70 +509,69 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-chipContainer: { width: 45, height: 30 },
+  chipContainer: { width: 36, height: 24 },
   chip: {
     width: "100%",
     height: "100%",
     backgroundColor: COLORS.chip,
-    borderRadius: 6,
+    borderRadius: 5,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "#f6d365",
   },
   chipInner: {
     ...StyleSheet.absoluteFillObject,
-    margin: 4,
-    borderRadius: 4,
+    margin: 3,
+    borderRadius: 3,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.3)",
   },
   chipShine: {
     position: "absolute",
-    top: 5,
-    left: 7,
-    width: 28,
-    height: 10,
+    top: 4,
+    left: 5,
+    width: 22,
+    height: 6,
     backgroundColor: "rgba(255,255,255,0.3)",
-    borderRadius: 10,
+    borderRadius: 6,
   },
   cardBrand: {
     color: COLORS.text,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "800",
     fontStyle: "italic",
     letterSpacing: 1,
   },
   cardNumberLarge: {
     color: COLORS.text,
-    fontSize: 18,
-    fontWeight: "600",
-    letterSpacing: 2.5,
-    marginTop: 14,
-    marginBottom: 5,
+    fontSize: 15,
+    fontWeight: "700",
+    letterSpacing: 2,
   },
   cardBottom: {
     flexDirection: "row",
     alignItems: "flex-end",
+    justifyContent: "space-between",
   },
   cardHolderContainer: {
     flex: 1,
-    marginRight: 16,
+    marginRight: 12,
   },
   expiryContainer: {
     alignItems: "flex-end",
   },
   cardLabel: {
-    color: COLORS.textMuted,
-    fontSize: 10,
-    fontWeight: "600",
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 9,
+    fontWeight: "700",
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
   cardValue: {
     color: COLORS.text,
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: "700",
-    marginTop: 3,
+    marginTop: 1,
   },
 
   /* Add button */
@@ -569,7 +581,7 @@ chipContainer: { width: 45, height: 30 },
     left: 20,
     right: 20,
     backgroundColor: COLORS.primary,
-    borderRadius: 14,
+    borderRadius: 16,
     paddingVertical: 16,
     flexDirection: "row",
     alignItems: "center",
@@ -581,15 +593,16 @@ chipContainer: { width: 45, height: 30 },
     elevation: 8,
   },
   addButtonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "700",
+    color: COLORS.textOnPrimary,
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: 0.3,
   },
 
   /* Modals */
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(3,5,8,0.78)",
+    backgroundColor: "rgba(7,11,10,0.8)",
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 24,
@@ -597,8 +610,8 @@ chipContainer: { width: 45, height: 30 },
   modalCard: {
     width: "100%",
     maxWidth: 340,
-    backgroundColor: COLORS.card,
-    borderRadius: 22,
+    backgroundColor: COLORS.surfaceRaised,
+    borderRadius: 26,
     paddingHorizontal: 22,
     paddingTop: 28,
     paddingBottom: 22,
@@ -615,6 +628,8 @@ chipContainer: { width: 45, height: 30 },
     borderRadius: 32,
     justifyContent: "center",
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
   },
   modalTitle: {
     fontSize: 18,
@@ -637,41 +652,41 @@ chipContainer: { width: 45, height: 30 },
   },
   modalCancelBtn: {
     flex: 1,
-    paddingVertical: 13,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     alignItems: "center",
   },
   modalCancelText: {
     color: COLORS.textSecondary,
-    fontSize: 15,
-    fontWeight: "600",
+    fontSize: 14.5,
+    fontWeight: "700",
   },
   modalDeleteBtn: {
     flex: 1,
-    paddingVertical: 13,
-    borderRadius: 12,
+    paddingVertical: 14,
+    borderRadius: 14,
     backgroundColor: COLORS.danger,
     alignItems: "center",
     justifyContent: "center",
   },
   modalDeleteText: {
     color: "#fff",
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: "700",
   },
   modalDoneBtn: {
     width: "100%",
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: COLORS.primary,
     alignItems: "center",
   },
   modalDoneText: {
-    color: "#fff",
+    color: COLORS.textOnPrimary,
     fontSize: 15,
-    fontWeight: "700",
+    fontWeight: "800",
   },
 });

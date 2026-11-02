@@ -32,20 +32,20 @@ import Geolocation from "@react-native-community/geolocation";
 const LOGO = require("../assets/staffoo.png");
 
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98,97,97,0.35)",
-  primary: "#00A99D",
-  primaryDark: "#007E76",
-  primaryGlow: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardBorder: "rgba(255,255,255,0.10)",
+  primary: "#129082",
+  primaryDark: "#087F72",
+  primaryGlow: "rgba(18,144,130,0.25)",
   text: "#FFFFFF",
-  textSecondary: "#B7C4D4",
-  textMuted: "#738295",
+  textSecondary: "#C4D0CE",
+  textMuted: "#8A9A97",
   success: "#34C88A",
   danger: "#F87171",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  heroBg1: "#0F1514",
+  heroBg2: "#050807",
 };
 
 type Props = { navigation: any };
@@ -712,9 +712,9 @@ export default function LoginScreen({ navigation }: Props) {
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                   {showPassword ? (
-                    <Eye size={22} color="#6B7280" />
+                    <Eye size={22} color="#7B8B88" />
                   ) : (
-                    <EyeOff size={22} color="#6B7280" />
+                    <EyeOff size={22} color="#7B8B88" />
                   )}
                 </TouchableOpacity>
               </View>
@@ -724,7 +724,7 @@ export default function LoginScreen({ navigation }: Props) {
               style={{ alignSelf: "flex-end", marginBottom: 5 }}
             >
               <Text
-                style={{ color: "#89E7D0", fontSize: 13, fontWeight: "600" }}
+                style={{ color: "#A6BE4E", fontSize: 13, fontWeight: "600" }}
               >
                 Forgot password?
               </Text>
@@ -910,7 +910,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     // backgroundColor: COLORS.background,
-    backgroundColor: "#030508",
+    backgroundColor: "#050807",
     paddingTop: Platform.OS === "android" ? StatusBar.currentHeight : 0,
     position: "relative",
     overflow: "hidden",
@@ -941,7 +941,7 @@ const styles = StyleSheet.create({
     height: 150,
     borderRadius: 75,
     borderWidth: 1,
-    borderColor: "rgba(0,169,157,0.18)",
+    borderColor: "rgba(18,144,130,0.18)",
   },
   dotAccent1: {
     position: "absolute",
@@ -1148,13 +1148,15 @@ const styles = StyleSheet.create({
   modalContainer: {
     width: "95%",
     maxWidth: 650,
-    backgroundColor: "#fff",
+    backgroundColor: "#0F1514",
     borderRadius: 24,
 
     paddingHorizontal: 25,
     paddingVertical: 25,
     paddingTop: 20,
     paddingBottom: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
   },
 
   closeButton: {
@@ -1165,27 +1167,27 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#F1F1F1",
+    backgroundColor: "#141C1B",
     justifyContent: "center",
     alignItems: "center",
   },
 
   closeText: {
     fontSize: 16,
-    color: "#555",
+    color: "#C4D0CE",
     fontWeight: "700",
   },
 
   modalTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#202124",
+    color: "#FFFFFF",
     marginBottom: 5,
   },
 
   modalDescription: {
     fontSize: 12,
-    color: "#666",
+    color: "#8A9A97",
     lineHeight: 20,
     marginBottom: 20,
   },
@@ -1193,7 +1195,7 @@ const styles = StyleSheet.create({
   accountTypeLabel: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#333",
+    color: "#C4D0CE",
     marginBottom: 10,
   },
 
@@ -1205,23 +1207,23 @@ const styles = StyleSheet.create({
 
   accountTypeBtn: {
     borderWidth: 1,
-    borderColor: "#D8D8D8",
+    borderColor: "rgba(255,255,255,0.10)",
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
     marginRight: 10,
     // marginBottom: 10,
-    backgroundColor: "#fff",
+    backgroundColor: "#141C1B",
   },
 
   accountTypeBtnActive: {
-    backgroundColor: "#3E8E7C",
-    borderColor: "#3E8E7C",
+    backgroundColor: "#087F72",
+    borderColor: "#087F72",
   },
 
   accountTypeText: {
     fontSize: 14,
-    color: "#555",
+    color: "#C4D0CE",
     fontWeight: "500",
   },
 
@@ -1230,7 +1232,7 @@ const styles = StyleSheet.create({
   },
 
   createAccountBtn: {
-    backgroundColor: "#3E8E7C",
+    backgroundColor: "#087F72",
     borderRadius: 10,
     height: 40,
     justifyContent: "center",

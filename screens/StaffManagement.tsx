@@ -52,21 +52,33 @@ import { launchImageLibrary } from "react-native-image-picker";
 import axios from "./axiosInterceptor";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BASE_URL, uploadFile } from "../services/authApi";
+import RNFS from "react-native-fs";
+import {
+  extractDocumentText,
+  textContainsDocumentNumber,
+  textContainsDate,
+  textHasAnyDate,
+  toDateKey,
+} from "./utils/documentOcr";
+import {
+  evaluateDocumentText,
+  resolveDocumentTypeKey,
+} from "./utils/documentValidationRules";
 const Base_Url = "https://apis-staging.staffoo.com.au";
 // const Base_Url = "https://apis.staffoo.com.au";
 const { width } = Dimensions.get("window");
 
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardBorder: "rgba(255,255,255,0.10)",
+  primary: "#129082",
+  primaryGlow: "rgba(18,144,130,0.25)",
+  primaryBorder: "rgba(18,144,130,0.25)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#9AA9A6",
+  textMuted: "#6B7C79",
   success: "#34C88A",
   danger: "#F87171",
   dangerBg: "rgba(248,88,88,0.12)",
@@ -200,10 +212,10 @@ const isAllowedDocument = (docName?: string): boolean => {
 };
 
 const THEME = {
-  background: "#030508",
+  background: "#050807",
 
   accent: "#366bf0",
-  teal: "#89E7D0",
+  teal: "#A6BE4E",
   textLight: "#FFFFFF",
   textMuted: "#6C7A89",
   border: "rgba(255, 255, 255, 0.1)",
@@ -369,6 +381,24 @@ const isVerifiableDocType = (opts: {
   );
 };
 
+/** Working With Children Check (WWCC) is exempt from the file / document-number /
+ *  expiry-date match checks. Every other document keeps the restriction. */
+const isWwccDoc = (value?: string | null, label?: string | null): boolean =>
+  resolveDocumentTypeKey(value || "", label || "") === "working_with_children";
+
+/** White Card has no expiry date printed on it, so only the number is matched. */
+const isWhiteCardDoc = (
+  value?: string | null,
+  label?: string | null,
+): boolean => resolveDocumentTypeKey(value || "", label || "") === "white_card";
+
+/** The back of a driver licence carries neither the number nor the expiry. */
+const isDriverLicenseBackDoc = (
+  value?: string | null,
+  label?: string | null,
+): boolean =>
+  resolveDocumentTypeKey(value || "", label || "") === "driver_license_back";
+
 const extractAddressComponents = (
   components: any[],
 ): { city: string; state: string; country: string; countryCode: string } => {
@@ -526,6 +556,22 @@ export default function StaffManagement({ navigation }: Props) {
   const [expiryError, setExpiryError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
+  // true while the picked file is being read (OCR) for the number / expiry match
+  const [checkingContent, setCheckingContent] = useState(false);
+  // Toast shown INSIDE the document modal (the global Toast renders behind a Modal)
+  const [docToast, setDocToast] = useState<{
+    type: "error" | "success" | "info";
+    text1: string;
+    text2?: string;
+  } | null>(null);
+  const docToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Text read (OCR) from the file picked in the modal
+  const scannedTextRef = useRef<string>("");
+  // File text read during the current Save (so a saved file is scanned only once)
+  const fileTextCacheRef = useRef<string | null>(null);
+  // Number / expiry (YYYY-MM-DD) saved before an edit started (skip re-check if unchanged)
+  const originalDocNoRef = useRef<string>("");
+  const originalExpiryRef = useRef<string>("");
 
   const needsVerification = selectedDocType
     ? isVerifiableDocType(selectedDocType)
@@ -1067,7 +1113,34 @@ export default function StaffManagement({ navigation }: Props) {
     }
   };
 
+  const hideDocToast = () => {
+    if (docToastTimerRef.current) clearTimeout(docToastTimerRef.current);
+    docToastTimerRef.current = null;
+    setDocToast(null);
+  };
+
+  /** Same call shape as Toast.show, but drawn above the document modal. */
+  const showDocToast = (opts: {
+    type?: string;
+    text1?: string;
+    text2?: string;
+    [key: string]: any;
+  }) => {
+    if (docToastTimerRef.current) clearTimeout(docToastTimerRef.current);
+    setDocToast({
+      type:
+        opts.type === "success" || opts.type === "info" ? opts.type : "error",
+      text1: opts.text1 || "",
+      text2: opts.text2,
+    });
+    docToastTimerRef.current = setTimeout(
+      () => setDocToast(null),
+      opts.type === "success" ? 3000 : 6000,
+    );
+  };
+
   const resetDocForm = () => {
+    hideDocToast();
     setSelectedFile(null);
     setUploadedFilePath(null);
     setDocumentNumber("");
@@ -1079,6 +1152,11 @@ export default function StaffManagement({ navigation }: Props) {
     setExpiryError("");
     setVerifying(false);
     setIsVerified(false);
+    setCheckingContent(false);
+    scannedTextRef.current = "";
+    fileTextCacheRef.current = null;
+    originalDocNoRef.current = "";
+    originalExpiryRef.current = "";
   };
 
   const closeDocModal = () => {
@@ -1096,11 +1174,13 @@ export default function StaffManagement({ navigation }: Props) {
     const isVerifiable = isVerifiableDocType(docType);
     if (existingDoc && existingDoc.id !== -1) {
       setDocumentNumber(existingDoc.document_no || "");
+      originalDocNoRef.current = (existingDoc.document_no || "").trim();
       if (existingDoc.document_expiry) {
         const parsed = parseApiExpiryDate(existingDoc.document_expiry);
         if (parsed) {
           setExpirationDate(parsed);
           setCurrentCalendarMonth(parsed);
+          originalExpiryRef.current = toDateKey(parsed);
         }
       }
       if (existingDoc.file) setUploadedFilePath(existingDoc.file);
@@ -1115,6 +1195,144 @@ export default function StaffManagement({ navigation }: Props) {
     setDocModalVisible(true);
   };
 
+  /** Reads all text inside a picked photo / PDF (OCR). null = could not read. */
+  const readDocumentText = async (file: {
+    uri: string;
+    type?: string | null;
+  }): Promise<string | null> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race<string>([
+        extractDocumentText(file.uri, file.type),
+        new Promise<string>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timeout")), 60000);
+        }),
+      ]);
+    } catch (e) {
+      console.log("Document OCR failed:", e);
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  /**
+   * Text of the file being saved (read once per Save).
+   * - file picked in this session → text read at upload time
+   * - already saved file → downloaded and read
+   * Returns null when the file could not be read.
+   */
+  const loadFileTextForCheck = async (): Promise<string | null> => {
+    if (fileTextCacheRef.current !== null) return fileTextCacheRef.current;
+
+    let text = "";
+    if (selectedFile) {
+      text = scannedTextRef.current;
+    } else if (uploadedFilePath) {
+      const url = getFileUrl(uploadedFilePath);
+      if (!url) return null;
+      const ext = (uploadedFilePath.split(".").pop() || "jpg")
+        .split("?")[0]
+        .toLowerCase();
+      const localPath = `${
+        RNFS.CachesDirectoryPath
+      }/numcheck_${Date.now()}.${ext}`;
+      try {
+        await RNFS.downloadFile({ fromUrl: url, toFile: localPath }).promise;
+        const read = await readDocumentText({
+          uri: `file://${localPath}`,
+          type: ext === "pdf" ? "application/pdf" : `image/${ext}`,
+        });
+        text = read || "";
+      } catch (e) {
+        console.log("File check download failed:", e);
+        return null;
+      } finally {
+        RNFS.unlink(localPath).catch(() => {});
+      }
+    }
+    fileTextCacheRef.current = text;
+    return text;
+  };
+
+  /**
+   * Document number ↔ file check.
+   * The number typed in the form must appear inside the uploaded photo / PDF.
+   * Returns an error message when it does NOT match (nothing is saved),
+   * or null when it matches / does not need checking.
+   */
+  const verifyNumberMatchesFile = async (): Promise<string | null> => {
+    const number = documentNumber.trim();
+    if (!number || !selectedDocType) return null;
+    if (isWwccDoc(selectedDocType.value, selectedDocType.label)) return null;
+    if (isDriverLicenseBackDoc(selectedDocType.value, selectedDocType.label))
+      return null;
+    if (!selectedFile && !uploadedFilePath) return null;
+    // Existing saved file: only re-check when the number was changed
+    if (
+      !selectedFile &&
+      uploadedFilePath &&
+      number === originalDocNoRef.current
+    )
+      return null;
+
+    const docLabel = getDisplayName(
+      selectedDocType.label || selectedDocType.value,
+    );
+    const unreadable =
+      "We could not read the uploaded file to verify the document number. Please upload a clearer photo or PDF.";
+
+    const text = await loadFileTextForCheck();
+    if (text === null || !text.trim()) return unreadable;
+    if (!textContainsDocumentNumber(text, number)) {
+      return `The document number "${number}" does not match the number found in the uploaded ${docLabel} file. Please correct the number or upload the correct file.`;
+    }
+    return null;
+  };
+
+  /**
+   * Expiry date ↔ file check.
+   * The expiry date chosen in the form must be written somewhere inside the
+   * uploaded photo / PDF (any common date format). Returns an error message
+   * when it is NOT found (nothing is saved), or null when it matches / does
+   * not need checking.
+   */
+  const verifyExpiryMatchesFile = async (): Promise<string | null> => {
+    if (!selectedDocType || !expirationDate) return null;
+    // Auto-filled from online verification (Visa / Security Licence) → nothing to compare
+    if (needsVerification) return null;
+    if (isWwccDoc(selectedDocType.value, selectedDocType.label)) return null;
+    if (isWhiteCardDoc(selectedDocType.value, selectedDocType.label))
+      return null;
+    if (isDriverLicenseBackDoc(selectedDocType.value, selectedDocType.label))
+      return null;
+    if (!selectedFile && !uploadedFilePath) return null;
+    // Existing saved file: only re-check when the expiry date was changed
+    if (
+      !selectedFile &&
+      uploadedFilePath &&
+      toDateKey(expirationDate) === originalExpiryRef.current
+    )
+      return null;
+
+    const docLabel = getDisplayName(
+      selectedDocType.label || selectedDocType.value,
+    );
+    const text = await loadFileTextForCheck();
+    if (text === null || !text.trim()) {
+      return "We could not read the uploaded file to verify the expiry date. Please upload a clearer photo or PDF.";
+    }
+    if (!textHasAnyDate(text)) {
+      return `We could not find any date in the uploaded ${docLabel} file. Please upload the correct file.`;
+    }
+    if (!textContainsDate(text, expirationDate)) {
+      return `The expiry date ${formatAUDate(
+        expirationDate,
+      )} does not match any date found in the uploaded ${docLabel} file. Please correct the expiry date or upload the correct file.`;
+    }
+    return null;
+  };
+
   const handleUpload = async () => {
     try {
       const result = await launchImageLibrary({
@@ -1125,7 +1343,7 @@ export default function StaffManagement({ navigation }: Props) {
       if (result.didCancel || !result.assets?.[0]) return;
       const asset = result.assets[0];
       if (!asset.type || !ALLOWED_FILE_TYPES.includes(asset.type)) {
-        Toast.show({
+        showDocToast({
           type: "error",
           text1: "Unsupported file type",
           position: "top",
@@ -1133,7 +1351,7 @@ export default function StaffManagement({ navigation }: Props) {
         return;
       }
       if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE) {
-        Toast.show({
+        showDocToast({
           type: "error",
           text1: "File too large (max 5MB)",
           position: "top",
@@ -1145,153 +1363,79 @@ export default function StaffManagement({ navigation }: Props) {
         type: asset.type || "image/jpeg",
         name: asset.fileName || `file_${Date.now()}`,
       };
-      setSelectedFile(file);
-      setFileError("");
+
       setUploading(true);
+      setFileError("");
+      fileTextCacheRef.current = null;
+      scannedTextRef.current = "";
+
+      // Read the file's text so the number / expiry date can be matched on Save
+      // (WWCC is exempt from the match, so it is not scanned)
+      const skipScan =
+        !!selectedDocType &&
+        isWwccDoc(selectedDocType.value, selectedDocType.label);
+      if (!skipScan) {
+        setCheckingContent(true);
+        const text = await readDocumentText(file);
+        setCheckingContent(false);
+        if (text === null) {
+          const msg =
+            "We could not read this file. Please upload a clearer photo or PDF.";
+          setFileError(msg);
+          showDocToast({
+            type: "error",
+            text1: "Document not accepted",
+            text2: msg,
+          });
+          return; // nothing is uploaded – user can pick another file
+        }
+        scannedTextRef.current = text;
+
+        // The file's CONTENT must be the selected document (e.g. a Security
+        // Licence), otherwise it is not uploaded
+        const typeKey = selectedDocType
+          ? resolveDocumentTypeKey(selectedDocType.value, selectedDocType.label)
+          : "";
+        if (typeKey && selectedDocType) {
+          const check = evaluateDocumentText(
+            text,
+            typeKey,
+            selectedDocType.category || "",
+            selectedDocType.label || selectedDocType.value || "",
+          );
+          if (!check.isValid) {
+            const msg = check.error || "Invalid document.";
+            setFileError(msg);
+            showDocToast({
+              type: "error",
+              text1: "Document not accepted",
+              text2: msg,
+            });
+            return; // nothing is uploaded – user can pick another file
+          }
+        }
+      }
+
+      setSelectedFile(file);
       const uploaded = await uploadFile(file);
       const filePath = uploaded?.url || uploaded?.path || uploaded?.file || "";
       setUploadedFilePath(filePath);
-      Toast.show({
+      showDocToast({
         type: "success",
         text1: "File uploaded",
         position: "top",
       });
     } catch {
-      Toast.show({ type: "error", text1: "Upload failed", position: "bottom" });
+      showDocToast({
+        type: "error",
+        text1: "Upload failed",
+        position: "bottom",
+      });
     } finally {
       setUploading(false);
+      setCheckingContent(false);
     }
   };
-
-  // const handleVerifyDocument = async () => {
-  //   if (!selectedDocType) {
-  //     Toast.show({
-  //       type: "error",
-  //       text1: "Please select document type",
-  //       position: "top",
-  //     });
-  //     return;
-  //   }
-  //   if (!documentNumber.trim()) {
-  //     setDocNumberError("Please enter document number");
-  //     return;
-  //   }
-
-  //   const userState = editForm.state || addForm.state;
-
-  //   if (!userState) {
-  //     Toast.show({
-  //       type: "error",
-  //       text1: "State is required",
-  //       text2: "Please add your State in Profile first",
-  //       position: "top",
-  //     });
-  //     return;
-  //   }
-
-  //   try {
-  //     setVerifying(true);
-  //     setExpiryError("");
-  //     const token = await AsyncStorage.getItem("@auth_token");
-  //     const docNameLower = (
-  //       selectedDocType.label ||
-  //       selectedDocType.value ||
-  //       ""
-  //     )
-  //       .toLowerCase()
-  //       .trim();
-  //     const isVisa = docNameLower.includes("visa");
-
-  //     let response;
-  //     if (isVisa) {
-  //       response = await axios.post(
-  //         `${BASE_URL}/admin/visa-check`,
-  //         { passport: documentNumber.trim() },
-  //         {
-  //           headers: {
-  //             Authorization: `Bearer ${token}`,
-  //             "Content-Type": "application/json",
-  //           },
-  //         },
-  //       );
-  //     } else {
-  //       const verificationPayload = {
-  //         document_type: selectedDocType.label,
-  //         license_number: documentNumber.trim(),
-  //         state: userState,
-  //       };
-
-  //       response = await axios.post(
-  //         `${Api_Url}/documents-online-verification-staffoo`,
-  //         verificationPayload,
-  //         {
-  //           headers: {
-  //             Authorization: `Bearer ${token}`,
-  //             "Content-Type": "application/json",
-  //           },
-  //         },
-  //       );
-  //     }
-
-  //     const data = response?.data;
-  //     if (data?.success === false) {
-  //       setIsVerified(false);
-  //       setExpirationDate(null);
-  //       Toast.show({
-  //         type: "error",
-  //         text1: data?.message || "Verification failed",
-  //         position: "top",
-  //       });
-  //       return;
-  //     }
-
-  //     const expiryRaw =
-  //       data?.expiry ||
-  //       data?.expiry_date ||
-  //       data?.document_expiry ||
-  //       data?.data?.expiry ||
-  //       data?.data?.expiry_date ||
-  //       data?.data?.document_expiry;
-
-  //     if (expiryRaw) {
-  //       const dateObj = parseApiExpiryDate(expiryRaw);
-  //       if (dateObj) {
-  //         setExpirationDate(dateObj);
-  //         setCurrentCalendarMonth(dateObj);
-  //         setIsVerified(true);
-  //         setShowInlineCalendar(false);
-  //         Toast.show({
-  //           type: "success",
-  //           text1: data?.message || "Document verified",
-  //           position: "top",
-  //         });
-  //         return;
-  //       }
-  //     }
-
-  //     setIsVerified(false);
-  //     setExpirationDate(null);
-  //     setExpiryError("Could not parse expiry date from verification");
-  //     Toast.show({
-  //       type: "error",
-  //       text1: "Verification failed to parse expiry",
-  //       position: "top",
-  //     });
-  //   } catch (error: any) {
-  //     setIsVerified(false);
-  //     setExpirationDate(null);
-  //     Toast.show({
-  //       type: "error",
-  //       text1:
-  //         error?.response?.data?.message ||
-  //         error?.message ||
-  //         "Verification failed",
-  //       position: "top",
-  //     });
-  //   } finally {
-  //     setVerifying(false);
-  //   }
-  // };
 
   const handleVerifyDocument = async () => {
     console.log("========== DOCUMENT VERIFICATION START ==========");
@@ -1304,7 +1448,7 @@ export default function StaffManagement({ navigation }: Props) {
     if (!selectedDocType) {
       console.log("❌ No document type selected");
 
-      Toast.show({
+      showDocToast({
         type: "error",
         text1: "Please select document type",
         position: "top",
@@ -1326,7 +1470,7 @@ export default function StaffManagement({ navigation }: Props) {
     if (!userState) {
       console.log("❌ State is missing");
 
-      Toast.show({
+      showDocToast({
         type: "error",
         text1: "State is required",
         text2: "Please add your State in Profile first",
@@ -1420,7 +1564,7 @@ export default function StaffManagement({ navigation }: Props) {
         setIsVerified(false);
         setExpirationDate(null);
 
-        Toast.show({
+        showDocToast({
           type: "error",
           text1: data?.message || "Verification failed",
           position: "top",
@@ -1455,7 +1599,7 @@ export default function StaffManagement({ navigation }: Props) {
           setIsVerified(true);
           setShowInlineCalendar(false);
 
-          Toast.show({
+          showDocToast({
             type: "success",
             text1: data?.message || "Document verified",
             position: "top",
@@ -1476,7 +1620,7 @@ export default function StaffManagement({ navigation }: Props) {
       setExpirationDate(null);
       setExpiryError("Could not parse expiry date from verification");
 
-      Toast.show({
+      showDocToast({
         type: "error",
         text1: "Verification failed to parse expiry",
         position: "top",
@@ -1493,7 +1637,7 @@ export default function StaffManagement({ navigation }: Props) {
       setIsVerified(false);
       setExpirationDate(null);
 
-      Toast.show({
+      showDocToast({
         type: "error",
         text1:
           error?.response?.data?.message ||
@@ -1523,7 +1667,7 @@ export default function StaffManagement({ navigation }: Props) {
     }
     if (needsVerification) {
       if (!isVerified || !expirationDate) {
-        Toast.show({
+        showDocToast({
           type: "error",
           text1: "Please verify document first",
           position: "top",
@@ -1535,7 +1679,7 @@ export default function StaffManagement({ navigation }: Props) {
       hasError = true;
     }
     if (hasError) {
-      Toast.show({
+      showDocToast({
         type: "error",
         text1: "Please fill all mandatory fields",
         position: "top",
@@ -1543,6 +1687,33 @@ export default function StaffManagement({ navigation }: Props) {
       return;
     }
     setSaving(true);
+
+    // ── Document number & expiry date must match the uploaded file.
+    //    If either does not match → warning, and nothing is saved. ──
+    fileTextCacheRef.current = null;
+    const numberError = await verifyNumberMatchesFile();
+    if (numberError) {
+      setSaving(false);
+      setDocNumberError("Number does not match in the uploaded file");
+      showDocToast({
+        type: "error",
+        text1: "Document number does not match",
+        text2: numberError,
+      });
+      return;
+    }
+    const expiryMismatch = await verifyExpiryMatchesFile();
+    if (expiryMismatch) {
+      setSaving(false);
+      setExpiryError("Expiry date does not match the file");
+      showDocToast({
+        type: "error",
+        text1: "Expiry date does not match",
+        text2: expiryMismatch,
+      });
+      return;
+    }
+
     try {
       let fileName = "";
       if (uploadedFilePath) {
@@ -1612,7 +1783,7 @@ export default function StaffManagement({ navigation }: Props) {
       await refreshStaffListAndStatus();
     } catch (err) {
       console.error(err);
-      Toast.show({ type: "error", text1: "Save failed", position: "bottom" });
+      showDocToast({ type: "error", text1: "Save failed", position: "bottom" });
     } finally {
       setSaving(false);
     }
@@ -2128,7 +2299,16 @@ export default function StaffManagement({ navigation }: Props) {
               disabled={uploading}
             >
               {uploading ? (
-                <ActivityIndicator color="#fff" />
+                <>
+                  <ActivityIndicator color="#fff" />
+                  {checkingContent ? (
+                    <Text
+                      style={[docStyles.uploadTriggerText, { marginLeft: 8 }]}
+                    >
+                      CHECKING FILE...
+                    </Text>
+                  ) : null}
+                </>
               ) : (
                 <>
                   <CloudUpload
@@ -2374,7 +2554,24 @@ export default function StaffManagement({ navigation }: Props) {
           </TouchableWithoutFeedback>
         </Modal>
 
-        <Toast />
+        {docToast ? (
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={hideDocToast}
+            style={[
+              docStyles.docToast,
+              {
+                borderLeftColor:
+                  docToast.type === "success" ? COLORS.success : COLORS.danger,
+              },
+            ]}
+          >
+            <Text style={docStyles.docToastTitle}>{docToast.text1}</Text>
+            {docToast.text2 ? (
+              <Text style={docStyles.docToastText}>{docToast.text2}</Text>
+            ) : null}
+          </TouchableOpacity>
+        ) : null}
       </View>
     );
   };
@@ -2430,15 +2627,15 @@ export default function StaffManagement({ navigation }: Props) {
       </View>
 
       <View style={styles.infoRow}>
-        <Mail size={16} color="#64748B" />
+        <Mail size={16} color="#7B8B88" />
         <Text style={styles.infoText}>{item.email}</Text>
       </View>
       <View style={styles.infoRow}>
-        <Phone size={16} color="#64748B" />
+        <Phone size={16} color="#7B8B88" />
         <Text style={styles.infoText}>{item.phone}</Text>
       </View>
       <View style={styles.infoRow}>
-        <MapPin size={16} color="#64748B" />
+        <MapPin size={16} color="#7B8B88" />
         <Text style={styles.infoText}>{item.location}</Text>
       </View>
 
@@ -2716,7 +2913,7 @@ export default function StaffManagement({ navigation }: Props) {
                 backgroundColor: "#1e2937",
               }}
               text1Style={{ fontSize: 16, fontWeight: "700", color: "#fff" }}
-              text2Style={{ fontSize: 14, color: "#e2e8f0" }}
+              text2Style={{ fontSize: 14, color: "#E3EAE8" }}
             />
           ),
           error: (props) => (
@@ -2728,7 +2925,7 @@ export default function StaffManagement({ navigation }: Props) {
                 backgroundColor: "#1e2937",
               }}
               text1Style={{ fontSize: 16, fontWeight: "700", color: "#fff" }}
-              text2Style={{ fontSize: 14, color: "#e2e8f0" }}
+              text2Style={{ fontSize: 14, color: "#E3EAE8" }}
             />
           ),
         }}
@@ -2939,7 +3136,7 @@ const styles = StyleSheet.create({
   errorText: { color: "#F87171", fontSize: 11, marginLeft: 10, marginTop: 3 },
   label: { color: COLORS.textSecondary, marginBottom: 6, fontSize: 14 },
   suggestionsBox: {
-    backgroundColor: "#0D1F2D",
+    backgroundColor: "#0F1514",
     borderRadius: 14,
     marginTop: 6,
     borderWidth: 1,
@@ -2965,9 +3162,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   autoFillChip: {
-    backgroundColor: "rgba(0,169,157,0.1)",
+    backgroundColor: "rgba(18,144,130,0.1)",
     borderWidth: 1,
-    borderColor: "rgba(0,169,157,0.3)",
+    borderColor: "rgba(18,144,130,0.3)",
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -3107,7 +3304,7 @@ const docStyles = StyleSheet.create({
     width: 35,
     height: 35,
     borderRadius: 10,
-    backgroundColor: "rgba(0,169,157,0.12)",
+    backgroundColor: "rgba(18,144,130,0.12)",
     justifyContent: "center",
     alignItems: "center",
   },
@@ -3129,11 +3326,11 @@ const docStyles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: "rgba(0,169,157,0.12)",
+    backgroundColor: "rgba(18,144,130,0.12)",
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "rgba(0,169,157,0.25)",
+    borderColor: "rgba(18,144,130,0.25)",
   },
   divider: {
     height: 1,
@@ -3144,14 +3341,14 @@ const docStyles = StyleSheet.create({
   viewBtnText: { color: "#fff", fontSize: 11, fontWeight: "bold" },
   addCardButton: {
     height: 38,
-    backgroundColor: "rgba(0,169,157,0.08)",
+    backgroundColor: "rgba(18,144,130,0.08)",
     borderRadius: 6,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     marginTop: 14,
     borderWidth: 1,
-    borderColor: "rgba(0,169,157,0.25)",
+    borderColor: "rgba(18,144,130,0.25)",
   },
   addCardButtonText: {
     color: COLORS.primary,
@@ -3176,7 +3373,7 @@ const docStyles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   modalContent: {
-    backgroundColor: "#0D1421",
+    backgroundColor: "#0F1514",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "94%",
@@ -3184,12 +3381,31 @@ const docStyles = StyleSheet.create({
 
   docOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#0D1421",
+    backgroundColor: "#0F1514",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     zIndex: 999,
     elevation: 20,
   },
+  docToast: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    right: 12,
+    zIndex: 1000,
+    elevation: 30,
+    backgroundColor: "#1e2937",
+    borderLeftWidth: 7,
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    shadowColor: "#000",
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  docToastTitle: { fontSize: 16, fontWeight: "700", color: "#fff" },
+  docToastText: { fontSize: 14, color: "#E3EAE8", marginTop: 4 },
   modalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -3204,7 +3420,7 @@ const docStyles = StyleSheet.create({
   imagePlaceholder: {
     width: "100%",
     height: 160,
-    backgroundColor: "#1C2541",
+    backgroundColor: "#141C1B",
     borderRadius: 7,
     overflow: "hidden",
     marginBottom: 5,
@@ -3225,7 +3441,7 @@ const docStyles = StyleSheet.create({
   docPreviewCard: {
     width: "100%",
     borderRadius: 7,
-    backgroundColor: "#1C2541",
+    backgroundColor: "#141C1B",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)",
     paddingVertical: 24,
@@ -3238,7 +3454,7 @@ const docStyles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 20,
-    backgroundColor: "rgba(0,169,157,0.12)",
+    backgroundColor: "rgba(18,144,130,0.12)",
     justifyContent: "center",
     alignItems: "center",
   },
@@ -3267,7 +3483,7 @@ const docStyles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   inputBox: {
-    backgroundColor: "#1C2541",
+    backgroundColor: "#141C1B",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)",
     borderRadius: 7,
@@ -3285,14 +3501,14 @@ const docStyles = StyleSheet.create({
     borderLeftWidth: 0,
     borderTopRightRadius: 10,
     borderBottomRightRadius: 10,
-    backgroundColor: "#1C2541",
+    backgroundColor: "#141C1B",
   },
   verifyButtonText: { color: COLORS.primary, fontWeight: "bold", fontSize: 14 },
   dateButton: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#1C2541",
+    backgroundColor: "#141C1B",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)",
     height: 40,
@@ -3309,7 +3525,7 @@ const docStyles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#1C2541",
+    backgroundColor: "#141C1B",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)",
     height: 40,

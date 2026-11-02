@@ -1,5 +1,3 @@
-
-
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -15,6 +13,7 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  SafeAreaView,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -45,28 +44,44 @@ const POLICY_TITLES: Record<UserType, string> = {
   customer: "Customer Terms of Service",
 };
 
+// ─── Theme Palette (Teal & Lime Dark Modern) ─────────────────────────────────
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#070B0A",
+  surface: "#0F1614",
+  card: "#141E1C",
+  cardBorder: "rgba(8, 127, 114, 0.22)",
+
+  // Brand Colors
+  teal: "#087F72",
+  tealDark: "#055950",
+  tealGlow: "rgba(8, 127, 114, 0.25)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166, 190, 78, 0.20)",
+
+  // Neutral High Contrast Text
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#A3B8B4",
+  textMuted: "#607571",
+
+  // Functional Colors
   success: "#34C88A",
-  danger: "#F87171",
-  dangerBg: "rgba(248,88,88,0.12)",
-  warning: "#F5A623",
-  warningBg: "rgba(245,166,35,0.08)",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  danger: "#FF5252",
+  dangerBg: "rgba(255, 82, 82, 0.12)",
+  warning: "#FFB300",
+  warningBg: "rgba(255, 179, 0, 0.12)",
 };
 
+const ON_PRIMARY = "#FFFFFF";
+const ON_LIME = "#070B0A";
+const RAISED_BG = "rgba(255, 255, 255, 0.04)";
+const RAISED_BORDER = "rgba(255, 255, 255, 0.10)";
+
+const ACCENT_TEAL = COLORS.teal;
+const ACCENT_LIME = COLORS.lime;
+const BORDER_COLOR = COLORS.cardBorder;
+
 /* ────────────────────────────────────────────────
-   POLICY CONTENT (same as PoliciesScreen)
+   POLICY CONTENT
 ──────────────────────────────────────────────── */
 const POLICY_CONTENT: Record<
   UserType,
@@ -434,7 +449,6 @@ export default function SupportScreen() {
         const userId = storedUser?.id ?? storedUser?.user_id;
 
         if (!userId) {
-          console.log("No user id found in storage");
           if (isMounted) setLoadingUser(false);
           return;
         }
@@ -593,11 +607,11 @@ export default function SupportScreen() {
 
   if (submitted) {
     return (
-      <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+      <SafeAreaView style={styles.safeArea}>
         {Header}
         <View style={styles.successWrap}>
           <View style={styles.successIconRing}>
-            <CheckCircle2 size={48} color={COLORS.success} />
+            <CheckCircle2 size={46} color={ACCENT_LIME} />
           </View>
           <Text style={styles.successTitle}>Message Sent</Text>
           <Text style={styles.successSubtitle}>
@@ -607,329 +621,331 @@ export default function SupportScreen() {
           <TouchableOpacity
             style={styles.successBtn}
             onPress={() => setSubmitted(false)}
+            activeOpacity={0.85}
           >
             <Text style={styles.successBtnText}>Send Another Message</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </SafeAreaView>
     );
   }
 
   const policy = userType ? POLICY_CONTENT[userType] : null;
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: COLORS.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      {Header}
-
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+    <SafeAreaView style={styles.safeArea}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        {/* Hero */}
-        <View style={styles.hero}>
-          <View style={styles.heroIconWrap}>
-            <Headset size={55} color={COLORS.primary} />
+        {Header}
+
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Hero */}
+          <View style={styles.hero}>
+            <View style={styles.heroIconWrap}>
+              <Headset size={50} color={ACCENT_TEAL} />
+            </View>
+            <Text style={styles.heroTitle}>Send a Message</Text>
+            <Text style={styles.heroSubtitle}>
+              Tell us what you need and we'll route your message to the right
+              team.
+            </Text>
           </View>
-          <Text style={styles.heroTitle}>Send a Message</Text>
-          <Text style={styles.heroSubtitle}>
-            Tell us what you need and we'll route your message to the right
-            team.
-          </Text>
-        </View>
 
-        {/* Form Card */}
-        <View style={styles.card}>
-          <Row>
-            <Field
-              label="Full Name"
-              required
-              icon={<User size={14} color={COLORS.textMuted} />}
-              placeholder="Enter your full name"
-              value={form.name}
-              onChangeText={(v) => update("name", v)}
-              error={errors.name}
-              half
-            />
-            <Field
-              label="Email Address"
-              required
-              icon={<Mail size={14} color={COLORS.textMuted} />}
-              placeholder="you@example.com"
-              value={form.email}
-              onChangeText={(v) => update("email", v)}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              error={errors.email}
-              half
-            />
-          </Row>
+          {/* Form Card */}
+          <View style={styles.card}>
+            <Row>
+              <Field
+                label="Full Name"
+                required
+                icon={<User size={14} color={COLORS.textMuted} />}
+                placeholder="Enter your full name"
+                value={form.name}
+                onChangeText={(v) => update("name", v)}
+                error={errors.name}
+                half
+              />
+              <Field
+                label="Email Address"
+                required
+                icon={<Mail size={14} color={COLORS.textMuted} />}
+                placeholder="you@example.com"
+                value={form.email}
+                onChangeText={(v) => update("email", v)}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                error={errors.email}
+                half
+              />
+            </Row>
 
-          <Row>
-            <Field
-              label="Phone Number"
-              icon={<Phone size={14} color={COLORS.textMuted} />}
-              placeholder="Optional"
-              value={form.phone}
-              onChangeText={(v) => update("phone", v)}
-              keyboardType="phone-pad"
-              half
-            />
-            <Field
-              label="Company"
-              icon={<Building2 size={14} color={COLORS.textMuted} />}
-              placeholder="Optional"
-              value={form.company}
-              onChangeText={(v) => update("company", v)}
-              half
-            />
-          </Row>
+            <Row>
+              <Field
+                label="Phone Number"
+                icon={<Phone size={14} color={COLORS.textMuted} />}
+                placeholder="Optional"
+                value={form.phone}
+                onChangeText={(v) => update("phone", v)}
+                keyboardType="phone-pad"
+                half
+              />
+              <Field
+                label="Company"
+                icon={<Building2 size={14} color={COLORS.textMuted} />}
+                placeholder="Optional"
+                value={form.company}
+                onChangeText={(v) => update("company", v)}
+                half
+              />
+            </Row>
 
-          <Row>
-            <View style={[styles.fieldWrap, styles.half]}>
-              <Text style={styles.label}>Inquiry Type</Text>
-              <TouchableOpacity
-                style={styles.inputRow}
-                activeOpacity={0.8}
-                onPress={() => setPickerOpen(true)}
+            <Row>
+              <View style={[styles.fieldWrap, styles.half]}>
+                <Text style={styles.label}>Inquiry Type</Text>
+                <TouchableOpacity
+                  style={styles.inputRow}
+                  activeOpacity={0.8}
+                  onPress={() => setPickerOpen(true)}
+                >
+                  <Tag
+                    size={14}
+                    color={COLORS.textMuted}
+                    style={styles.inputIcon}
+                  />
+                  <Text style={styles.inputText}>{form.inquiry_type}</Text>
+                  <ChevronDown size={14} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              </View>
+
+              <Field
+                label="Subject"
+                required
+                icon={<MessageSquareText size={14} color={COLORS.textMuted} />}
+                placeholder="What can we help with?"
+                value={form.subject}
+                onChangeText={(v) => update("subject", v)}
+                error={errors.subject}
+                half
+              />
+            </Row>
+
+            {/* Message */}
+            <View style={styles.fieldWrap}>
+              <Text style={styles.label}>
+                Message <Text style={styles.required}>*</Text>
+              </Text>
+              <View
+                style={[
+                  styles.inputRow,
+                  styles.textAreaRow,
+                  errors.message ? styles.inputError : null,
+                ]}
               >
-                <Tag
+                <MessageSquare
                   size={14}
                   color={COLORS.textMuted}
-                  style={styles.inputIcon}
+                  style={[styles.inputIcon, { marginTop: 12 }]}
                 />
-                <Text style={styles.inputText}>{form.inquiry_type}</Text>
-                <ChevronDown size={14} color={COLORS.textMuted} />
-              </TouchableOpacity>
+                <TextInput
+                  style={styles.textArea}
+                  placeholder="Please include details such as timeline, role types, or account issue context."
+                  placeholderTextColor={COLORS.textMuted}
+                  value={form.message}
+                  onChangeText={(v) => update("message", v)}
+                  multiline
+                  numberOfLines={5}
+                  textAlignVertical="top"
+                />
+              </View>
+              {errors.message ? (
+                <Text style={styles.errorText}>{errors.message}</Text>
+              ) : null}
             </View>
 
-            <Field
-              label="Subject"
-              required
-              icon={<MessageSquareText size={14} color={COLORS.textMuted} />}
-              placeholder="What can we help with?"
-              value={form.subject}
-              onChangeText={(v) => update("subject", v)}
-              error={errors.subject}
-              half
-            />
-          </Row>
-
-          {/* Message */}
-          <View style={styles.fieldWrap}>
-            <Text style={styles.label}>
-              Message <Text style={styles.required}>*</Text>
-            </Text>
-            <View
-              style={[
-                styles.inputRow,
-                styles.textAreaRow,
-                errors.message ? styles.inputError : null,
-              ]}
-            >
-              <MessageSquare
-                size={14}
-                color={COLORS.textMuted}
-                style={[styles.inputIcon, { marginTop: 12 }]}
-              />
-              <TextInput
-                style={styles.textArea}
-                placeholder="Please include details such as timeline, role types, or account issue context."
-                placeholderTextColor={COLORS.textMuted}
-                value={form.message}
-                onChangeText={(v) => update("message", v)}
-                multiline
-                numberOfLines={5}
-                textAlignVertical="top"
-              />
-            </View>
-            {errors.message ? (
-              <Text style={styles.errorText}>{errors.message}</Text>
-            ) : null}
-          </View>
-
-          {/* Consent + Policy */}
-          <Pressable style={styles.checkboxRow} onPress={handleCheckboxPress}>
-            <View style={[styles.checkbox, agree && styles.checkboxChecked]}>
-              {loadingUser ? (
-                <ActivityIndicator size="small" color={COLORS.primary} />
-              ) : (
-                agree && <Check size={14} color="#fff" strokeWidth={3} />
-              )}
-            </View>
-            <Text style={styles.checkboxLabel}>
-              I agree to be contacted regarding my request.{" "}
-              {userType && (
-                <Text
-                  style={styles.policyLink}
-                  onPress={() => setPolicyModalVisible(true)}
-                >
-                  View {POLICY_TITLES[userType]}
-                </Text>
-              )}
-            </Text>
-          </Pressable>
-
-          {/* Submit */}
-          <TouchableOpacity
-            style={[styles.submitBtn, submitting && { opacity: 0.7 }]}
-            onPress={handleSubmit}
-            disabled={submitting}
-            activeOpacity={0.85}
-          >
-            {submitting ? (
-              <ActivityIndicator color={COLORS.background} />
-            ) : (
-              <>
-                <Send size={18} color="#ffff" />
-                <Text style={styles.submitBtnText}>Submit Message</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-
-      {/* Inquiry Type Picker Modal */}
-      <Modal
-        visible={pickerOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPickerOpen(false)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setPickerOpen(false)}
-        >
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Inquiry Type</Text>
-            <FlatList
-              data={INQUIRY_TYPES}
-              keyExtractor={(item) => item}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.modalOption}
-                  onPress={() => {
-                    update("inquiry_type", item);
-                    setPickerOpen(false);
-                  }}
-                >
+            {/* Consent + Policy */}
+            <Pressable style={styles.checkboxRow} onPress={handleCheckboxPress}>
+              <View style={[styles.checkbox, agree && styles.checkboxChecked]}>
+                {loadingUser ? (
+                  <ActivityIndicator size="small" color={ACCENT_TEAL} />
+                ) : (
+                  agree && <Check size={14} color={ON_LIME} strokeWidth={3} />
+                )}
+              </View>
+              <Text style={styles.checkboxLabel}>
+                I agree to be contacted regarding my request.{" "}
+                {userType && (
                   <Text
-                    style={[
-                      styles.modalOptionText,
-                      item === form.inquiry_type &&
-                        styles.modalOptionTextActive,
-                    ]}
+                    style={styles.policyLink}
+                    onPress={() => setPolicyModalVisible(true)}
                   >
-                    {item}
+                    View {POLICY_TITLES[userType]}
                   </Text>
-                  {item === form.inquiry_type && (
-                    <Check size={18} color={COLORS.primary} />
-                  )}
-                </TouchableOpacity>
-              )}
-              ItemSeparatorComponent={() => (
-                <View style={styles.modalSeparator} />
-              )}
-            />
-          </View>
-        </Pressable>
-      </Modal>
-
-      {/* Custom Policy Modal (no PDF) */}
-      <Modal
-        visible={policyModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setPolicyModalVisible(false)}
-      >
-        <View style={styles.policyOverlay}>
-          <View style={styles.policyModalWrap}>
-            {/* Header */}
-            <View style={styles.policyHeader}>
-              <FileText size={18} color={COLORS.primary} />
-              <Text style={styles.policyHeaderTitle} numberOfLines={1}>
-                {userType ? POLICY_TITLES[userType] : "Policy"}
+                )}
               </Text>
-              <TouchableOpacity
-                onPress={() => setPolicyModalVisible(false)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <X size={20} color={COLORS.textSecondary} />
-              </TouchableOpacity>
-            </View>
+            </Pressable>
 
-            {/* Custom Policy Content */}
-            <ScrollView
-              style={styles.policyScroll}
-              contentContainerStyle={styles.policyScrollContent}
-              showsVerticalScrollIndicator={false}
-            >
-              {policy ? (
-                <>
-                  <View style={styles.docHeader}>
-                    <Text style={styles.docBrand}>STAFFOO PLATFORM</Text>
-                    <Text style={styles.docTitle}>{policy.title}</Text>
-                    <Text style={styles.docVersion}>{policy.version}</Text>
-                    <Text style={styles.docIntro}>{policy.intro}</Text>
-                  </View>
-
-                  {policy.sections.map((section, sIdx) => (
-                    <View key={sIdx} style={styles.section}>
-                      <View style={styles.sectionHeader}>
-                        <View style={styles.sectionAccent} />
-                        <Text style={styles.sectionHeading}>
-                          {section.heading}
-                        </Text>
-                      </View>
-
-                      {section.items.map((item, iIdx) => (
-                        <View key={iIdx} style={styles.item}>
-                          {item.title ? (
-                            <Text style={styles.itemTitle}>{item.title}</Text>
-                          ) : null}
-                          <Text style={styles.itemBody}>{item.body}</Text>
-
-                          {item.bullets?.map((bullet, bIdx) => (
-                            <View key={bIdx} style={styles.bulletRow}>
-                              <Text style={styles.bulletDot}>•</Text>
-                              <Text style={styles.bulletText}>{bullet}</Text>
-                            </View>
-                          ))}
-                        </View>
-                      ))}
-                    </View>
-                  ))}
-
-                  <View style={styles.docFooter}>
-                    <Text style={styles.footerText}>
-                      Staffoo • Capital Services Pty Ltd (ABN 48 613 317 838)
-                    </Text>
-                    <Text style={styles.footerText}>End of Document</Text>
-                  </View>
-                </>
-              ) : (
-                <View style={styles.pdfFallback}>
-                  <ActivityIndicator color={COLORS.primary} />
-                </View>
-              )}
-            </ScrollView>
-
-            {/* Agree button */}
+            {/* Submit */}
             <TouchableOpacity
-              style={styles.policyAgreeBtn}
-              onPress={confirmAgreeFromPolicy}
+              style={[styles.submitBtn, submitting && { opacity: 0.7 }]}
+              onPress={handleSubmit}
+              disabled={submitting}
               activeOpacity={0.85}
             >
-              <Check size={16} color="#FFFFFF" strokeWidth={3} />
-              <Text style={styles.policyAgreeBtnText}>I Have Read & Agree</Text>
+              {submitting ? (
+                <ActivityIndicator color={ON_PRIMARY} />
+              ) : (
+                <>
+                  <Send size={16} color={ON_PRIMARY} />
+                  <Text style={styles.submitBtnText}>Submit Message</Text>
+                </>
+              )}
             </TouchableOpacity>
           </View>
-        </View>
-      </Modal>
-    </KeyboardAvoidingView>
+        </ScrollView>
+
+        {/* Inquiry Type Picker Modal */}
+        <Modal
+          visible={pickerOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPickerOpen(false)}
+        >
+          <Pressable
+            style={styles.modalOverlay}
+            onPress={() => setPickerOpen(false)}
+          >
+            <View style={styles.modalSheet}>
+              <Text style={styles.modalTitle}>Inquiry Type</Text>
+              <FlatList
+                data={INQUIRY_TYPES}
+                keyExtractor={(item) => item}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={styles.modalOption}
+                    onPress={() => {
+                      update("inquiry_type", item);
+                      setPickerOpen(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.modalOptionText,
+                        item === form.inquiry_type &&
+                          styles.modalOptionTextActive,
+                      ]}
+                    >
+                      {item}
+                    </Text>
+                    {item === form.inquiry_type && (
+                      <Check size={18} color={ACCENT_LIME} />
+                    )}
+                  </TouchableOpacity>
+                )}
+                ItemSeparatorComponent={() => (
+                  <View style={styles.modalSeparator} />
+                )}
+              />
+            </View>
+          </Pressable>
+        </Modal>
+
+        {/* Policy Modal */}
+        <Modal
+          visible={policyModalVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setPolicyModalVisible(false)}
+        >
+          <View style={styles.policyOverlay}>
+            <View style={styles.policyModalWrap}>
+              <View style={styles.policyHeader}>
+                <FileText size={18} color={ACCENT_TEAL} />
+                <Text style={styles.policyHeaderTitle} numberOfLines={1}>
+                  {userType ? POLICY_TITLES[userType] : "Policy"}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setPolicyModalVisible(false)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <X size={20} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                style={styles.policyScroll}
+                contentContainerStyle={styles.policyScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {policy ? (
+                  <>
+                    <View style={styles.docHeader}>
+                      <Text style={styles.docBrand}>STAFFOO PLATFORM</Text>
+                      <Text style={styles.docTitle}>{policy.title}</Text>
+                      <Text style={styles.docVersion}>{policy.version}</Text>
+                      <Text style={styles.docIntro}>{policy.intro}</Text>
+                    </View>
+
+                    {policy.sections.map((section, sIdx) => (
+                      <View key={sIdx} style={styles.section}>
+                        <View style={styles.sectionHeader}>
+                          <View style={styles.sectionAccent} />
+                          <Text style={styles.sectionHeading}>
+                            {section.heading}
+                          </Text>
+                        </View>
+
+                        {section.items.map((item, iIdx) => (
+                          <View key={iIdx} style={styles.item}>
+                            {item.title ? (
+                              <Text style={styles.itemTitle}>{item.title}</Text>
+                            ) : null}
+                            <Text style={styles.itemBody}>{item.body}</Text>
+
+                            {item.bullets?.map((bullet, bIdx) => (
+                              <View key={bIdx} style={styles.bulletRow}>
+                                <Text style={styles.bulletDot}>•</Text>
+                                <Text style={styles.bulletText}>{bullet}</Text>
+                              </View>
+                            ))}
+                          </View>
+                        ))}
+                      </View>
+                    ))}
+
+                    <View style={styles.docFooter}>
+                      <Text style={styles.footerText}>
+                        Staffoo • Capital Services Pty Ltd (ABN 48 613 317 838)
+                      </Text>
+                      <Text style={styles.footerText}>End of Document</Text>
+                    </View>
+                  </>
+                ) : (
+                  <View style={styles.pdfFallback}>
+                    <ActivityIndicator color={ACCENT_TEAL} />
+                  </View>
+                )}
+              </ScrollView>
+
+              <TouchableOpacity
+                style={styles.policyAgreeBtn}
+                onPress={confirmAgreeFromPolicy}
+                activeOpacity={0.85}
+              >
+                <Check size={16} color={ON_LIME} strokeWidth={3} />
+                <Text style={styles.policyAgreeBtnText}>
+                  I Have Read & Agree
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -991,13 +1007,18 @@ function Field({
 // Styles
 // ─────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    
+  },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 5,
+    paddingHorizontal: 10,
+    paddingTop: 10,
     paddingBottom: 48,
   },
 
@@ -1005,47 +1026,49 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: Platform.OS === "ios" ? 54 : 30,
-    paddingBottom: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 12,
     backgroundColor: COLORS.background,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.06)",
+    borderBottomColor: RAISED_BORDER,
+    paddingTop:25
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     backgroundColor: COLORS.card,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
     alignItems: "center",
     justifyContent: "center",
   },
   headerTitle: {
     color: COLORS.text,
     fontSize: 16,
-    fontWeight: "700",
+    fontWeight: "800",
+    letterSpacing: 0.3,
   },
   headerSpacer: {
-    width: 36,
+    width: 38,
   },
 
   // Hero
   hero: {
     alignItems: "center",
-    marginBottom: 10,
+    marginBottom: 16,
+    marginTop: 6,
   },
   heroIconWrap: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: COLORS.primaryGlow,
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    backgroundColor: COLORS.tealGlow,
     borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
+    borderColor: "rgba(8, 127, 114, 0.30)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 5,
+    marginBottom: 12,
   },
   heroTitle: {
     fontSize: 18,
@@ -1057,21 +1080,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textSecondary,
     textAlign: "center",
-    lineHeight: 20,
-    paddingHorizontal: 12,
+    lineHeight: 18,
+    paddingHorizontal: 10,
   },
 
   // Card
   card: {
-    borderRadius: 20,
+    backgroundColor: COLORS.card,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-    padding: 14,
+    borderColor: BORDER_COLOR,
+    padding: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 4,
   },
 
   row: {
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
     marginBottom: 4,
   },
   half: {
@@ -1079,13 +1108,13 @@ const styles = StyleSheet.create({
   },
 
   fieldWrap: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
   label: {
     fontSize: 10,
-    fontWeight: "600",
+    fontWeight: "700",
     color: COLORS.textSecondary,
-    marginBottom: 5,
+    marginBottom: 6,
   },
   required: {
     color: COLORS.danger,
@@ -1094,13 +1123,13 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLORS.surface,
+    backgroundColor: RAISED_BG,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-    borderRadius: 12,
-    paddingHorizontal: 7,
-    height: 50,
-    gap: 5,
+    borderColor: RAISED_BORDER,
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    height: 38,
+    gap: 8,
   },
   inputError: {
     borderColor: COLORS.danger,
@@ -1111,7 +1140,8 @@ const styles = StyleSheet.create({
   },
   inputText: {
     color: COLORS.text,
-    fontSize: 10,
+    fontSize: 11,
+    fontWeight: "600",
   },
   inputFlex: {
     flex: 1,
@@ -1120,53 +1150,54 @@ const styles = StyleSheet.create({
 
   textAreaRow: {
     height: undefined,
-    minHeight: 120,
+    minHeight: 110,
     alignItems: "flex-start",
     paddingVertical: 12,
   },
   textArea: {
     flex: 1,
     color: COLORS.text,
-    fontSize: 12,
-    lineHeight: 21,
+    fontSize: 11,
+    lineHeight: 18,
+    fontWeight: "600",
   },
 
   errorText: {
     color: COLORS.danger,
-    fontSize: 12,
-    marginTop: 6,
+    fontSize: 11,
+    marginTop: 4,
   },
 
   checkboxRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 10,
-    marginBottom: 20,
-    marginTop: 2,
+    marginBottom: 18,
+    marginTop: 6,
   },
   checkbox: {
     width: 20,
     height: 20,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: COLORS.cardBorder,
-    backgroundColor: COLORS.surface,
+    borderColor: BORDER_COLOR,
+    backgroundColor: RAISED_BG,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 1,
   },
   checkboxChecked: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: ACCENT_LIME,
+    borderColor: ACCENT_LIME,
   },
   checkboxLabel: {
     color: COLORS.textSecondary,
-    fontSize: 13,
+    fontSize: 12,
     flex: 1,
-    lineHeight: 19,
+    lineHeight: 18,
   },
   policyLink: {
-    color: COLORS.primary,
+    color: ACCENT_LIME,
     fontWeight: "700",
     textDecorationLine: "underline",
   },
@@ -1176,19 +1207,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: COLORS.primary,
-    borderRadius: 14,
-    height: 52,
-    shadowColor: COLORS.primary,
+    backgroundColor: ACCENT_TEAL,
+    borderRadius: 5,
+    height: 40,
+    shadowColor: ACCENT_TEAL,
     shadowOpacity: 0.35,
-    shadowRadius: 12,
+    shadowRadius: 5,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    elevation: 6,
   },
   submitBtnText: {
-    color: "#ffff",
-    fontSize: 15,
-    fontWeight: "700",
+    color: ON_PRIMARY,
+    fontSize: 14,
+    fontWeight: "800",
   },
 
   // Success state
@@ -1200,39 +1231,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   successIconRing: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: "rgba(52,200,138,0.12)",
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: COLORS.limeGlow,
     borderWidth: 1,
-    borderColor: "rgba(52,200,138,0.3)",
+    borderColor: "rgba(166, 190, 78, 0.35)",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 20,
+    marginBottom: 16,
   },
   successTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "800",
     color: COLORS.text,
     marginBottom: 8,
   },
   successSubtitle: {
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.textSecondary,
     textAlign: "center",
-    lineHeight: 21,
-    marginBottom: 28,
+    lineHeight: 20,
+    marginBottom: 24,
   },
   successBtn: {
     borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
-    backgroundColor: COLORS.primaryGlow,
+    borderColor: BORDER_COLOR,
+    backgroundColor: RAISED_BG,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 12,
   },
   successBtnText: {
-    color: COLORS.primary,
+    color: ACCENT_LIME,
     fontWeight: "700",
     fontSize: 14,
   },
@@ -1240,7 +1271,7 @@ const styles = StyleSheet.create({
   // Inquiry Type Modal
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(3,5,8,0.7)",
+    backgroundColor: "rgba(0,0,0,0.8)",
     justifyContent: "flex-end",
   },
   modalSheet: {
@@ -1248,7 +1279,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
     paddingTop: 16,
     paddingBottom: 32,
     paddingHorizontal: 20,
@@ -1256,8 +1287,8 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     color: COLORS.text,
-    fontSize: 16,
-    fontWeight: "700",
+    fontSize: 15,
+    fontWeight: "800",
     marginBottom: 8,
   },
   modalOption: {
@@ -1268,21 +1299,22 @@ const styles = StyleSheet.create({
   },
   modalOptionText: {
     color: COLORS.textSecondary,
-    fontSize: 15,
+    fontSize: 14,
+    fontWeight: "600",
   },
   modalOptionTextActive: {
-    color: COLORS.primary,
-    fontWeight: "700",
+    color: ACCENT_LIME,
+    fontWeight: "800",
   },
   modalSeparator: {
     height: 1,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: RAISED_BORDER,
   },
 
   // Policy Modal
   policyOverlay: {
     flex: 1,
-    backgroundColor: "rgba(3,5,8,0.85)",
+    backgroundColor: "rgba(0,0,0,0.85)",
     justifyContent: "flex-end",
   },
   policyModalWrap: {
@@ -1290,7 +1322,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
     height: "88%",
     overflow: "hidden",
   },
@@ -1301,13 +1333,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.06)",
+    borderBottomColor: RAISED_BORDER,
+    backgroundColor: COLORS.surface,
   },
   policyHeaderTitle: {
     flex: 1,
     color: COLORS.text,
     fontSize: 15,
-    fontWeight: "700",
+    fontWeight: "800",
   },
 
   policyScroll: {
@@ -1315,107 +1348,108 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   policyScrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingHorizontal: 18,
+    paddingTop: 18,
     paddingBottom: 32,
   },
 
   docHeader: {
-    marginBottom: 24,
-    paddingBottom: 18,
+    marginBottom: 20,
+    paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: RAISED_BORDER,
   },
   docBrand: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: COLORS.primary,
+    fontSize: 10,
+    fontWeight: "800",
+    color: ACCENT_TEAL,
     letterSpacing: 1.1,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   docTitle: {
-    fontSize: 18,
-    fontWeight: "700",
+    fontSize: 16,
+    fontWeight: "800",
     color: COLORS.text,
-    lineHeight: 26,
-    marginBottom: 6,
+    lineHeight: 22,
+    marginBottom: 4,
   },
   docVersion: {
-    fontSize: 12,
+    fontSize: 11,
     color: COLORS.textSecondary,
-    marginBottom: 12,
+    marginBottom: 10,
+    fontWeight: "600",
   },
   docIntro: {
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.textSecondary,
-    lineHeight: 20,
+    lineHeight: 18,
   },
 
   section: {
-    marginBottom: 24,
+    marginBottom: 20,
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   sectionAccent: {
     width: 4,
-    height: 16,
-    backgroundColor: COLORS.primary,
+    height: 14,
+    backgroundColor: ACCENT_TEAL,
     borderRadius: 2,
-    marginRight: 10,
+    marginRight: 8,
   },
   sectionHeading: {
-    fontSize: 14,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "800",
     color: COLORS.text,
     flex: 1,
   },
 
   item: {
-    marginBottom: 14,
-    paddingLeft: 14,
+    marginBottom: 12,
+    paddingLeft: 12,
   },
   itemTitle: {
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "700",
     color: COLORS.text,
-    marginBottom: 4,
+    marginBottom: 3,
   },
   itemBody: {
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.textSecondary,
-    lineHeight: 20,
+    lineHeight: 18,
   },
 
   bulletRow: {
     flexDirection: "row",
-    marginTop: 6,
+    marginTop: 4,
     paddingLeft: 4,
   },
   bulletDot: {
-    fontSize: 13,
-    color: COLORS.primary,
-    marginRight: 8,
-    lineHeight: 20,
+    fontSize: 12,
+    color: ACCENT_LIME,
+    marginRight: 6,
+    lineHeight: 18,
   },
   bulletText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.textSecondary,
-    lineHeight: 20,
+    lineHeight: 18,
   },
 
   docFooter: {
-    marginTop: 8,
-    paddingTop: 18,
+    marginTop: 6,
+    paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.08)",
+    borderTopColor: RAISED_BORDER,
     alignItems: "center",
   },
   footerText: {
-    fontSize: 11,
+    fontSize: 10,
     color: COLORS.textMuted,
     textAlign: "center",
     marginBottom: 2,
@@ -1433,14 +1467,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: COLORS.primary,
-    height: 52,
+    backgroundColor: ACCENT_LIME,
+    height: 50,
     margin: 14,
     borderRadius: 14,
   },
   policyAgreeBtnText: {
-    color: "#ffffff",
+    color: ON_LIME,
     fontSize: 15,
-    fontWeight: "700",
+    fontWeight: "800",
   },
 });

@@ -34,16 +34,16 @@ const { height } = Dimensions.get("window");
 
 const COLORS = {
   overlay: "rgba(0,0,0,0.78)",
-  card: "#0D1421",
-  surface: "#07111A",
+  card: "#0F1514",
+  surface: "#0A0F0E",
   border: "rgba(255,255,255,0.08)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.22)",
+  primary: "#129082",
+  primaryGlow: "rgba(18,144,130,0.22)",
   text: "#FFFFFF",
   textSecondary: "#7b818a",
   textMuted: "#6F86A6",
-  heroBg1: "#0e2231",
-  heroBg2: "#071318",
+  heroBg1: "#141C1B",
+  heroBg2: "#0A0F0E",
 };
 
 const CONTENT: Record<

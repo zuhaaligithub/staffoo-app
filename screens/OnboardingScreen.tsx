@@ -33,10 +33,10 @@ const slides = [
 ];
 
 const COLORS = {
-  brand: "#89E7D0",
-  brandDark: "#001F3F",
-  brandLight: "#021d37",
-  background: "#030508",
+  brand: "#A6BE4E",
+  brandDark: "#050807",
+  brandLight: "#0A0F0E",
+  background: "#050807",
   surface: "#0B2A4A",
   text: "#FFFFFF",
   textSecondary: "rgba(255,255,255,0.75)",
@@ -191,7 +191,7 @@ export default function OnboardingScreen({ navigation }: Props) {
           activeOpacity={0.85}
         >
           <LinearGradient
-            colors={[COLORS.brand, "#4FCBB3"]}
+            colors={[COLORS.brand, "#8CA23C"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.gradientButton}

@@ -33,10 +33,10 @@ import {
 } from "lucide-react-native";
 
 const COLORS = {
-  primary: "#4FCBB3",
-  primaryLight: "#89E7D0",
-  background: "#030508",
-  surface: "#111827",
+  primary: "#8CA23C",
+  primaryLight: "#A6BE4E",
+  background: "#050807",
+  surface: "#0F1514",
   surface2: "#1A2438",
   card: "rgba(255,255,255,0.05)",
   cardBorder: "rgba(255,255,255,0.09)",

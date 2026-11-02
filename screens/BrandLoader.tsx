@@ -12,7 +12,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 // Exact colors sampled from the Staffoo logo.
-const TEAL = "#0A7C6E";
+const TEAL = "#087F72";
 const LIME = "#A4BC50";
 
 const VIEWBOX = 100;

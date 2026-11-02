@@ -46,23 +46,23 @@ const GOOGLE_API_KEY = "AIzaSyCS-DB39Kk-Z25C5GWymVGshXIALbjXPGY";
 
 // ─── Theme ──────────────────────────────────────────────────────────────────
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardBorder: "rgba(255,255,255,0.10)",
+  primary: "#129082",
+  primaryGlow: "rgba(18,144,130,0.25)",
+  primaryBorder: "rgba(18,144,130,0.25)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#9AA9A6",
+  textMuted: "#6B7C79",
   success: "#34C88A",
   danger: "#F87171",
   dangerBg: "rgba(248,88,88,0.12)",
   warning: "#F5A623",
   warningBg: "rgba(245,166,35,0.08)",
-  heroBg1: "#0e2231",
-  heroBg2: "#071318",
+  heroBg1: "#141C1B",
+  heroBg2: "#0A0F0E",
 };
 
 const STATIC_COUNTRIES = [

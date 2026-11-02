@@ -82,15 +82,15 @@ type Document = {
 };
 
 const THEME = {
-  background: "#030508",
+  background: "#050807",
 
-  accent: "#366bf0",
-  teal: "#89E7D0",
+  accent: "#129082",
+  teal: "#A6BE4E",
   textLight: "#FFFFFF",
   textMuted: "#6C7A89",
   border: "rgba(255, 255, 255, 0.1)",
 
-  tealDark: "#0077b6",
+  tealDark: "#087F72",
   bgDark: "#141929",
   cardBg: "#1e2538",
 
@@ -2301,8 +2301,8 @@ export default function DocumentsScreen({ navigation }: Props) {
     const numberError = await verifyNumberMatchesFile();
     if (numberError) {
       setSaving(false);
-      if (isVisaSelected) setVisaGrantNumberError("Number does not match the file");
-      else setDocNumberError("Number does not match the file");
+      if (isVisaSelected) setVisaGrantNumberError("Number does not match in the uploaded file");
+      else setDocNumberError("Number does not match in the uploaded file");
       showWarning("Document number does not match", numberError);
       return;
     }
@@ -2579,7 +2579,7 @@ export default function DocumentsScreen({ navigation }: Props) {
 
     return (
       <LinearGradient
-        colors={["#0D1421", "#0D1421"]}
+        colors={["#0F1514", "#0F1514"]}
         style={[
           styles.cardGradientWrapper,
           {
@@ -2680,7 +2680,7 @@ export default function DocumentsScreen({ navigation }: Props) {
 
     return (
       <LinearGradient
-        colors={["#0D1421", "#0D1421"]}
+        colors={["#0F1514", "#0F1514"]}
         style={[
           styles.cardGradientWrapper,
           {
@@ -2880,7 +2880,7 @@ export default function DocumentsScreen({ navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#030508" />
+      <StatusBar barStyle="light-content" backgroundColor="#050807" />
 
       <View style={styles.header}>
         <TouchableOpacity
@@ -2899,7 +2899,7 @@ export default function DocumentsScreen({ navigation }: Props) {
           <View style={styles.pointsCard}>
             <View style={styles.pointsCardHeaderRow}>
               <View style={styles.pointsCardIconWrap}>
-                <IdCard size={20} color="#0A7C6E" />
+                <IdCard size={20} color="#087F72" />
               </View>
 
               <View style={{ flex: 1 }}>
@@ -2938,7 +2938,7 @@ export default function DocumentsScreen({ navigation }: Props) {
 
             {isStaffDocumentsComplete ? (
               <View style={styles.pointsMetRow}>
-                <CheckCircle2 size={16} color="#0A7C6E" />
+                <CheckCircle2 size={16} color="#087F72" />
                 <Text style={styles.pointsMetText}>
                   Requirement met! You have reached 100+ points and can proceed.
                 </Text>
@@ -3754,8 +3754,8 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   tabButtonActive: {
-    backgroundColor: "#0A7C6E",
-    borderColor: "#0A7C6E",
+    backgroundColor: "#087F72",
+    borderColor: "#087F72",
   },
   tabButtonText: {
     color: THEME.textMuted,
@@ -3789,7 +3789,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     borderLeftWidth: 4,
-    borderLeftColor: "#0A7C6E",
+    borderLeftColor: "#087F72",
   },
   pointsCardHeaderRow: {
     flexDirection: "row",
@@ -3816,7 +3816,7 @@ const styles = StyleSheet.create({
     lineHeight: 12,
   },
   pointsBadge: {
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#087F72",
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
@@ -3837,7 +3837,7 @@ const styles = StyleSheet.create({
   },
   pointsProgressFill: {
     height: "100%",
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#087F72",
     borderRadius: 6,
   },
   pointsMetRow: {
@@ -3847,7 +3847,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   pointsMetText: {
-    color: "#0A7C6E",
+    color: "#087F72",
     fontSize: 12.5,
     fontWeight: "700",
     flex: 1,
@@ -3883,7 +3883,7 @@ const styles = StyleSheet.create({
   },
   lockedButton: {
     marginTop: 22,
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#087F72",
     paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: 10,
@@ -3922,7 +3922,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#087F72",
     height: 52,
     borderRadius: 10,
     gap: 6,
@@ -4333,7 +4333,7 @@ const styles = StyleSheet.create({
   // ─── Upload Button ────────────────────────────────
   uploadBtn: {
     flexDirection: "row",
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#087F72",
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: 8,

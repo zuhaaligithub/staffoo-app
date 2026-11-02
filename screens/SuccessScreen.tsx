@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 16,
-    color: '#6B7280',
+    color: '#7B8B88',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 48,

@@ -87,16 +87,16 @@ interface PhotoItem {
 }
 
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
   cardBorder: "rgba(148,163,184,0.14)",
-  cardBorderActive: "rgba(0,169,157,0.45)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.16)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  cardBorderActive: "rgba(18,144,130,0.45)",
+  primary: "#129082",
+  primaryGlow: "rgba(18,144,130,0.16)",
+  primaryBorder: "rgba(18,144,130,0.25)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
+  textSecondary: "#9AA9A6",
   textMuted: "#54708F",
   success: "#34C88A",
   danger: "#F87171",
@@ -113,7 +113,7 @@ const SECTION_META: Record<string, { color: string; bg: string }> = {
   emergency: { color: "#EF4444", bg: "rgba(239,68,68,0.16)" },
   witness: { color: "#818CF8", bg: "rgba(129,140,248,0.16)" },
   photos: { color: "#F59E0B", bg: "rgba(245,158,11,0.16)" },
-  signature: { color: "#00A99D", bg: "rgba(0,169,157,0.16)" },
+  signature: { color: "#129082", bg: "rgba(18,144,130,0.16)" },
 };
 
 export default function CreateIncidentReport({

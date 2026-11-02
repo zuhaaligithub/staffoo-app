@@ -49,19 +49,20 @@ import {
   textContainsDocumentNumber,
   textHasAnyDate,
 } from "./utils/documentOcr";
+import { evaluateDocumentText } from "./utils/documentValidationRules";
 import { CommonActions } from "@react-navigation/native";
 
 // const BASE_URL = "https://apis.staffoo.com.au";
 const BASE_URL = "https://apis-staging.staffoo.com.au";
 const GOOGLE_API_KEY = "AIzaSyCS-DB39Kk-Z25C5GWymVGshXIALbjXPGY";
-const BRAND = "#0A7C6E";
-const BRAND_DARK = "#030508";
-const BRAND_LIGHT = "#030508";
+const BRAND = "#087F72";
+const BRAND_DARK = "#050807";
+const BRAND_LIGHT = "#050807";
 const ACCENT = "#0047FF";
-const SUCCESS = "#89E7D0";
+const SUCCESS = "#A6BE4E";
 const ERROR = "#EF4444";
-const GRAY_BG = "#001F3F";
-const CARD_BG = "#030508";
+const GRAY_BG = "#050807";
+const CARD_BG = "#050807";
 
 type StaffTab = "tfn" | "super" | "onboarding";
 
@@ -860,6 +861,20 @@ const StaffFormsScreen = ({ navigation }: any) => {
           });
           return;
         }
+
+        // Not a date (e.g. "current, pending renewal") → show the text as-is
+        const expiryText = String(expiryRaw).trim();
+        if (expiryText) {
+          setSecurityExpiry(expiryText);
+          setSecurityExpiryBackend(expiryText);
+          setIsSecurityVerified(true);
+
+          Toast.show({
+            type: "success",
+            text1: "✓ Security Licence verified successfully!",
+          });
+          return;
+        }
       }
 
       Toast.show({
@@ -1005,7 +1020,10 @@ const StaffFormsScreen = ({ navigation }: any) => {
       return await Promise.race<string>([
         extractDocumentText(uri, type),
         new Promise<string>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("timeout")), OCR_TIMEOUT_MS);
+          timer = setTimeout(
+            () => reject(new Error("timeout")),
+            OCR_TIMEOUT_MS,
+          );
         }),
       ]);
     } catch (e) {
@@ -1031,6 +1049,7 @@ const StaffFormsScreen = ({ navigation }: any) => {
     if (key === "passport") {
       return {
         label: "Passport",
+        typeKey: "passport",
         number: passportNumber.trim(),
         expiry: passportExpiry,
         checkExpiry: true,
@@ -1040,6 +1059,7 @@ const StaffFormsScreen = ({ navigation }: any) => {
     if (key === "security") {
       return {
         label: "Security Licence",
+        typeKey: "security_license",
         number: securityLicence.trim(),
         expiry: securityExpiry,
         // expiry comes from the online licence verification (locked field)
@@ -1049,6 +1069,7 @@ const StaffFormsScreen = ({ navigation }: any) => {
     }
     return {
       label: "First Aid",
+      typeKey: "first_aid",
       number: firstAidNumber.trim(),
       expiry: firstAidExpiry,
       checkExpiry: true,
@@ -1067,8 +1088,20 @@ const StaffFormsScreen = ({ navigation }: any) => {
     number: string,
     expiry: string,
     checkExpiry: boolean,
+    typeKey?: string,
   ): string | null => {
     if (!text.trim()) return UNREADABLE_MSG;
+
+    // The file must really be this type of document
+    if (typeKey) {
+      const result = evaluateDocumentText(text, typeKey, "", label);
+      if (!result.isValid) {
+        return (
+          result.error ||
+          `This file does not look like a valid ${label}. Please upload the correct file.`
+        );
+      }
+    }
 
     if (number && !numberFoundInText(text, number)) {
       return `The ${label} number "${number}" does not match the number found in the uploaded ${label} file. Please correct the number or upload the correct file.`;
@@ -1105,7 +1138,9 @@ const StaffFormsScreen = ({ navigation }: any) => {
       .toLowerCase()
       .replace(/[^a-z0-9]/g, "");
     if (ext === "doc" || ext === "docx") return null;
-    const localPath = `${RNFS.CachesDirectoryPath}/formcheck_${Date.now()}.${ext}`;
+    const localPath = `${
+      RNFS.CachesDirectoryPath
+    }/formcheck_${Date.now()}.${ext}`;
     try {
       await RNFS.downloadFile({ fromUrl: url, toFile: localPath }).promise;
       return await readFileText(
@@ -1128,7 +1163,7 @@ const StaffFormsScreen = ({ navigation }: any) => {
   const verifyOnboardingDocuments = async (): Promise<string | null> => {
     const keys: DocKey[] = ["passport", "security", "firstAid"];
     for (const key of keys) {
-      const { label, number, expiry, checkExpiry, storedName } =
+      const { label, typeKey, number, expiry, checkExpiry, storedName } =
         getDocValues(key);
       if (!storedName) continue;
 
@@ -1151,6 +1186,7 @@ const StaffFormsScreen = ({ navigation }: any) => {
         number,
         expiry,
         checkExpiry,
+        typeKey,
       );
       if (error) return error;
       verifiedSigRef.current[key] = signature;
@@ -1210,13 +1246,14 @@ const StaffFormsScreen = ({ navigation }: any) => {
         return;
       }
 
-      const { label, number, expiry, checkExpiry } = getDocValues(key);
+      const { label, typeKey, number, expiry, checkExpiry } = getDocValues(key);
       const mismatch = checkDocAgainstText(
         text,
         label,
         number,
         expiry,
         checkExpiry,
+        typeKey,
       );
       if (mismatch) {
         Toast.show({
@@ -1341,12 +1378,12 @@ const StaffFormsScreen = ({ navigation }: any) => {
 <style>
   @page { margin: 0; size: A4; }
   body { margin: 0; padding: 0; font-family: Helvetica, Arial, sans-serif; color: #222; background: #fff; -webkit-print-color-adjust: exact !important; }
-  .header { background-color: #0A7C6E !important; color: #ffffff !important; text-align: center; padding: 22px 20px 18px; }
+  .header { background-color: #087F72 !important; color: #ffffff !important; text-align: center; padding: 22px 20px 18px; }
   .header-title { font-size: 30px; font-weight: bold; }
   .header-sub { font-size: 11px; }
   .content { padding: 25px 30px; }
-  .title { color: #0A7C6E; font-size: 24px; font-weight: bold; margin-bottom: 8px; }
-  .title-line { height: 3px; background: #0A7C6E; margin-bottom: 20px; }
+  .title { color: #087F72; font-size: 24px; font-weight: bold; margin-bottom: 8px; }
+  .title-line { height: 3px; background: #087F72; margin-bottom: 20px; }
   .form-box { border: 1px solid #d5d5d5; }
   .section { border-bottom: 1px solid #ddd; padding: 14px 16px; }
   .label { font-size: 11px; font-weight: bold; margin-bottom: 6px; color: #333; }
@@ -1475,14 +1512,14 @@ const StaffFormsScreen = ({ navigation }: any) => {
 <style>
   @page { size: A4; margin: 0; }
   html, body { margin: 0; padding: 0; font-family: Helvetica, Arial, sans-serif; background: #fff; -webkit-print-color-adjust: exact !important; }
-  .header { background-color: #0A7C6E !important; color: #ffffff !important; text-align: center; padding: 22px 20px 18px; }
+  .header { background-color: #087F72 !important; color: #ffffff !important; text-align: center; padding: 22px 20px 18px; }
   body { margin: 0; padding: 0; font-family: Helvetica, Arial, sans-serif; color: #222; background: #fff; }
   .page { width: 100%; padding: 0; }
   .header-title { font-size: 30px; font-weight: bold; letter-spacing: 1px; margin-bottom: 5px; }
   .header-sub { font-size: 11px; opacity: 0.95; }
   .content { padding: 22px 28px 30px; }
-  .title { color: #0A7C6E; font-size: 17px; font-weight: bold; margin-bottom: 6px; }
-  .title-line { height: 2px; background: #0A7C6E; margin-bottom: 12px; }
+  .title { color: #087F72; font-size: 17px; font-weight: bold; margin-bottom: 6px; }
+  .title-line { height: 2px; background: #087F72; margin-bottom: 12px; }
   .form-box { border: 1px solid #d7d7d7; }
   .section { border-bottom: 1px solid #dcdcdc; padding: 10px 12px; }
   .label { font-size: 10px; font-weight: bold; margin-bottom: 5px; color: #222; }
@@ -1632,13 +1669,13 @@ const StaffFormsScreen = ({ navigation }: any) => {
   @page { size: A4; margin: 0; }
   html, body { margin: 0; padding: 0; background: #fff; font-family: Helvetica, Arial, sans-serif; -webkit-print-color-adjust: exact !important; }
   body { margin: 0; padding: 0; color: #222; }
-  .header { background-color: #0A7C6E !important; color: #ffffff !important; text-align: center; padding: 22px 20px 18px; display: flex; justify-content: space-between; align-items: center; }
+  .header { background-color: #087F72 !important; color: #ffffff !important; text-align: center; padding: 22px 20px 18px; display: flex; justify-content: space-between; align-items: center; }
   .header-left { font-size: 24px; font-weight: bold; }
   .header-right { text-align: right; font-size: 8px; line-height: 1.4; }
   .content { padding: 10px 18px 14px; }
-  .title { text-align: center; color: #0A7C6E; font-size: 16px; font-weight: bold; margin-bottom: 8px; }
-  .notice { border: 1px dashed #0A7C6E; background: #eef4ff; color: #0A7C6E; font-size: 8px; text-align: center; padding: 5px; margin-bottom: 10px; font-weight: bold; }
-  .section-title { background: #f1f5ff; color: #0A7C6E; font-size: 10px; font-weight: bold; padding: 4px 6px; margin-top: 8px; border-left: 3px solid #0A7C6E; }
+  .title { text-align: center; color: #087F72; font-size: 16px; font-weight: bold; margin-bottom: 8px; }
+  .notice { border: 1px dashed #087F72; background: #eef4ff; color: #087F72; font-size: 8px; text-align: center; padding: 5px; margin-bottom: 10px; font-weight: bold; }
+  .section-title { background: #f1f5ff; color: #087F72; font-size: 10px; font-weight: bold; padding: 4px 6px; margin-top: 8px; border-left: 3px solid #087F72; }
   .row { display: flex; gap: 10px; margin-top: 4px; }
   .field { flex: 1; }
   .field-label { font-size: 8px; font-weight: bold; margin-bottom: 2px; color: #333; }
@@ -2230,6 +2267,14 @@ const StaffFormsScreen = ({ navigation }: any) => {
     )}-${String(d.getDate()).padStart(2, "0")}`;
   };
 
+  /** Real dates → "yyyy-mm-dd"; text such as "current, pending renewal" is kept as-is */
+  const formatSecurityExpiry = (value: any) => {
+    if (!value) return null;
+    return (
+      formatDateSafe(value, "security_license_expiry") ?? String(value).trim()
+    );
+  };
+
   const handleSave = async () => {
     if (!userId || !activeStaffTab) return;
 
@@ -2334,10 +2379,7 @@ const StaffFormsScreen = ({ navigation }: any) => {
           bsb: bsb,
           account_number: accountNumber,
           security_license: securityLicence,
-          security_license_expiry: formatDateSafe(
-            securityExpiryBackend,
-            "security_license_expiry",
-          ),
+          security_license_expiry: formatSecurityExpiry(securityExpiryBackend),
           first_aid_cert: firstAidNumber,
           first_aid_expiry: formatDateSafe(
             firstAidExpiryBackend,
@@ -2517,7 +2559,7 @@ const StaffFormsScreen = ({ navigation }: any) => {
               onPress={() => goToTab(tab.key as StaffTab)}
               activeOpacity={0.7}
             >
-              <tab.Icon size={18} color={active ? "#fff" : "#94A3B8"} />
+              <tab.Icon size={18} color={active ? "#fff" : "#9AA9A6"} />
               <Text style={[s.tabLabel, active && s.tabLabelActive]}>
                 {tab.label}
               </Text>
@@ -2554,11 +2596,11 @@ const StaffFormsScreen = ({ navigation }: any) => {
                     onPress={() => setShowTitleModal(true)}
                   >
                     <Text
-                      style={[s.selectText, !tfnTitle && { color: "#9CA3AF" }]}
+                      style={[s.selectText, !tfnTitle && { color: "#9AA9A6" }]}
                     >
                       {tfnTitle || "Mr/Ms"}
                     </Text>
-                    <ChevronDown size={14} color="#94a3b8" />
+                    <ChevronDown size={14} color="#9AA9A6" />
                   </TouchableOpacity>
                 </Field>
               </View>
@@ -2799,12 +2841,12 @@ const StaffFormsScreen = ({ navigation }: any) => {
                     width: 20,
                     height: 20,
                     borderWidth: 1,
-                    borderColor: "#94A3B8",
+                    borderColor: "#9AA9A6",
                     marginRight: 10,
                     justifyContent: "center",
                     alignItems: "center",
                     backgroundColor: superConfirmation
-                      ? "#0A7C6E"
+                      ? "#087F72"
                       : "transparent",
                   }}
                 >
@@ -3383,7 +3425,7 @@ const StaffFormsScreen = ({ navigation }: any) => {
               activeOpacity={0.8}
               onPress={() => signatureRef.current?.undo()}
             >
-              <RotateCcw size={18} color="#94A3B8" />
+              <RotateCcw size={18} color="#9AA9A6" />
               <Text style={s.sigBtnUndoText}>Undo</Text>
             </TouchableOpacity>
 
@@ -3649,7 +3691,7 @@ const DocUploadField = ({
 );
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#030508", paddingTop: 25 },
+  container: { flex: 1, backgroundColor: "#050807", paddingTop: 25 },
   fieldWrapper: { marginBottom: 12 },
   label: { fontSize: 10, fontWeight: "600", color: "#929294", marginBottom: 4 },
   asterisk: { color: "#EF4444", fontWeight: "bold" },
@@ -3688,9 +3730,9 @@ const s = StyleSheet.create({
     gap: 6,
   },
   suggestionsContainer: {
-    backgroundColor: "#1E293B",
+    backgroundColor: "#141C1B",
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     borderRadius: 10,
     marginTop: 4,
     marginBottom: 12,
@@ -3701,19 +3743,19 @@ const s = StyleSheet.create({
   suggestionItem: {
     padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#334155",
+    borderBottomColor: "#2A3836",
   },
   suggestionText: { color: "#fff", fontSize: 13, lineHeight: 20 },
   tabItemActive: { backgroundColor: BRAND },
-  tabText: { fontSize: 11, fontWeight: "600", color: "#94A3B8" },
+  tabText: { fontSize: 11, fontWeight: "600", color: "#9AA9A6" },
   tabTextActive: { color: BRAND_DARK },
   scrollContent: { padding: 12, paddingBottom: 40 },
   card: {
     backgroundColor: CARD_BG,
     borderRadius: 16,
     padding: 14,
-    borderWidth: 2,
-    borderColor: "rgba(31, 237, 186, 0.1)",
+    borderWidth: 1,
+    borderColor: "darkgray",
   },
   sectionLabelWrap: {
     marginTop: 5,
@@ -3730,14 +3772,14 @@ const s = StyleSheet.create({
   },
   fieldWrap: { marginBottom: 12 },
   fieldLabel: {
-    color: "#94A3B8",
+    color: "#9AA9A6",
     fontSize: 11,
     fontWeight: "600",
     marginBottom: 4,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -3747,7 +3789,7 @@ const s = StyleSheet.create({
   // ── Disabled field style (email) ──────────────────────────────────────────
   disabledInput: {
     backgroundColor: "rgba(71,85,105,0.3)",
-    borderColor: "#334155",
+    borderColor: "#2A3836",
     justifyContent: "center",
     minHeight: 40,
   },
@@ -3759,7 +3801,7 @@ const s = StyleSheet.create({
   row3: { flexDirection: "row", gap: 8 },
   selectBtn: {
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -3770,7 +3812,7 @@ const s = StyleSheet.create({
   selectText: { color: "#fff", fontSize: 14 },
   dateBtn: {
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     borderRadius: 7,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -3832,7 +3874,7 @@ const s = StyleSheet.create({
     marginTop: 4,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
   },
   radioGroup: { gap: 8, marginVertical: 4 },
   radioOpt: {
@@ -3846,13 +3888,13 @@ const s = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     justifyContent: "center",
     alignItems: "center",
   },
   radioCircleOn: { borderColor: BRAND },
   radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: BRAND },
-  radioLabel: { color: "#94A3B8", fontSize: 13 },
+  radioLabel: { color: "#9AA9A6", fontSize: 13 },
   radioLabelOn: { color: "#fff" },
   yesNoRow: { flexDirection: "row", gap: 10, marginTop: 4 },
   yesNoBtn: {
@@ -3860,7 +3902,7 @@ const s = StyleSheet.create({
     height: 40,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -3868,7 +3910,7 @@ const s = StyleSheet.create({
     backgroundColor: "rgba(137, 231, 208, 0.15)",
     borderColor: BRAND,
   },
-  yesNoText: { fontSize: 13, color: "#94A3B8", fontWeight: "600" },
+  yesNoText: { fontSize: 13, color: "#9AA9A6", fontWeight: "600" },
   yesNoTextOn: { color: BRAND },
 
   modalOverlay: {
@@ -3890,7 +3932,7 @@ const s = StyleSheet.create({
   modalHandle: {
     width: 40,
     height: 4,
-    backgroundColor: "#475569",
+    backgroundColor: "#5E6F6C",
     borderRadius: 2,
     alignSelf: "center",
     marginBottom: 12,
@@ -3932,14 +3974,14 @@ const s = StyleSheet.create({
     elevation: 8,
   },
   tabBtnLocked: { opacity: 0.5 },
-  tabLabel: { fontSize: 10, fontWeight: "700", color: "#94A3B8", marginTop: 4 },
+  tabLabel: { fontSize: 10, fontWeight: "700", color: "#9AA9A6", marginTop: 4 },
   tabLabelActive: { color: "#fff", fontWeight: "700" },
   tabLabelLocked: { color: "#5B6472" },
   docUploadRow: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     borderRadius: 7,
     overflow: "hidden",
   },
@@ -3970,7 +4012,7 @@ const s = StyleSheet.create({
   secVerifyRow: {
     flexDirection: "row",
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     borderRadius: 7,
     overflow: "hidden",
   },
@@ -3985,7 +4027,7 @@ const s = StyleSheet.create({
     color: "#fff",
   },
   secVerifyBtn: {
-    backgroundColor: "#0A7C6E",
+    backgroundColor: "#087F72",
     paddingHorizontal: 18,
     justifyContent: "center",
     alignItems: "center",
@@ -4033,7 +4075,7 @@ const s = StyleSheet.create({
 
   idRowText: {
     flex: 1,
-    color: "#94A3B8",
+    color: "#9AA9A6",
     fontSize: 12.5, // Slightly smaller for better fit
     lineHeight: 18,
     paddingRight: 12,
@@ -4044,7 +4086,7 @@ const s = StyleSheet.create({
     height: 24,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     justifyContent: "center",
     alignItems: "center",
     flexShrink: 0, // ← Prevents shrinking
@@ -4091,7 +4133,7 @@ const s = StyleSheet.create({
   },
   sigHintText: {
     fontSize: 13,
-    color: "#94A3B8",
+    color: "#9AA9A6",
     textAlign: "center",
     lineHeight: 18,
   },
@@ -4122,7 +4164,7 @@ const s = StyleSheet.create({
     marginBottom: 20,
     padding: 12,
     borderRadius: 18,
-    backgroundColor: "#111827",
+    backgroundColor: "#0F1514",
     borderWidth: 1,
     borderColor: "rgba(148, 163, 184, 0.15)",
   },
@@ -4160,7 +4202,7 @@ const s = StyleSheet.create({
     gap: 6,
   },
   sigBtnUndoText: {
-    color: "#94A3B8",
+    color: "#9AA9A6",
     fontSize: 14,
     fontWeight: "700",
   },
@@ -4228,7 +4270,7 @@ const s = StyleSheet.create({
   },
   alertMessage: {
     fontSize: 14,
-    color: "#94A3B8",
+    color: "#9AA9A6",
     textAlign: "center",
     lineHeight: 20,
     marginBottom: 24,

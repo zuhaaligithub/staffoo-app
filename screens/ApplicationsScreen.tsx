@@ -1,5 +1,3 @@
-
-
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View,
@@ -37,6 +35,12 @@ import {
   Layers,
   CalendarDays,
   CreditCard,
+  Pencil,
+  Trash2,
+  X,
+  AlertTriangle,
+  AlertCircle,
+  Check,
 } from "lucide-react-native";
 
 import BottomTab from "./BottomTab";
@@ -56,24 +60,24 @@ import { useFocusEffect } from "@react-navigation/native";
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardBorder: "rgba(255,255,255,0.10)",
+  primary: "#129082",
+  primaryGlow: "rgba(18,144,130,0.25)",
+  primaryBorder: "rgba(18,144,130,0.25)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#9AA9A6",
+  textMuted: "#6B7C79",
   success: "#34C88A",
   danger: "#F87171",
   dangerBg: "rgba(248,88,88,0.12)",
   warning: "#F5A623",
   warningBg: "rgba(245,166,35,0.08)",
   purple: "#A78BFA",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  heroBg1: "#0F1514",
+  heroBg2: "#050807",
 };
 
 interface Customer {
@@ -128,6 +132,8 @@ interface Shift {
   customer?: Customer;
   paymentIntentId?: string | null;
   contractorInvoice?: number; // 0 | 1
+  rawStart?: string; // job.start exactly as the API sends it ("YYYY-MM-DD HH:mm")
+  rawEnd?: string; // job.end exactly as the API sends it
 
   signin_lat?: number;
   signin_lng?: number;
@@ -181,7 +187,6 @@ const getInitials = (name?: string): string => {
   if (parts.length === 1) return parts[0][0].toUpperCase();
   return parts[0][0].toUpperCase() + parts[parts.length - 1][0].toUpperCase();
 };
-
 
 const getDisplayTag = (
   jobStatus: string | null | undefined,
@@ -241,6 +246,39 @@ const getDisplayTag = (
     .join(" ");
 };
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** "2026-10-27 09:00" (job-details start / end) → Date (local) */
+const parseJobDateTime = (raw?: string | null): Date | null => {
+  if (!raw) return null;
+  const m = String(raw).match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  if (m) {
+    return new Date(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      Number(m[4]),
+      Number(m[5]),
+      0,
+      0,
+    );
+  }
+  const d = new Date(raw);
+  return isNaN(d.getTime()) ? null : d;
+};
+
+/** Date → "MM-DD-YYYY HH:mm" (the format update-roster-time expects) */
+const formatRosterDateTime = (d: Date): string =>
+  `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${d.getFullYear()} ${pad2(
+    d.getHours(),
+  )}:${pad2(d.getMinutes())}`;
+
+const formatTime24 = (d: Date): string =>
+  `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+const formatDateDDMMYYYY = (d: Date): string =>
+  `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+
 const getWaitingForPaymentJobs = (list: Shift[]): Shift[] =>
   list.filter((s) => {
     const isWaiting = (s.tag || "")
@@ -291,6 +329,28 @@ export default function WeeklyRosterScreen({ navigation }: any) {
   const [showTransactionModal, setShowTransactionModal] = useState(false);
   const [shiftTransactions, setShiftTransactions] = useState<any[]>([]);
   const [loadingTransactions, setLoadingTransactions] = useState(false);
+
+  // ── Edit / Delete job ──
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [actionShift, setActionShift] = useState<Shift | null>(null);
+  const [editDate, setEditDate] = useState<Date>(new Date());
+  const [editStart, setEditStart] = useState<Date>(new Date());
+  const [editEnd, setEditEnd] = useState<Date>(new Date());
+  const [activePicker, setActivePicker] = useState<
+    null | "date" | "start" | "end"
+  >(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  // Toast drawn INSIDE the modals (the global Toast renders behind a Modal)
+  const [jobActionToast, setJobActionToast] = useState<{
+    type: "error" | "success";
+    text1: string;
+    text2?: string;
+  } | null>(null);
+  const jobActionToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const currentDate = new Date();
   const getMonday = (d: Date) => {
@@ -716,18 +776,18 @@ export default function WeeklyRosterScreen({ navigation }: any) {
       createdAt: job.created_at,
       paymentIntentId: job.payment_intent_id || null,
       contractorInvoice: Number(job.contractor_invoice ?? 0),
+      rawStart: job.start,
+      rawEnd: job.end,
 
       signout_location: job.roster_activity?.signout_location,
     };
   };
-
 
   const detectAndAlertPaymentTransitions = (
     freshShifts: Shift[],
     currentUserType: string | null,
   ) => {
     if (currentUserType !== "customer") {
-
       freshShifts.forEach((s) => prevTagsRef.current.set(s.id, s.tag));
       hasInitializedTagsRef.current = true;
       return;
@@ -1044,6 +1104,239 @@ export default function WeeklyRosterScreen({ navigation }: any) {
     setShowShiftModal(true);
   };
 
+  const showJobActionToast = (
+    type: "error" | "success",
+    text1: string,
+    text2?: string,
+  ) => {
+    if (jobActionToastTimerRef.current)
+      clearTimeout(jobActionToastTimerRef.current);
+    setJobActionToast({ type, text1, text2 });
+    jobActionToastTimerRef.current = setTimeout(
+      () => setJobActionToast(null),
+      5000,
+    );
+  };
+
+  const clearJobActionToast = () => {
+    if (jobActionToastTimerRef.current)
+      clearTimeout(jobActionToastTimerRef.current);
+    jobActionToastTimerRef.current = null;
+    setJobActionToast(null);
+  };
+
+  const getAuthConfig = async () => {
+    const token = await AsyncStorage.getItem("@auth_token");
+    if (!token) throw new Error("Session expired. Please log in again.");
+    return {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    };
+  };
+
+  const getLoggedInUserId = async (): Promise<number> => {
+    if (user?.id) return Number(user.id);
+    const userStr = await AsyncStorage.getItem("user");
+    const parsed = userStr ? JSON.parse(userStr) : null;
+    if (!parsed?.id) throw new Error("User not found. Please log in again.");
+    return Number(parsed.id);
+  };
+
+  const apiErrorMessage = (err: any, fallback: string) =>
+    err?.response?.data?.message ||
+    (err?.response?.data?.errors
+      ? Object.values(err.response.data.errors).flat().join(", ")
+      : "") ||
+    err?.message ||
+    fallback;
+
+  // ── Edit job times ──
+  const openEditModal = (shift: Shift) => {
+    const start =
+      parseJobDateTime(shift.rawStart) ||
+      parseJobDateTime(
+        `${shift.dateStr.split("/").reverse().join("-")} ${shift.startTime}`,
+      ) ||
+      new Date();
+    const end =
+      parseJobDateTime(shift.rawEnd) ||
+      parseJobDateTime(
+        `${shift.dateStr.split("/").reverse().join("-")} ${shift.endTime}`,
+      ) ||
+      new Date(start.getTime() + 8 * 3600 * 1000);
+
+    clearJobActionToast();
+    setActionShift(shift);
+    setEditDate(
+      new Date(start.getFullYear(), start.getMonth(), start.getDate()),
+    );
+    setEditStart(start);
+    setEditEnd(end);
+    setActivePicker(null);
+    setShowEditModal(true);
+  };
+
+  const closeEditModal = () => {
+    if (savingEdit) return;
+    setShowEditModal(false);
+    setActivePicker(null);
+    clearJobActionToast();
+  };
+
+  /** Start / end built from the picked date + times (end <= start → next day) */
+  const getEditRange = () => {
+    const s = new Date(editDate);
+    s.setHours(editStart.getHours(), editStart.getMinutes(), 0, 0);
+    const e = new Date(editDate);
+    e.setHours(editEnd.getHours(), editEnd.getMinutes(), 0, 0);
+    const endsNextDay = e.getTime() <= s.getTime();
+    if (endsNextDay) e.setDate(e.getDate() + 1);
+    const hours = (e.getTime() - s.getTime()) / 3600000;
+    return { s, e, endsNextDay, hours };
+  };
+
+  const handleSaveEdit = async () => {
+    if (!actionShift || savingEdit) return;
+
+    const { s, e, hours } = getEditRange();
+    if (
+      editStart.getHours() === editEnd.getHours() &&
+      editStart.getMinutes() === editEnd.getMinutes()
+    ) {
+      showJobActionToast(
+        "error",
+        "Invalid time",
+        "Start time and end time cannot be the same.",
+      );
+      return;
+    }
+    if (hours <= 0) {
+      showJobActionToast("error", "Invalid time", "Please check the times.");
+      return;
+    }
+
+    try {
+      setSavingEdit(true);
+      const config = await getAuthConfig();
+      const adminId = await getLoggedInUserId();
+
+      const payload = {
+        id: actionShift.id,
+        start: formatRosterDateTime(s),
+        end: formatRosterDateTime(e),
+        admin_id: adminId,
+      };
+
+      const res = await axios.post(
+        `${BASE_URL}/update-roster-time`,
+        payload,
+        config,
+      );
+
+      if (res.data?.success === false) {
+        throw new Error(res.data?.message || "Failed to update job times");
+      }
+
+      setShowEditModal(false);
+      setActivePicker(null);
+      Toast.show({
+        type: "success",
+        text1: "Job times updated",
+        position: "bottom",
+      });
+      fetchShifts(1, true);
+    } catch (err: any) {
+      showJobActionToast(
+        "error",
+        "Update failed",
+        apiErrorMessage(err, "Could not update job times. Please try again."),
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // ── Delete / cancel job ──
+  const openDeleteModal = (shift: Shift) => {
+    clearJobActionToast();
+    setActionShift(shift);
+    setShowDeleteModal(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    setShowDeleteModal(false);
+    clearJobActionToast();
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!actionShift || deleting) return;
+    try {
+      setDeleting(true);
+      const config = await getAuthConfig();
+      const userId = await getLoggedInUserId();
+
+      const payload = { job_id: actionShift.id, user_id: userId };
+
+      const res = await axios.post(
+        `${BASE_URL}/payment/cancel`,
+        payload,
+        config,
+      );
+
+      if (res.data?.success === false) {
+        throw new Error(res.data?.message || "Failed to delete job");
+      }
+
+      const deletedId = actionShift.id;
+      setShifts((prev) => {
+        const next = prev.filter((x) => x.id !== deletedId);
+        setTotalHours(next.reduce((sum, x) => sum + x.hours, 0));
+        return next;
+      });
+      setShowDeleteModal(false);
+      Toast.show({
+        type: "success",
+        text1: "Job deleted",
+        position: "bottom",
+      });
+      fetchShifts(1, true);
+    } catch (err: any) {
+      showJobActionToast(
+        "error",
+        "Delete failed",
+        apiErrorMessage(err, "Could not delete the job. Please try again."),
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const renderJobActionToast = () =>
+    jobActionToast ? (
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={clearJobActionToast}
+        style={[
+          styles.jobToast,
+          {
+            borderLeftColor:
+              jobActionToast.type === "success"
+                ? COLORS.success
+                : COLORS.danger,
+          },
+        ]}
+      >
+        <Text style={styles.jobToastTitle}>{jobActionToast.text1}</Text>
+        {jobActionToast.text2 ? (
+          <Text style={styles.jobToastText}>{jobActionToast.text2}</Text>
+        ) : null}
+      </TouchableOpacity>
+    ) : null;
+
   const toTitleCase = (text?: string) => {
     if (text === null || text === undefined) return "";
     const str = String(text).trim();
@@ -1191,8 +1484,8 @@ export default function WeeklyRosterScreen({ navigation }: any) {
       default:
         return {
           bg: "#6B728033",
-          text: "#6B7280",
-          solid: "#6B7280",
+          text: "#7B8B88",
+          solid: "#7B8B88",
         };
     }
   };
@@ -1244,7 +1537,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
           end={{ x: 1, y: 1 }}
           style={styles.hero}
         >
-           <View style={styles.heroGlowDot} />
+          <View style={styles.heroGlowDot} />
           <View style={styles.heroInner}>
             <View style={styles.heroTopRow}>
               <TouchableOpacity
@@ -1407,7 +1700,14 @@ export default function WeeklyRosterScreen({ navigation }: any) {
           <View style={styles.cardList}>
             {filteredShifts.map((shift) => {
               const pill = getStatusPill(shift.tag || shift.jobStatus);
-              const isCompleted = shift.jobStatus === "completed";
+              const statusLower = (shift.jobStatus || "").toLowerCase().trim();
+              const isCompleted =
+                statusLower === "completed" || statusLower === "complete";
+              const isCancelled =
+                statusLower === "cancelled" || statusLower === "canceled";
+              // Edit / Delete: only customers, and not for completed or cancelled jobs
+              const canManage =
+                userType === "customer" && !isCompleted && !isCancelled;
               const isRpAssignment = showAssignedByForShift(shift);
               const isWaitingForPayment =
                 (shift.tag || "")
@@ -1518,14 +1818,59 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                         </View>
                       )}
 
-                      <TouchableOpacity
-                        style={styles.viewBtn}
-                        onPress={() => openShiftModal(shift)}
-                        activeOpacity={0.85}
-                      >
-                        <Text style={styles.viewBtnText}>Details</Text>
-                      </TouchableOpacity>
+                      {!canManage && (
+                        <TouchableOpacity
+                          style={styles.viewBtn}
+                          onPress={() => openShiftModal(shift)}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={styles.viewBtnText}>Details</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
+
+                    {canManage && (
+                      <View style={styles.cardActionsRow}>
+                        <TouchableOpacity
+                          style={[styles.actionBtn, styles.actionBtnDetails]}
+                          onPress={() => openShiftModal(shift)}
+                          activeOpacity={0.85}
+                        >
+                          <FileText size={14} color="#fff" />
+                          <Text style={styles.actionBtnText}>Details</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.actionBtn, styles.actionBtnEdit]}
+                          onPress={() => openEditModal(shift)}
+                          activeOpacity={0.85}
+                        >
+                          <Pencil size={14} color={COLORS.primary} />
+                          <Text
+                            style={[
+                              styles.actionBtnText,
+                              { color: COLORS.primary },
+                            ]}
+                          >
+                            Edit
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.actionBtn, styles.actionBtnDelete]}
+                          onPress={() => openDeleteModal(shift)}
+                          activeOpacity={0.85}
+                        >
+                          <Trash2 size={14} color={COLORS.danger} />
+                          <Text
+                            style={[
+                              styles.actionBtnText,
+                              { color: COLORS.danger },
+                            ]}
+                          >
+                            Delete
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
 
                     {/* Pay Now only when contractor_invoice === 0 and waiting for payment */}
                     {userType === "customer" && isWaitingForPayment && (
@@ -1654,6 +1999,291 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                 <Text style={styles.modalBtnText}>Apply</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Edit Job Times Modal */}
+      <Modal
+        visible={showEditModal}
+        transparent
+        animationType="fade"
+        onRequestClose={closeEditModal}
+      >
+        <View style={styles.jobModalOverlay}>
+          <View style={styles.jobModalCard}>
+            <LinearGradient
+              colors={["#0A1F24", "#0F3B38"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.jobModalHeader}
+            >
+              <View style={styles.jobModalHeaderLeft}>
+                <Pencil size={20} color="#4FD1C5" />
+                <Text style={styles.jobModalTitle}>Edit Job Times</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.jobModalClose}
+                onPress={closeEditModal}
+                disabled={savingEdit}
+              >
+                <X size={18} color="#fff" />
+              </TouchableOpacity>
+            </LinearGradient>
+
+            <ScrollView
+              style={{ maxHeight: 460 }}
+              contentContainerStyle={styles.jobModalBody}
+              keyboardShouldPersistTaps="handled"
+            >
+              {actionShift && (
+                <View style={styles.jobInfoBox}>
+                  <View style={styles.jobInfoTop}>
+                    <Text style={styles.jobInfoSite} numberOfLines={2}>
+                      {actionShift.siteName}
+                    </Text>
+                    <View style={styles.jobIdPill}>
+                      <Text style={styles.jobIdPillText}>
+                        #{actionShift.id} • {toTitleCase(actionShift.jobStatus)}
+                      </Text>
+                    </View>
+                  </View>
+                  {actionShift.address ? (
+                    <View style={styles.jobInfoAddressRow}>
+                      <MapPin size={13} color={COLORS.danger} />
+                      <Text style={styles.jobInfoAddress}>
+                        {actionShift.address}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              )}
+
+              <Text style={styles.jobFieldLabel}>SHIFT DATE</Text>
+              <TouchableOpacity
+                style={styles.jobFieldBtn}
+                onPress={() =>
+                  setActivePicker(activePicker === "date" ? null : "date")
+                }
+                activeOpacity={0.8}
+              >
+                <Calendar size={16} color={COLORS.primary} />
+                <Text style={styles.jobFieldText}>
+                  {formatDateDDMMYYYY(editDate)}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.jobTimeRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.jobFieldLabel}>START TIME (24H)</Text>
+                  <TouchableOpacity
+                    style={styles.jobFieldBtn}
+                    onPress={() =>
+                      setActivePicker(activePicker === "start" ? null : "start")
+                    }
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.jobFieldText, { flex: 1 }]}>
+                      {formatTime24(editStart)}
+                    </Text>
+                    <Clock size={16} color={COLORS.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+                <View style={{ width: 12 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.jobFieldLabel}>END TIME (24H)</Text>
+                  <TouchableOpacity
+                    style={styles.jobFieldBtn}
+                    onPress={() =>
+                      setActivePicker(activePicker === "end" ? null : "end")
+                    }
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.jobFieldText, { flex: 1 }]}>
+                      {formatTime24(editEnd)}
+                    </Text>
+                    <Clock size={16} color={COLORS.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {activePicker && (
+                <View>
+                  <DateTimePicker
+                    value={
+                      activePicker === "date"
+                        ? editDate
+                        : activePicker === "start"
+                        ? editStart
+                        : editEnd
+                    }
+                    textColor="#FFFFFF"
+                    themeVariant="dark"
+                    mode={activePicker === "date" ? "date" : "time"}
+                    is24Hour
+                    display={Platform.OS === "ios" ? "spinner" : "default"}
+                    onChange={(e, d) => {
+                      if (Platform.OS !== "ios") setActivePicker(null);
+                      if (!d) return;
+                      if (activePicker === "date") setEditDate(d);
+                      else if (activePicker === "start") setEditStart(d);
+                      else setEditEnd(d);
+                    }}
+                  />
+                  {Platform.OS === "ios" && (
+                    <TouchableOpacity
+                      style={styles.pickerDoneBtn}
+                      onPress={() => setActivePicker(null)}
+                    >
+                      <Text style={styles.pickerDoneText}>Done</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+
+              {(() => {
+                const { hours, endsNextDay } = getEditRange();
+                return (
+                  <View style={styles.durationBox}>
+                    <Clock size={18} color={COLORS.success} />
+                    <Text style={styles.durationText}>
+                      Duration: {hours.toFixed(2)} hrs
+                      {endsNextDay ? "  (ends next day)" : ""}
+                    </Text>
+                  </View>
+                );
+              })()}
+            </ScrollView>
+
+            <View style={styles.jobModalFooter}>
+              <TouchableOpacity
+                style={styles.jobCancelBtn}
+                onPress={closeEditModal}
+                disabled={savingEdit}
+              >
+                <Text style={styles.jobCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.jobSaveBtn, savingEdit && { opacity: 0.7 }]}
+                onPress={handleSaveEdit}
+                disabled={savingEdit}
+                activeOpacity={0.85}
+              >
+                {savingEdit ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <>
+                    <Check size={16} color="#fff" />
+                    <Text style={styles.jobSaveText}>Save Changes</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {renderJobActionToast()}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete / Cancel Job Modal */}
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="fade"
+        onRequestClose={closeDeleteModal}
+      >
+        <View style={styles.jobModalOverlay}>
+          <View style={styles.jobModalCard}>
+            <LinearGradient
+              colors={["#3B0F0D", "#8B2A26"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.jobModalHeader}
+            >
+              <View style={styles.jobModalHeaderLeft}>
+                <AlertTriangle size={20} color="#FCA5A5" />
+                <Text style={styles.jobModalTitle}>Delete / Cancel Job</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.jobModalClose}
+                onPress={closeDeleteModal}
+                disabled={deleting}
+              >
+                <X size={18} color="#fff" />
+              </TouchableOpacity>
+            </LinearGradient>
+
+            <View style={styles.jobModalBody}>
+              <Text style={styles.deleteQuestion}>
+                Are you sure you want to cancel and delete this job?
+              </Text>
+
+              <View style={styles.deleteWarnBox}>
+                <AlertCircle size={16} color={COLORS.danger} />
+                <Text style={styles.deleteWarnText}>
+                  This action will cancel the job hold/payment intent and
+                  permanently remove this shift.
+                </Text>
+              </View>
+
+              {actionShift && (
+                <View style={styles.jobInfoBox}>
+                  <Text style={styles.jobInfoSite} numberOfLines={2}>
+                    {actionShift.siteName}
+                  </Text>
+                  {actionShift.address ? (
+                    <View style={styles.jobInfoAddressRow}>
+                      <MapPin size={13} color={COLORS.danger} />
+                      <Text style={styles.jobInfoAddress}>
+                        {actionShift.address}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View style={styles.cardDivider} />
+                  <View style={styles.deleteMetaRow}>
+                    <View style={styles.deleteMetaItem}>
+                      <CalendarDays size={14} color={COLORS.textSecondary} />
+                      <Text style={styles.deleteMetaText}>
+                        {actionShift.dateStr}
+                      </Text>
+                    </View>
+                    <View style={styles.deleteMetaItem}>
+                      <Clock size={14} color={COLORS.textSecondary} />
+                      <Text style={styles.deleteMetaText}>
+                        {actionShift.startTime} – {actionShift.endTime}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.jobModalFooter}>
+              <TouchableOpacity
+                style={styles.jobCancelBtn}
+                onPress={closeDeleteModal}
+                disabled={deleting}
+              >
+                <Text style={styles.jobCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.jobDeleteBtn, deleting && { opacity: 0.7 }]}
+                onPress={handleConfirmDelete}
+                disabled={deleting}
+                activeOpacity={0.85}
+              >
+                {deleting ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <>
+                    <Trash2 size={16} color="#fff" />
+                    <Text style={styles.jobSaveText}>Yes, Delete Job</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {renderJobActionToast()}
           </View>
         </View>
       </Modal>
@@ -1913,7 +2543,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                 <Text
                   style={{
                     textAlign: "center",
-                    color: "#6B7280",
+                    color: "#7B8B88",
                     fontSize: 13,
                   }}
                 >
@@ -1966,7 +2596,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                       <Text
                         style={[
                           detailStyles.rowValue,
-                          { color: "#111827", fontWeight: "700" },
+                          { color: "#0F1514", fontWeight: "700" },
                         ]}
                       >
                         ${tx.total_amount} {tx.currency}
@@ -1975,7 +2605,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                     <View style={detailStyles.row}>
                       <Text style={detailStyles.rowLabel}>Service Fee</Text>
                       <Text
-                        style={[detailStyles.rowValue, { color: "#374151" }]}
+                        style={[detailStyles.rowValue, { color: "#2A3836" }]}
                       >
                         ${tx.service_fee}
                       </Text>
@@ -1983,7 +2613,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                     <View style={detailStyles.row}>
                       <Text style={detailStyles.rowLabel}>Payment Option</Text>
                       <Text
-                        style={[detailStyles.rowValue, { color: "#374151" }]}
+                        style={[detailStyles.rowValue, { color: "#2A3836" }]}
                       >
                         {toTitleCase(tx.payment_option)}
                       </Text>
@@ -1991,7 +2621,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                     <View style={[detailStyles.row, { borderBottomWidth: 0 }]}>
                       <Text style={detailStyles.rowLabel}>Date</Text>
                       <Text
-                        style={[detailStyles.rowValue, { color: "#374151" }]}
+                        style={[detailStyles.rowValue, { color: "#2A3836" }]}
                       >
                         {formatCreatedAt(tx.created_at)}
                       </Text>
@@ -2046,7 +2676,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                 <Text
                   style={{
                     textAlign: "center",
-                    color: "#6B7280",
+                    color: "#7B8B88",
                     fontSize: 13,
                   }}
                 >
@@ -2182,7 +2812,7 @@ const detailStyles = StyleSheet.create({
     borderRadius: 18,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#334155",
+    borderColor: "#2A3836",
     width: "100%",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
@@ -2206,12 +2836,12 @@ const detailStyles = StyleSheet.create({
   cardTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#E2E8F0",
+    color: "#E3EAE8",
     flex: 1,
   },
   divider: {
     height: 1,
-    backgroundColor: "#334155",
+    backgroundColor: "#2A3836",
     marginBottom: 8,
   },
   row: {
@@ -2220,11 +2850,11 @@ const detailStyles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 7,
     borderBottomWidth: 1,
-    borderBottomColor: "#334155",
+    borderBottomColor: "#2A3836",
   },
   rowLabel: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: "#9AA9A6",
     fontWeight: "500",
   },
   rowValue: {
@@ -2264,7 +2894,7 @@ const styles = StyleSheet.create({
     width: "100%",
     paddingHorizontal: 10,
   },
-    heroGlowDot: {
+  heroGlowDot: {
     position: "absolute",
     width: 160,
     height: 160,
@@ -2580,6 +3210,283 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     maxWidth: 120,
   },
+  cardActionsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 12,
+  },
+  actionBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  actionBtnDetails: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  actionBtnEdit: {
+    backgroundColor: "rgba(18,144,130,0.10)",
+    borderColor: COLORS.primaryBorder,
+  },
+  actionBtnDelete: {
+    backgroundColor: COLORS.dangerBg,
+    borderColor: "rgba(248,113,113,0.35)",
+  },
+  actionBtnText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  jobModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 16,
+  },
+  jobModalCard: {
+    width: "100%",
+    maxWidth: 520,
+    backgroundColor: COLORS.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    overflow: "hidden",
+  },
+  jobModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+  },
+  jobModalHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+  },
+  jobModalTitle: {
+    color: "#fff",
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  jobModalClose: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  jobModalBody: {
+    padding: 18,
+  },
+  jobInfoBox: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 16,
+  },
+  jobInfoTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  jobInfoSite: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  jobIdPill: {
+    backgroundColor: COLORS.primaryGlow,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  jobIdPillText: {
+    color: COLORS.success,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  jobInfoAddressRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+    marginTop: 6,
+  },
+  jobInfoAddress: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  jobFieldLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+    marginBottom: 6,
+    marginTop: 4,
+  },
+  jobFieldBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    marginBottom: 12,
+  },
+  jobFieldText: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  jobTimeRow: {
+    flexDirection: "row",
+  },
+  pickerDoneBtn: {
+    alignSelf: "flex-end",
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 10,
+    marginBottom: 10,
+  },
+  pickerDoneText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  durationBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "rgba(52,200,138,0.10)",
+    borderWidth: 1,
+    borderColor: "rgba(52,200,138,0.35)",
+    borderRadius: 12,
+    padding: 14,
+    marginTop: 4,
+  },
+  durationText: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  jobModalFooter: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.cardBorder,
+  },
+  jobCancelBtn: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 24,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  jobCancelText: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  jobSaveBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 24,
+    backgroundColor: COLORS.primary,
+    minWidth: 150,
+  },
+  jobDeleteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 24,
+    backgroundColor: "#D1344A",
+    minWidth: 150,
+  },
+  jobSaveText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  deleteQuestion: {
+    color: COLORS.text,
+    fontSize: 15,
+    marginBottom: 14,
+  },
+  deleteWarnBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: "rgba(248,113,113,0.35)",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+  },
+  deleteWarnText: {
+    flex: 1,
+    color: "#FCA5A5",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  deleteMetaRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 4,
+  },
+  deleteMetaItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  deleteMetaText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  jobToast: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    right: 10,
+    zIndex: 1000,
+    elevation: 30,
+    backgroundColor: "#1e2937",
+    borderLeftWidth: 7,
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+  },
+  jobToastTitle: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  jobToastText: { color: "#E3EAE8", fontSize: 13, marginTop: 4 },
   viewBtn: {
     backgroundColor: COLORS.primary,
     paddingHorizontal: 18,
@@ -2638,9 +3545,9 @@ const styles = StyleSheet.create({
   },
   paymentHistoryBtn: {
     flexDirection: "row",
-    backgroundColor: "#334155",
+    backgroundColor: "#2A3836",
     borderWidth: 1,
-    borderColor: "#475569",
+    borderColor: "#5E6F6C",
     paddingHorizontal: 16,
     paddingVertical: 13,
     borderRadius: 14,
@@ -2742,7 +3649,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheetModal: {
-    backgroundColor: "#0F172A",
+    backgroundColor: "#0A0F0E",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     minHeight: "75%",
@@ -2755,7 +3662,7 @@ const styles = StyleSheet.create({
   closeBtn: {
     backgroundColor: "#fff",
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#E3EAE8",
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: "center",
@@ -2763,7 +3670,7 @@ const styles = StyleSheet.create({
   closeText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1E293B",
+    color: "#141C1B",
   },
   paymentOverlay: {
     flex: 1,
@@ -2806,14 +3713,14 @@ const styles = StyleSheet.create({
   paymentModalTitle: {
     fontSize: 17,
     fontWeight: "800",
-    color: "#111827",
+    color: "#0F1514",
     textAlign: "center",
     marginBottom: 2,
   },
   paymentModalSubtitle: {
     fontSize: 11,
     lineHeight: 16,
-    color: "#6B7280",
+    color: "#7B8B88",
     textAlign: "center",
   },
   paymentJobCard: {
@@ -2827,12 +3734,12 @@ const styles = StyleSheet.create({
   paymentJobSite: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#111827",
+    color: "#0F1514",
     marginBottom: 2,
   },
   paymentJobType: {
     fontSize: 11,
-    color: "#6B7280",
+    color: "#7B8B88",
     marginBottom: 5,
   },
   paymentJobMetaRow: {
@@ -2842,13 +3749,13 @@ const styles = StyleSheet.create({
   },
   paymentJobMetaText: {
     fontSize: 11,
-    color: "#6B7280",
+    color: "#7B8B88",
     fontWeight: "600",
   },
   paymentJobAmount: {
     fontSize: 16,
     fontWeight: "800",
-    color: "#0A7C6E",
+    color: "#087F72",
     marginBottom: 10,
   },
   paymentJobBtnRow: {
@@ -2864,7 +3771,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   paymentDetailsBtnText: {
-    color: "#374151",
+    color: "#2A3836",
     fontSize: 12,
     fontWeight: "700",
   },
@@ -2888,7 +3795,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   paymentCloseBtnText: {
-    color: "#374151",
+    color: "#2A3836",
     fontSize: 14,
     fontWeight: "700",
   },

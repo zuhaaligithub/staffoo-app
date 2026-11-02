@@ -315,41 +315,40 @@ function calcBreakdown(shiftsInput: any[], r: RatesConfig): CostBreakdown {
   };
 }
 
-// ─── Theme ─────────────────────────────────────────────────────────────────
-// Core dark-app theme (as supplied).
+// ─── Theme Palette (Teal & Lime Dark Modern) ─────────────────────────────────
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#070B0A",
+  surface: "#0F1614",
+  card: "#141E1C",
+  cardBorder: "rgba(8, 127, 114, 0.22)",
+
+  // Brand Colors
+  teal: "#087F72",
+  tealDark: "#055950",
+  tealGlow: "rgba(8, 127, 114, 0.25)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166, 190, 78, 0.20)",
+
+  // Neutral High Contrast Text
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
-  success: "#34C88A",
-  danger: "#F87171",
-  dangerBg: "rgba(248,88,88,0.12)",
-  warning: "#F5A623",
-  warningBg: "rgba(245,166,35,0.08)",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  textSecondary: "#A3B8B4",
+  textMuted: "#607571",
+
+  // Functional Colors
+  danger: "#FF5252",
+  dangerBg: "rgba(255, 82, 82, 0.12)",
+  warning: "#FFB300",
+  warningBg: "rgba(255, 179, 0, 0.12)",
 };
 
-// A handful of light-surface companions used for the "paper" style cards
-// (receipts, estimate box, payment sheet) so those elements stay legible
-// and coherent with the primary teal accent instead of using random grays.
-const LIGHT = {
-  card: "#FFFFFF",
-  surface: "#F7FAFC",
-  surfaceAlt: "#EDF3F5",
-  border: "#E2E8F0",
-  text: "#0F172A",
-  textSecondary: "#5B6B7C",
-  textMuted: "#94A3B8",
-  warningBg: "#FDF1DC",
-};
+const ON_PRIMARY = "#FFFFFF";
+const ON_LIME = "#070B0A";
+const RAISED_BG = "rgba(255, 255, 255, 0.04)";
+const RAISED_BORDER = "rgba(255, 255, 255, 0.10)";
+
+const ACCENT_TEAL = COLORS.teal;
+const ACCENT_LIME = COLORS.lime;
+const BORDER_COLOR = COLORS.cardBorder;
 
 export default function ReviewConfirmScreen() {
   const navigation = useNavigation();
@@ -387,6 +386,8 @@ export default function ReviewConfirmScreen() {
   const maxPrice = Number(estimate?.maxPrice ?? 0);
   const isSegmented = !!estimate?.isSegmented;
   const pad = (n: number) => String(n).padStart(2, "0");
+  const JOB_REGION = "metro";
+
   const getCategoryDisplay = (cat?: string) => {
     const map: Record<string, string> = {
       "event-security": "Event Security",
@@ -487,10 +488,12 @@ export default function ReviewConfirmScreen() {
           e.getDate(),
         )}T${pad(e.getHours())}:${pad(e.getMinutes())}`,
         numberOfGuards: Number(shift.guardsCount || jobData.guardsCount || 1),
+        region: JOB_REGION,
       };
     });
 
     const payload = {
+      region: JOB_REGION,
       user_id: user.id,
       card_holder_name: holderName,
       payment_method_id: pmId,
@@ -635,6 +638,7 @@ export default function ReviewConfirmScreen() {
           e.getDate(),
         )}T${pad(e.getHours())}:${pad(e.getMinutes())}`,
         numberOfGuards: Number(shift.guardsCount || 1),
+        region: JOB_REGION,
       };
     });
 
@@ -645,7 +649,8 @@ export default function ReviewConfirmScreen() {
       },
     );
 
-    const payload: JobPostPayload = {
+    const payload: JobPostPayload & { region: string } = {
+      region: JOB_REGION,
       user_id: user.id,
       job_type: jobData.category || "others",
       description: jobData.description || "No description provided",
@@ -690,8 +695,6 @@ export default function ReviewConfirmScreen() {
             },
           }),
     };
-
-    console.log("[CREATE JOB PAYLOAD]", JSON.stringify(payload, null, 2));
 
     return postJob(payload);
   };
@@ -891,6 +894,7 @@ export default function ReviewConfirmScreen() {
   const totalIncGST =
     selectedPlan === "full" ? fullPayAmount : splitTotalIncGST;
   const ctaAmount = selectedPlan === "full" ? fullPayAmount : splitUpfront;
+
   const openPaymentModal = () => {
     if (!acceptedPolicy) {
       Alert.alert("Required", "Please agree to the Terms & Conditions first.");
@@ -942,6 +946,7 @@ export default function ReviewConfirmScreen() {
     }
     setConfirmModalVisible(true);
   };
+
   const CLIENT_TERMS_META = {
     title: "Customer / Client Terms of Service & Booking Agreement",
     version: "3.0 (2026 Legal Release)",
@@ -949,6 +954,7 @@ export default function ReviewConfirmScreen() {
     abn: "48 613 317 838",
     registeredOffice: "21 Tanglewood Bvd, Truganina VIC 3029, Australia",
   };
+
   const CLIENT_TERMS_SECTIONS = [
     {
       number: "1",
@@ -1009,8 +1015,8 @@ export default function ReviewConfirmScreen() {
   if (ratesLoading)
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={styles.loadingText}>Loading data…</Text>
+        <ActivityIndicator size="large" color={ACCENT_TEAL} />
+        <Text style={styles.loadingText}>Loading quotation data…</Text>
       </View>
     );
 
@@ -1035,1043 +1041,1069 @@ export default function ReviewConfirmScreen() {
     );
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={handleEditDetails}
-          style={styles.headerIconBtn}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <ChevronLeft size={22} color={COLORS.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Review & Confirm</Text>
-        <View style={{ width: 36 }} />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.card}>
-          <View style={styles.cardSectionHeader}>
-            <View style={styles.sectionAccentBar} />
-            <Text style={styles.sectionTitle}>Job Details</Text>
-          </View>
-          {[
-            {
-              label: "Job Type",
-              value:
-                jobData.title ||
-                capitalizeAllWords(getCategoryDisplay(jobData.category)),
-            },
-            { label: "Location", value: jobData.location || "Not specified" },
-            {
-              label: "Description",
-              value: jobData.description || "No description provided",
-            },
-          ].map(({ label, value }) => (
-            <View style={styles.detailRow} key={label}>
-              <Text style={styles.label}>{label}</Text>
-              <View style={styles.inputCard}>
-                <Text style={styles.inputCardText}>{value}</Text>
-              </View>
-            </View>
-          ))}
-          {uploadedFileUrls.length > 0 && (
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>Attachments</Text>
-              <View style={styles.inputCard}>
-                {uploadedFileUrls.map((url, i) => (
-                  <View
-                    key={i}
-                    style={[styles.attachmentRow, i === 0 && { marginTop: 0 }]}
-                  >
-                    <Files size={18} color={COLORS.primary} />
-                    <Text style={styles.attachmentText} numberOfLines={1}>
-                      {uploadedFileNames[i] ||
-                        url.split("/").pop() ||
-                        `File ${i + 1}`}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          )}
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity
+            onPress={handleEditDetails}
+            style={styles.headerIconBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <ChevronLeft size={22} color={COLORS.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Review and Confirm</Text>
+          <View style={{ width: 36 }} />
         </View>
 
-        <View style={styles.card}>
-          <View style={styles.cardSectionHeader}>
-            <View style={styles.sectionAccentBar} />
-            <Text style={styles.sectionTitle}>Schedule Summary</Text>
-          </View>
-          <View style={styles.scheduleContainer}>
-            {jobData.shifts?.length ? (
-              jobData.shifts.map((shift: any, index: number) => {
-                const start = new Date(shift.startTime);
-                const end = new Date(shift.endTime);
-                const isNextDay =
-                  end.getDate() !== start.getDate() ||
-                  end.getMonth() !== start.getMonth();
-                return (
-                  <View key={index} style={styles.shiftChip}>
-                    <Text style={styles.shiftDate}>
-                      {start.toLocaleDateString("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                      })}
-                    </Text>
-                    <View style={styles.timeContainer}>
-                      <Text style={styles.timeText}>
-                        {start.toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          hour12: false,
-                        })}
-                      </Text>
-                      <Text style={styles.arrow}>→</Text>
-                      <Text style={styles.timeText}>
-                        {end.toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          hour12: false,
-                        })}
-                      </Text>
-                      {isNextDay && <Text style={styles.nextDayTag}>+1d</Text>}
-                    </View>
-                    <View style={styles.guardsBadge}>
-                      <User size={14} color={COLORS.primary} />
-                      <Text style={styles.guardsCount}>
-                        {shift.guardsCount || 1}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })
-            ) : (
-              <Text style={styles.noShiftsText}>No shifts added</Text>
-            )}
-          </View>
-        </View>
-
-        {isStateNotMatched ? (
-          /* UNMATCHED STATE FLOW: Estimate UI */
-          <View style={styles.estimateCard}>
-            <View style={styles.estimateHeaderRow}>
-              <CreditCard size={20} color={LIGHT.text} />
-              <Text style={styles.estimateHeading}>Job Estimate</Text>
-            </View>
-
-            <View style={styles.infoBox}>
-              <Info size={16} color={COLORS.primary} style={{ marginTop: 1 }} />
-              <Text style={styles.infoBoxText}>
-                No payment is required at this stage. Once the estimated range
-                is accepted, the job will be broadcast. You will be notified
-                when payment is required.
-              </Text>
-            </View>
-
-            <View style={styles.priceRangeBox}>
-              <Scale size={40} color={COLORS.primary} />
-              <Text style={styles.priceRangeTitle}>Estimated Price Range</Text>
-              <Text style={styles.priceRangeSubtitle}>
-                {isSegmented
-                  ? "This location uses segmented day/night rates."
-                  : "This location doesn't use segmented day/night rates. The final price will fall within this range."}
-              </Text>
-              <Text style={styles.priceRangeValue}>
-                ${minPrice.toFixed(2)} – ${maxPrice.toFixed(2)}
-              </Text>
-            </View>
-          </View>
-        ) : (
-          /* MATCHED STATE FLOW: Full Quotation Breakdown & Split Payment Options */
-          <>
-            {/* ── Rate Breakdown ─────────────────────────────────────────────── */}
-            <View style={styles.rateCard}>
-              <View style={styles.rateMainHeader}>
-                <View style={styles.sectionAccentBar} />
-                <Text style={styles.rateMainTitle}>Quotation Breakdown</Text>
-              </View>
-
-              {costBreakdown.breakdown.length === 0 ? (
-                <Text style={styles.noDataText}>
-                  No breakdown available — check shift dates and times.
-                </Text>
-              ) : (
-                <>
-                  {costBreakdown.breakdown.map((item, i) => (
-                    <View key={i} style={styles.rateSegmentCard}>
-                      <View style={styles.rowItem}>
-                        <Text style={styles.rowLabel}>Service</Text>
-                        <View style={styles.valueWrap}>
-                          <Text style={styles.rowValue}>{item.label}</Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.detailsRow}>
-                        <View style={styles.detailColumn}>
-                          <Text style={styles.rowLabel}>Billable Hours</Text>
-                          <Text style={styles.detailValue}>
-                            {item.hours.toFixed(2)}
-                          </Text>
-                        </View>
-                        <View style={styles.detailColumn}>
-                          <Text style={styles.rowLabel}>Unit Price</Text>
-                          <Text style={styles.detailValue}>
-                            ${item.chargeRate.toFixed(2)}
-                          </Text>
-                        </View>
-                        <View style={styles.detailColumn}>
-                          <Text style={styles.rowLabel}>Subtotal</Text>
-                          <Text style={styles.detailValueBold}>
-                            ${(item.chargeRate * item.hours).toFixed(2)}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  ))}
-
-                  {/* ── Receipt-style totals block ─────────────────────────── */}
-                  <View style={styles.receiptCard}>
-                    <View style={styles.receiptRow}>
-                      <Text style={styles.receiptLabel}>Subtotal</Text>
-                      <Text style={styles.receiptValue}>
-                        ${subtotal.toFixed(2)}
-                      </Text>
-                    </View>
-
-                    {selectedPlan === "full" && discountAmount > 0 && (
-                      <>
-                        <View style={styles.receiptRow}>
-                          <Text style={styles.receiptDiscountLabel}>
-                            Discount (5%)
-                          </Text>
-                          <Text style={styles.receiptDiscountValue}>
-                            -${discountAmount.toFixed(2)}
-                          </Text>
-                        </View>
-
-                        <View style={styles.receiptDashedDivider} />
-
-                        <View style={styles.receiptRow}>
-                          <Text style={styles.receiptLabel}>
-                            Discounted Subtotal
-                          </Text>
-                          <Text style={styles.receiptValue}>
-                            ${discountedSubtotal.toFixed(2)}
-                          </Text>
-                        </View>
-                      </>
-                    )}
-
-                    <View style={styles.receiptRow}>
-                      <Text style={styles.receiptLabel}>GST</Text>
-                      <Text style={styles.receiptValue}>
-                        $
-                        {selectedPlan === "full"
-                          ? gst.toFixed(2)
-                          : gstNoDiscount.toFixed(2)}
-                      </Text>
-                    </View>
-
-                    {selectedPlan === "split" && (
-                      <View style={styles.receiptRow}>
-                        <Text style={styles.receiptLabel}>
-                          Split Payment (50% now)
-                        </Text>
-                        <Text style={styles.receiptValue}>
-                          ${splitUpfront.toFixed(2)}
-                        </Text>
-                      </View>
-                    )}
-
-                    <View style={styles.receiptDashedDivider} />
-
-                    <View style={styles.receiptRow}>
-                      <Text style={styles.receiptTotalLabel}>Total</Text>
-                      <Text style={styles.receiptTotalValue}>
-                        ${totalIncGST.toFixed(2)}
-                      </Text>
-                    </View>
-
-                    <View style={styles.receiptThickDivider} />
-
-                    <View style={styles.receiptDueRow}>
-                      <Text style={styles.receiptDueLabel}>Due Now</Text>
-                      <Text style={styles.receiptDueValue}>
-                        ${ctaAmount.toFixed(2)}
-                      </Text>
-                    </View>
-                  </View>
-                </>
-              )}
-            </View>
-
-            <View style={styles.paymentOptionsCard}>
-              <View style={styles.paymentOptionsHeader}>
-                <View style={styles.sectionAccentBar} />
-                <Text style={styles.paymentOptionsTitle}>Payment Options</Text>
-              </View>
-              <View style={styles.paymentOptionsRow}>
-                {(["full", "split"] as PaymentPlan[]).map((plan) => (
-                  <TouchableOpacity
-                    key={plan}
-                    style={[
-                      styles.planCard,
-                      selectedPlan === plan && styles.planCardSelected,
-                    ]}
-                    onPress={() => setSelectedPlan(plan)}
-                    activeOpacity={0.85}
-                  >
-                    {selectedPlan === plan && (
-                      <View style={styles.planSelectedDot}>
-                        <Check size={10} color={COLORS.text} />
-                      </View>
-                    )}
-                    <View style={styles.planTitleRow}>
-                      <Text
-                        style={[
-                          styles.planName,
-                          selectedPlan === plan && styles.planNameSelected,
-                        ]}
-                      >
-                        {plan === "full"
-                          ? "Pay In Full"
-                          : "Split Payment (50/50)"}
-                      </Text>
-                      {plan === "full" && (
-                        <View style={styles.saveBadge}>
-                          <Text style={styles.saveBadgeText}>Save 5%</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.planDesc}>
-                      {plan === "full"
-                        ? "Pay the total amount now and receive an instant 5% discount on your booking."
-                        : "Pay 50% upfront to secure guards. The remaining 50% is charged upon shift completion."}
-                    </Text>
-                    <View style={styles.planAmountRow}>
-                      <Text
-                        style={[
-                          styles.planAmount,
-                          selectedPlan === plan && styles.planAmountSelected,
-                        ]}
-                      >
-                        $
-                        {plan === "full"
-                          ? fullPayAmount.toFixed(2)
-                          : splitUpfront.toFixed(2)}
-                      </Text>
-                      <Text style={styles.planAmountLabel}>
-                        {plan === "full" ? " Total" : " Upfront"}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </>
-        )}
-
-        <TouchableOpacity
-          style={styles.policyContainer}
-          onPress={() => setAcceptedPolicy(!acceptedPolicy)}
-          activeOpacity={0.85}
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
         >
-          <View
-            style={[styles.checkbox, acceptedPolicy && styles.checkboxChecked]}
-          >
-            {acceptedPolicy && <Check size={14} color={COLORS.text} />}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.policyText}>
-              I agree to the{" "}
-              <Text
-                style={styles.policyLink}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  setShowPolicyModal(true);
-                }}
-              >
-                Terms & Conditions
-              </Text>
-            </Text>
-            {!isStateNotMatched && (
-              <Text style={styles.noteText}>
-                *Note: A 10% incidental authorisation hold may be applied by
-                Stripe to cover potential unplanned overtime. The hold will be
-                released after completion of the shift.
-              </Text>
-            )}
-          </View>
-        </TouchableOpacity>
-
-        {isStateNotMatched ? (
-          <TouchableOpacity
-            style={[
-              styles.reviewEstimateButton,
-              (!acceptedPolicy || isSubmitting) && styles.disabledButton,
-            ]}
-            onPress={openConfirmModalUnmatched}
-            disabled={!acceptedPolicy || isSubmitting}
-            activeOpacity={0.9}
-          >
-            <Send size={18} color={COLORS.text} style={{ marginRight: 10 }} />
-            <Text style={styles.reviewEstimateButtonText}>
-              Review Estimate & Post
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[
-              styles.payNowButton,
-              (!acceptedPolicy || isSubmitting) && styles.disabledButton,
-            ]}
-            onPress={openPaymentModal}
-            disabled={!acceptedPolicy || isSubmitting}
-            activeOpacity={0.9}
-          >
-            <Lock size={20} color={COLORS.text} style={{ marginRight: 10 }} />
-            <Text style={styles.payNowText}>
-              {selectedPlan === "full"
-                ? `Pay $${fullPayAmount.toFixed(2)} & Post Job`
-                : `Pay $${splitUpfront.toFixed(2)} & Post Job`}
-            </Text>
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity
-          style={styles.editButton}
-          onPress={handleEditDetails}
-          activeOpacity={0.85}
-        >
-          <ArrowLeft size={20} color={COLORS.primary} />
-          <Text style={styles.editButtonText}>Edit Details</Text>
-        </TouchableOpacity>
-      </ScrollView>
-
-      <Modal
-        visible={showPolicyModal}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShowPolicyModal(false)}
-      >
-        <SafeAreaView style={styles.modalContainer}>
-          {/* ── Header ── */}
-          <View style={styles.modalHeader}>
-            <View style={styles.headerLeft}>
-              <Image
-                source={LOGO}
-                style={styles.modalLogo}
-                resizeMode="contain"
-              />
-              <View>
-                <Text style={styles.modalTitle}>Privacy Policy & Terms</Text>
-                <Text style={styles.modalSubtitle}>
-                  Staffoo • Legal Documents
-                </Text>
-              </View>
+          {/* Job Details Card */}
+          <View style={styles.card}>
+            <View style={styles.cardSectionHeader}>
+              <View style={styles.sectionAccentBar} />
+              <Text style={styles.sectionTitle}>Job Details</Text>
             </View>
-
-            <TouchableOpacity
-              onPress={() => setShowPolicyModal(false)}
-              style={styles.closeBtn}
-              activeOpacity={0.7}
-            >
-              <X size={18} color={COLORS.danger} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            style={styles.modalScroll}
-            contentContainerStyle={styles.modalScrollContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Meta card */}
-            <View style={styles.highlightedInfo}>
-              <Text style={styles.metaTitle}>{CLIENT_TERMS_META.title}</Text>
-
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Version</Text>
-                <Text style={styles.metaValue}>
-                  {CLIENT_TERMS_META.version}
-                </Text>
-              </View>
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Operated by</Text>
-                <Text style={styles.metaValue}>
-                  {CLIENT_TERMS_META.operatedBy}
-                </Text>
-              </View>
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>ABN</Text>
-                <Text style={styles.metaValue}>{CLIENT_TERMS_META.abn}</Text>
-              </View>
-              <View style={[styles.metaRow, { marginBottom: 0 }]}>
-                <Text style={styles.metaLabel}>Registered office</Text>
-                <Text style={styles.metaValue}>
-                  {CLIENT_TERMS_META.registeredOffice}
-                </Text>
-              </View>
-            </View>
-
-            {/* Intro */}
-            <Text style={styles.policyBodyText}>{CLIENT_TERMS_INTRO}</Text>
-
-            {/* Sections */}
-            {CLIENT_TERMS_SECTIONS.map((section) => (
-              <View key={section.number} style={styles.termsSection}>
-                <View style={styles.termsSectionHeader}>
-                  <View style={styles.termsNumberBadge}>
-                    <Text style={styles.termsNumberText}>{section.number}</Text>
-                  </View>
-                  <Text style={styles.termsSectionTitle}>{section.title}</Text>
+            {[
+              {
+                label: "Job Type",
+                value:
+                  jobData.title ||
+                  capitalizeAllWords(getCategoryDisplay(jobData.category)),
+              },
+              { label: "Location", value: jobData.location || "Not specified" },
+              {
+                label: "Description",
+                value: jobData.description || "No description provided",
+              },
+            ].map(({ label, value }) => (
+              <View style={styles.detailRow} key={label}>
+                <Text style={styles.label}>{label}</Text>
+                <View style={styles.inputCard}>
+                  <Text style={styles.inputCardText}>{value}</Text>
                 </View>
-                <Text style={styles.termsSectionBody}>{section.body}</Text>
               </View>
             ))}
-
-            <Text style={styles.lastUpdated}>
-              {CLIENT_TERMS_META.operatedBy} • ABN {CLIENT_TERMS_META.abn}
-            </Text>
-          </ScrollView>
-
-          {/* Footer */}
-          <View style={styles.modalFooter}>
-            <TouchableOpacity
-              style={styles.acceptBtn}
-              activeOpacity={0.85}
-              onPress={() => {
-                setAcceptedPolicy(true);
-                setShowPolicyModal(false);
-              }}
-            >
-              <Check
-                size={20}
-                color={COLORS.text}
-                style={{ marginRight: 10 }}
-              />
-              <Text style={styles.acceptBtnText}>
-                I Accept the Terms & Privacy Policy
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </SafeAreaView>
-      </Modal>
-
-      <Modal
-        visible={confirmModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => !isSubmitting && setConfirmModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.confirmModalCard}>
-            <View style={styles.confirmModalHeader}>
-              <Text style={styles.confirmModalTitle}>
-                Confirm Estimated Price
-              </Text>
-              <TouchableOpacity
-                onPress={() => !isSubmitting && setConfirmModalVisible(false)}
-                disabled={isSubmitting}
-              >
-                <X size={20} color={LIGHT.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.confirmModalSubtitle}>
-              This job's final price will fall within the estimated range below.
-            </Text>
-
-            <View style={styles.confirmPriceBox}>
-              <Text style={styles.confirmPriceCategory}>
-                {jobData.category || "Job"}
-              </Text>
-              <Text style={styles.confirmPriceValue}>
-                ${minPrice.toFixed(2)} – ${maxPrice.toFixed(2)}
-              </Text>
-            </View>
-
-            <Text style={styles.confirmModalNote}>
-              No payment is required at this stage. Once the job is accepted,
-              the final payment invoice will be emailed to you and published in
-              the app, where you can complete the payment process.
-            </Text>
-
-            <View style={styles.confirmModalActions}>
-              <TouchableOpacity
-                style={[
-                  styles.acceptPostBtn,
-                  isSubmitting && styles.disabledButton,
-                ]}
-                onPress={handleAcceptAndPostUnmatched}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator color={COLORS.text} />
-                ) : (
-                  <Text style={styles.acceptPostBtnText}>
-                    Accept Price & Post Job
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
-        visible={paymentModalVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => !processing && setPaymentModalVisible(false)}
-      >
-        <TouchableWithoutFeedback
-          onPress={() => !processing && setPaymentModalVisible(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={pmStyles.container}>
-                {/* Header */}
-                <View style={pmStyles.headerRow}>
-                  <View>
-                    <Text style={pmStyles.title}>Complete Payment</Text>
-                    <Text style={pmStyles.subtitle}>
-                      Direct payment to the service provider.
-                    </Text>
-                  </View>
-                  <View style={pmStyles.securedBadge}>
-                    <Lock size={12} color="#6366F1" />
-                    <Text style={pmStyles.securedText}>
-                      Secured By <Text style={pmStyles.stripeBlue}>Stripe</Text>
-                    </Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  style={pmStyles.closeBtn}
-                  onPress={() => !processing && setPaymentModalVisible(false)}
-                  disabled={processing}
-                >
-                  <X size={20} color={LIGHT.textSecondary} />
-                </TouchableOpacity>
-
-                {/* Amount Bar */}
-                <View style={pmStyles.amountBar}>
-                  <Text style={pmStyles.amountBarTitle} numberOfLines={1}>
-                    {jobData.title ||
-                      capitalizeAllWords(
-                        getCategoryDisplay(jobData.category),
-                      ) ||
-                      "Security Service"}
-                  </Text>
-                  <Text style={pmStyles.amountBarValue}>
-                    $
-                    {(selectedPlan === "full"
-                      ? fullPayAmount
-                      : splitUpfront
-                    ).toFixed(2)}
-                  </Text>
-                </View>
-
-                <Text style={pmStyles.sectionLabel}>Payment Method</Text>
-
-                {/* Tabs */}
-                <View style={pmStyles.tabRow}>
-                  {(["saved", "new"] as const).map((tab) => (
-                    <TouchableOpacity
-                      key={tab}
+            {uploadedFileUrls.length > 0 && (
+              <View style={styles.detailRow}>
+                <Text style={styles.label}>Attachments</Text>
+                <View style={styles.inputCard}>
+                  {uploadedFileUrls.map((url, i) => (
+                    <View
+                      key={i}
                       style={[
-                        pmStyles.tabBtn,
-                        paymentTab === tab
-                          ? pmStyles.tabBtnActive
-                          : pmStyles.tabBtnInactive,
+                        styles.attachmentRow,
+                        i === 0 && { marginTop: 0 },
                       ]}
-                      onPress={() => {
-                        setPaymentTab(tab);
-                        setCardError("");
-                        if (tab === "saved" && savedCards.length > 0) {
-                          setCardHolderName(
-                            savedCards[selectedSavedIndex]?.card_holder_name ||
-                              "",
-                          );
-                        } else if (tab === "new") {
-                          setCardHolderName("");
-                          setCardComplete(false);
-                        }
-                      }}
                     >
-                      <Text
-                        style={[
-                          pmStyles.tabLabel,
-                          paymentTab === tab
-                            ? pmStyles.tabLabelActive
-                            : pmStyles.tabLabelInactive,
-                        ]}
-                      >
-                        {tab === "saved" ? "Use Saved Card" : "Enter New Card"}
+                      <Files size={16} color={ACCENT_LIME} />
+                      <Text style={styles.attachmentText} numberOfLines={1}>
+                        {uploadedFileNames[i] ||
+                          url.split("/").pop() ||
+                          `File ${i + 1}`}
                       </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+          </View>
+
+          {/* Schedule Summary Card */}
+          <View style={styles.card}>
+            <View style={styles.cardSectionHeader}>
+              <View style={styles.sectionAccentBar} />
+              <Text style={styles.sectionTitle}>Schedule Summary</Text>
+            </View>
+            <View style={styles.scheduleContainer}>
+              {jobData.shifts?.length ? (
+                jobData.shifts.map((shift: any, index: number) => {
+                  const start = new Date(shift.startTime);
+                  const end = new Date(shift.endTime);
+                  const isNextDay =
+                    end.getDate() !== start.getDate() ||
+                    end.getMonth() !== start.getMonth();
+                  return (
+                    <View key={index} style={styles.shiftChip}>
+                      <Text style={styles.shiftDate}>
+                        {start.toLocaleDateString("en-GB", {
+                          day: "2-digit",
+                          month: "short",
+                        })}
+                      </Text>
+                      <View style={styles.timeContainer}>
+                        <Text style={styles.timeText}>
+                          {start.toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: false,
+                          })}
+                        </Text>
+                        <Text style={styles.arrow}>→</Text>
+                        <Text style={styles.timeText}>
+                          {end.toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: false,
+                          })}
+                        </Text>
+                        {isNextDay && (
+                          <Text style={styles.nextDayTag}>+1d</Text>
+                        )}
+                      </View>
+                      <View style={styles.guardsBadge}>
+                        <User size={13} color={ACCENT_LIME} />
+                        <Text style={styles.guardsCount}>
+                          {shift.guardsCount || 1}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })
+              ) : (
+                <Text style={styles.noShiftsText}>No shifts added</Text>
+              )}
+            </View>
+          </View>
+
+          {isStateNotMatched ? (
+            /* UNMATCHED STATE FLOW: Estimate UI */
+            <View style={styles.estimateCard}>
+              <View style={styles.estimateHeaderRow}>
+                <CreditCard size={18} color={ACCENT_LIME} />
+                <Text style={styles.estimateHeading}>Job Estimate</Text>
+              </View>
+
+              <View style={styles.infoBox}>
+                <Info size={16} color={ACCENT_TEAL} style={{ marginTop: 1 }} />
+                <Text style={styles.infoBoxText}>
+                  No payment is required at this stage. Once the estimated range
+                  is accepted, the job will be broadcast. You will be notified
+                  when payment is required.
+                </Text>
+              </View>
+
+              <View style={styles.priceRangeBox}>
+                <Scale size={36} color={ACCENT_LIME} />
+                <Text style={styles.priceRangeTitle}>
+                  Estimated Price Range
+                </Text>
+                <Text style={styles.priceRangeSubtitle}>
+                  {isSegmented
+                    ? "This location uses segmented day/night rates."
+                    : "This location doesn't use segmented day/night rates. The final price will fall within this range."}
+                </Text>
+                <Text style={styles.priceRangeValue}>
+                  ${minPrice.toFixed(2)} – ${maxPrice.toFixed(2)}
+                </Text>
+              </View>
+            </View>
+          ) : (
+            /* MATCHED STATE FLOW: Full Quotation Breakdown & Split Payment Options */
+            <>
+              {/* Quotation Breakdown */}
+              <View style={styles.rateCard}>
+                <View style={styles.rateMainHeader}>
+                  <View style={styles.sectionAccentBar} />
+                  <Text style={styles.rateMainTitle}>Quotation Breakdown</Text>
+                </View>
+
+                {costBreakdown.breakdown.length === 0 ? (
+                  <Text style={styles.noDataText}>
+                    No breakdown available — check shift dates and times.
+                  </Text>
+                ) : (
+                  <>
+                    {costBreakdown.breakdown.map((item, i) => (
+                      <View key={i} style={styles.rateSegmentCard}>
+                        <View style={styles.rowItem}>
+                          <Text style={styles.rowLabel}>Service</Text>
+                          <View style={styles.valueWrap}>
+                            <Text style={styles.rowValue}>{item.label}</Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.detailsRow}>
+                          <View style={styles.detailColumn}>
+                            <Text style={styles.rowLabel}>Billable Hours</Text>
+                            <Text style={styles.detailValue}>
+                              {item.hours.toFixed(2)}
+                            </Text>
+                          </View>
+                          <View style={styles.detailColumn}>
+                            <Text style={styles.rowLabel}>Unit Price</Text>
+                            <Text style={styles.detailValue}>
+                              ${item.chargeRate.toFixed(2)}
+                            </Text>
+                          </View>
+                          <View style={styles.detailColumn}>
+                            <Text style={styles.rowLabel}>Subtotal</Text>
+                            <Text style={styles.detailValueBold}>
+                              ${(item.chargeRate * item.hours).toFixed(2)}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    ))}
+
+                    {/* Receipt-style totals block */}
+                    <View style={styles.receiptCard}>
+                      <View style={styles.receiptRow}>
+                        <Text style={styles.receiptLabel}>Subtotal</Text>
+                        <Text style={styles.receiptValue}>
+                          ${subtotal.toFixed(2)}
+                        </Text>
+                      </View>
+
+                      {selectedPlan === "full" && discountAmount > 0 && (
+                        <>
+                          <View style={styles.receiptRow}>
+                            <Text style={styles.receiptDiscountLabel}>
+                              Discount (5%)
+                            </Text>
+                            <Text style={styles.receiptDiscountValue}>
+                              -${discountAmount.toFixed(2)}
+                            </Text>
+                          </View>
+
+                          <View style={styles.receiptDashedDivider} />
+
+                          <View style={styles.receiptRow}>
+                            <Text style={styles.receiptLabel}>
+                              Discounted Subtotal
+                            </Text>
+                            <Text style={styles.receiptValue}>
+                              ${discountedSubtotal.toFixed(2)}
+                            </Text>
+                          </View>
+                        </>
+                      )}
+
+                      <View style={styles.receiptRow}>
+                        <Text style={styles.receiptLabel}>GST</Text>
+                        <Text style={styles.receiptValue}>
+                          $
+                          {selectedPlan === "full"
+                            ? gst.toFixed(2)
+                            : gstNoDiscount.toFixed(2)}
+                        </Text>
+                      </View>
+
+                      {selectedPlan === "split" && (
+                        <View style={styles.receiptRow}>
+                          <Text style={styles.receiptLabel}>
+                            Split Payment (50% now)
+                          </Text>
+                          <Text style={styles.receiptValue}>
+                            ${splitUpfront.toFixed(2)}
+                          </Text>
+                        </View>
+                      )}
+
+                      <View style={styles.receiptDashedDivider} />
+
+                      <View style={styles.receiptRow}>
+                        <Text style={styles.receiptTotalLabel}>Total</Text>
+                        <Text style={styles.receiptTotalValue}>
+                          ${totalIncGST.toFixed(2)}
+                        </Text>
+                      </View>
+
+                      <View style={styles.receiptThickDivider} />
+
+                      <View style={styles.receiptDueRow}>
+                        <Text style={styles.receiptDueLabel}>Due Now</Text>
+                        <Text style={styles.receiptDueValue}>
+                          ${ctaAmount.toFixed(2)}
+                        </Text>
+                      </View>
+                    </View>
+                  </>
+                )}
+              </View>
+
+              {/* Payment Options Selection */}
+              <View style={styles.paymentOptionsCard}>
+                <View style={styles.paymentOptionsHeader}>
+                  <View style={styles.sectionAccentBar} />
+                  <Text style={styles.paymentOptionsTitle}>
+                    Payment Options
+                  </Text>
+                </View>
+                <View style={styles.paymentOptionsRow}>
+                  {(["full", "split"] as PaymentPlan[]).map((plan) => (
+                    <TouchableOpacity
+                      key={plan}
+                      style={[
+                        styles.planCard,
+                        selectedPlan === plan && styles.planCardSelected,
+                      ]}
+                      onPress={() => setSelectedPlan(plan)}
+                      activeOpacity={0.85}
+                    >
+                      {selectedPlan === plan && (
+                        <View style={styles.planSelectedDot}>
+                          <Check size={10} color={ON_LIME} />
+                        </View>
+                      )}
+                      <View style={styles.planTitleRow}>
+                        <Text
+                          style={[
+                            styles.planName,
+                            selectedPlan === plan && styles.planNameSelected,
+                          ]}
+                        >
+                          {plan === "full"
+                            ? "Pay In Full"
+                            : "Split Payment (50/50)"}
+                        </Text>
+                        {plan === "full" && (
+                          <View style={styles.saveBadge}>
+                            <Text style={styles.saveBadgeText}>Save 5%</Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={styles.planDesc}>
+                        {plan === "full"
+                          ? "Pay the total amount now and receive an instant 5% discount on your booking."
+                          : "Pay 50% upfront to secure guards. The remaining 50% is charged upon shift completion."}
+                      </Text>
+                      <View style={styles.planAmountRow}>
+                        <Text
+                          style={[
+                            styles.planAmount,
+                            selectedPlan === plan && styles.planAmountSelected,
+                          ]}
+                        >
+                          $
+                          {plan === "full"
+                            ? fullPayAmount.toFixed(2)
+                            : splitUpfront.toFixed(2)}
+                        </Text>
+                        <Text style={styles.planAmountLabel}>
+                          {plan === "full" ? " Total" : " Upfront"}
+                        </Text>
+                      </View>
                     </TouchableOpacity>
                   ))}
                 </View>
+              </View>
+            </>
+          )}
 
-                {paymentTab === "saved" && (
-                  <ScrollView
-                    style={pmStyles.savedCardsScroll}
-                    contentContainerStyle={pmStyles.savedCardsContent}
-                    showsVerticalScrollIndicator={false}
-                  >
-                    {savedCards.length === 0 ? (
-                      <Text style={pmStyles.noCardsText}>
-                        No saved cards available. Please enter new card details
-                        below.
-                      </Text>
-                    ) : (
-                      <View style={pmStyles.savedCardsBox}>
-                        {savedCards.map((item, index) => (
-                          <TouchableOpacity
-                            key={index}
-                            style={[
-                              pmStyles.savedCardRow,
-                              selectedSavedIndex === index &&
-                                pmStyles.savedCardRowSelected,
-                            ]}
-                            onPress={() => {
-                              setSelectedSavedIndex(index);
-                              setCardHolderName(item.card_holder_name || "");
-                            }}
-                          >
-                            <View
-                              style={[
-                                pmStyles.radio,
-                                selectedSavedIndex === index &&
-                                  pmStyles.radioActive,
-                              ]}
-                            >
-                              {selectedSavedIndex === index && (
-                                <View style={pmStyles.radioDot} />
-                              )}
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <Text style={pmStyles.cardName}>
-                                {item.card_holder_name?.toUpperCase()}
-                              </Text>
-                              <Text style={pmStyles.cardNumber}>
-                                {item.card_number?.slice(0, 4)} **** ****{" "}
-                                {item.card_number?.slice(-4)}
-                              </Text>
-                              {item.expiry_month && item.expiry_year && (
-                                <Text style={pmStyles.cardExpiry}>
-                                  Expires {item.expiry_month}/{item.expiry_year}
-                                </Text>
-                              )}
-                            </View>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    )}
-                  </ScrollView>
-                )}
-
-                <Text style={pmStyles.sectionLabel}>Card Details</Text>
-
-                <TextInput
-                  placeholder="Card Holder Name"
-                  value={cardHolderName}
-                  onChangeText={handleCardHolderName}
-                  autoCapitalize="words"
-                  style={[
-                    pmStyles.input,
-                    nameError ? { borderColor: COLORS.danger } : null,
-                  ]}
-                  placeholderTextColor={LIGHT.textMuted}
-                />
-                {nameError ? (
-                  <Text style={pmStyles.fieldError}>{nameError}</Text>
-                ) : null}
-
-                <CardField
-                  postalCodeEnabled={false}
-                  placeholders={{ number: "Card number", cvc: "CVC" }}
-                  cardStyle={{
-                    backgroundColor: LIGHT.card,
-                    textColor: LIGHT.text,
-                    borderColor: LIGHT.border,
-                    borderWidth: 1,
-                    borderRadius: 10,
-                    fontSize: 16,
-                    placeholderColor: LIGHT.textMuted,
+          {/* Terms Agreement Checkbox */}
+          <TouchableOpacity
+            style={styles.policyContainer}
+            onPress={() => setAcceptedPolicy(!acceptedPolicy)}
+            activeOpacity={0.85}
+          >
+            <View
+              style={[
+                styles.checkbox,
+                acceptedPolicy && styles.checkboxChecked,
+              ]}
+            >
+              {acceptedPolicy && <Check size={13} color={ON_LIME} />}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.policyText}>
+                I agree to the{" "}
+                <Text
+                  style={styles.policyLink}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setShowPolicyModal(true);
                   }}
-                  style={pmStyles.cardField}
-                  onCardChange={handleCardChange}
-                />
-
-                {cardError ? (
-                  <Text style={pmStyles.cardErrorText}>{cardError}</Text>
-                ) : null}
-
-                <Text style={pmStyles.poweredBy}>
-                  Powered By <Text style={pmStyles.stripeBlue}>Stripe</Text>
+                >
+                  Terms & Conditions
                 </Text>
+              </Text>
+              {!isStateNotMatched && (
+                <Text style={styles.noteText}>
+                  *Note: A 10% incidental authorisation hold may be applied by
+                  Stripe to cover potential unplanned overtime. The hold will be
+                  released after completion of the shift.
+                </Text>
+              )}
+            </View>
+          </TouchableOpacity>
 
-                {/* Actions */}
-                <View style={pmStyles.actionRow}>
-                  <TouchableOpacity
-                    style={[
-                      pmStyles.payBtn,
-                      (!isPaymentReady() || processing) &&
-                        pmStyles.payBtnDisabled,
-                    ]}
-                    onPress={handlePayment}
-                    disabled={!isPaymentReady() || processing}
-                  >
-                    {processing ? (
-                      <ActivityIndicator color={COLORS.text} />
-                    ) : (
-                      <Text style={pmStyles.payBtnText}>
-                        Pay $
-                        {(selectedPlan === "full"
-                          ? fullPayAmount
-                          : splitUpfront
-                        ).toFixed(2)}
+          {/* Primary Submit CTA */}
+          {isStateNotMatched ? (
+            <TouchableOpacity
+              style={[
+                styles.reviewEstimateButton,
+                (!acceptedPolicy || isSubmitting) && styles.disabledButton,
+              ]}
+              onPress={openConfirmModalUnmatched}
+              disabled={!acceptedPolicy || isSubmitting}
+              activeOpacity={0.9}
+            >
+              <Send size={18} color={ON_PRIMARY} style={{ marginRight: 8 }} />
+              <Text style={styles.reviewEstimateButtonText}>
+                Review Estimate & Post
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[
+                styles.payNowButton,
+                (!acceptedPolicy || isSubmitting) && styles.disabledButton,
+              ]}
+              onPress={openPaymentModal}
+              disabled={!acceptedPolicy || isSubmitting}
+              activeOpacity={0.9}
+            >
+              <Lock size={18} color={ON_PRIMARY} style={{ marginRight: 8 }} />
+              <Text style={styles.payNowText}>
+                {selectedPlan === "full"
+                  ? `Pay $${fullPayAmount.toFixed(2)} & Post Job`
+                  : `Pay $${splitUpfront.toFixed(2)} & Post Job`}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            style={styles.editButton}
+            onPress={handleEditDetails}
+            activeOpacity={0.85}
+          >
+            <ArrowLeft size={18} color={ACCENT_TEAL} />
+            <Text style={styles.editButtonText}>Edit Details</Text>
+          </TouchableOpacity>
+        </ScrollView>
+
+        {/* Terms Modal */}
+        <Modal
+          visible={showPolicyModal}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setShowPolicyModal(false)}
+        >
+          <SafeAreaView style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <View style={styles.headerLeft}>
+                <Image
+                  source={LOGO}
+                  style={styles.modalLogo}
+                  resizeMode="contain"
+                />
+                <View>
+                  <Text style={styles.modalTitle}>Privacy Policy & Terms</Text>
+                  <Text style={styles.modalSubtitle}>
+                    Staffoo • Legal Documents
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => setShowPolicyModal(false)}
+                style={styles.closeBtn}
+                activeOpacity={0.7}
+              >
+                <X size={18} color={COLORS.danger} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.modalScroll}
+              contentContainerStyle={styles.modalScrollContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.highlightedInfo}>
+                <Text style={styles.metaTitle}>{CLIENT_TERMS_META.title}</Text>
+
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabel}>Version</Text>
+                  <Text style={styles.metaValue}>
+                    {CLIENT_TERMS_META.version}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabel}>Operated by</Text>
+                  <Text style={styles.metaValue}>
+                    {CLIENT_TERMS_META.operatedBy}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabel}>ABN</Text>
+                  <Text style={styles.metaValue}>{CLIENT_TERMS_META.abn}</Text>
+                </View>
+                <View style={[styles.metaRow, { marginBottom: 0 }]}>
+                  <Text style={styles.metaLabel}>Registered office</Text>
+                  <Text style={styles.metaValue}>
+                    {CLIENT_TERMS_META.registeredOffice}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.policyBodyText}>{CLIENT_TERMS_INTRO}</Text>
+
+              {CLIENT_TERMS_SECTIONS.map((section) => (
+                <View key={section.number} style={styles.termsSection}>
+                  <View style={styles.termsSectionHeader}>
+                    <View style={styles.termsNumberBadge}>
+                      <Text style={styles.termsNumberText}>
+                        {section.number}
                       </Text>
-                    )}
-                  </TouchableOpacity>
+                    </View>
+                    <Text style={styles.termsSectionTitle}>
+                      {section.title}
+                    </Text>
+                  </View>
+                  <Text style={styles.termsSectionBody}>{section.body}</Text>
+                </View>
+              ))}
+
+              <Text style={styles.lastUpdated}>
+                {CLIENT_TERMS_META.operatedBy} • ABN {CLIENT_TERMS_META.abn}
+              </Text>
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.acceptBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setAcceptedPolicy(true);
+                  setShowPolicyModal(false);
+                }}
+              >
+                <Check size={18} color={ON_LIME} style={{ marginRight: 8 }} />
+                <Text style={styles.acceptBtnText}>
+                  I Accept the Terms & Privacy Policy
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </Modal>
+
+        {/* Unmatched State Confirmation Modal */}
+        <Modal
+          visible={confirmModalVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => !isSubmitting && setConfirmModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.confirmModalCard}>
+              <View style={styles.confirmModalHeader}>
+                <Text style={styles.confirmModalTitle}>
+                  Confirm Estimated Price
+                </Text>
+                <TouchableOpacity
+                  onPress={() => !isSubmitting && setConfirmModalVisible(false)}
+                  disabled={isSubmitting}
+                >
+                  <X size={20} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.confirmModalSubtitle}>
+                This job's final price will fall within the estimated range
+                below.
+              </Text>
+
+              <View style={styles.confirmPriceBox}>
+                <Text style={styles.confirmPriceCategory}>
+                  {jobData.category || "Job"}
+                </Text>
+                <Text style={styles.confirmPriceValue}>
+                  ${minPrice.toFixed(2)} – ${maxPrice.toFixed(2)}
+                </Text>
+              </View>
+
+              <Text style={styles.confirmModalNote}>
+                No payment is required at this stage. Once the job is accepted,
+                the final payment invoice will be emailed to you and published
+                in the app, where you can complete the payment process.
+              </Text>
+
+              <View style={styles.confirmModalActions}>
+                <TouchableOpacity
+                  style={[
+                    styles.acceptPostBtn,
+                    isSubmitting && styles.disabledButton,
+                  ]}
+                  onPress={handleAcceptAndPostUnmatched}
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? (
+                    <ActivityIndicator color={ON_PRIMARY} />
+                  ) : (
+                    <Text style={styles.acceptPostBtnText}>
+                      Accept Price & Post Job
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Payment Modal */}
+        <Modal
+          visible={paymentModalVisible}
+          animationType="slide"
+          transparent
+          onRequestClose={() => !processing && setPaymentModalVisible(false)}
+        >
+          <TouchableWithoutFeedback
+            onPress={() => !processing && setPaymentModalVisible(false)}
+          >
+            <View style={styles.modalOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={pmStyles.container}>
+                  <View style={pmStyles.headerRow}>
+                    <View>
+                      <Text style={pmStyles.title}>Complete Payment</Text>
+                      <Text style={pmStyles.subtitle}>
+                        Direct secure payment to the service provider.
+                      </Text>
+                    </View>
+                    {/* <View style={pmStyles.securedBadge}>
+                      <Lock size={12} color={ACCENT_LIME} />
+                      <Text style={pmStyles.securedText}>
+                        Secured By{" "}
+                        <Text style={pmStyles.stripeBlue}>Stripe</Text>
+                      </Text>
+                    </View> */}
+                  </View>
 
                   <TouchableOpacity
-                    style={pmStyles.cancelBtn}
+                    style={pmStyles.closeBtn}
                     onPress={() => !processing && setPaymentModalVisible(false)}
                     disabled={processing}
                   >
-                    <Text style={pmStyles.cancelBtnText}>Cancel</Text>
+                    <X size={20} color={COLORS.textSecondary} />
                   </TouchableOpacity>
+
+                  <View style={pmStyles.amountBar}>
+                    <Text style={pmStyles.amountBarTitle} numberOfLines={1}>
+                      {jobData.title ||
+                        capitalizeAllWords(
+                          getCategoryDisplay(jobData.category),
+                        ) ||
+                        "Security Service"}
+                    </Text>
+                    <Text style={pmStyles.amountBarValue}>
+                      $
+                      {(selectedPlan === "full"
+                        ? fullPayAmount
+                        : splitUpfront
+                      ).toFixed(2)}
+                    </Text>
+                  </View>
+
+                  <Text style={pmStyles.sectionLabel}>Payment Method</Text>
+
+                  <View style={pmStyles.tabRow}>
+                    {(["saved", "new"] as const).map((tab) => (
+                      <TouchableOpacity
+                        key={tab}
+                        style={[
+                          pmStyles.tabBtn,
+                          paymentTab === tab
+                            ? pmStyles.tabBtnActive
+                            : pmStyles.tabBtnInactive,
+                        ]}
+                        onPress={() => {
+                          setPaymentTab(tab);
+                          setCardError("");
+                          if (tab === "saved" && savedCards.length > 0) {
+                            setCardHolderName(
+                              savedCards[selectedSavedIndex]
+                                ?.card_holder_name || "",
+                            );
+                          } else if (tab === "new") {
+                            setCardHolderName("");
+                            setCardComplete(false);
+                          }
+                        }}
+                      >
+                        <Text
+                          style={[
+                            pmStyles.tabLabel,
+                            paymentTab === tab
+                              ? pmStyles.tabLabelActive
+                              : pmStyles.tabLabelInactive,
+                          ]}
+                        >
+                          {tab === "saved"
+                            ? "Use Saved Card"
+                            : "Enter New Card"}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  {paymentTab === "saved" && (
+                    <ScrollView
+                      style={pmStyles.savedCardsScroll}
+                      contentContainerStyle={pmStyles.savedCardsContent}
+                      showsVerticalScrollIndicator={false}
+                    >
+                      {savedCards.length === 0 ? (
+                        <Text style={pmStyles.noCardsText}>
+                          No saved cards available. Please enter new card
+                          details below.
+                        </Text>
+                      ) : (
+                        <View style={pmStyles.savedCardsBox}>
+                          {savedCards.map((item, index) => (
+                            <TouchableOpacity
+                              key={index}
+                              style={[
+                                pmStyles.savedCardRow,
+                                selectedSavedIndex === index &&
+                                  pmStyles.savedCardRowSelected,
+                              ]}
+                              onPress={() => {
+                                setSelectedSavedIndex(index);
+                                setCardHolderName(item.card_holder_name || "");
+                              }}
+                            >
+                              <View
+                                style={[
+                                  pmStyles.radio,
+                                  selectedSavedIndex === index &&
+                                    pmStyles.radioActive,
+                                ]}
+                              >
+                                {selectedSavedIndex === index && (
+                                  <View style={pmStyles.radioDot} />
+                                )}
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={pmStyles.cardName}>
+                                  {item.card_holder_name?.toUpperCase()}
+                                </Text>
+                                <Text style={pmStyles.cardNumber}>
+                                  {item.card_number?.slice(0, 4)} **** ****{" "}
+                                  {item.card_number?.slice(-4)}
+                                </Text>
+                                {item.expiry_month && item.expiry_year && (
+                                  <Text style={pmStyles.cardExpiry}>
+                                    Expires {item.expiry_month}/
+                                    {item.expiry_year}
+                                  </Text>
+                                )}
+                              </View>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      )}
+                    </ScrollView>
+                  )}
+
+                  <Text style={pmStyles.sectionLabel}>Card Details</Text>
+
+                  <TextInput
+                    placeholder="Card Holder Name"
+                    value={cardHolderName}
+                    onChangeText={handleCardHolderName}
+                    autoCapitalize="words"
+                    style={[
+                      pmStyles.input,
+                      nameError ? { borderColor: COLORS.danger } : null,
+                    ]}
+                    placeholderTextColor={COLORS.textMuted}
+                  />
+                  {nameError ? (
+                    <Text style={pmStyles.fieldError}>{nameError}</Text>
+                  ) : null}
+
+                  <CardField
+                    postalCodeEnabled={false}
+                    placeholders={{ number: "Card number", cvc: "CVC" }}
+                    cardStyle={{
+                      backgroundColor: "#141E1C", // Explicit valid hex
+                      textColor: "#FFFFFF", // Explicit valid hex
+                      borderColor: "#087F72", // Use solid hex instead of rgba if Android throws
+                      borderWidth: 1,
+                      borderRadius: 10,
+                      fontSize: 15,
+                      placeholderColor: "#607571", // Explicit valid hex
+                    }}
+                    style={pmStyles.cardField}
+                    onCardChange={handleCardChange}
+                  />
+
+                  {cardError ? (
+                    <Text style={pmStyles.cardErrorText}>{cardError}</Text>
+                  ) : null}
+
+                  <Text style={pmStyles.poweredBy}>
+                    Powered By <Text style={pmStyles.stripeBlue}>Stripe</Text>
+                  </Text>
+
+                  <View style={pmStyles.actionRow}>
+                    <TouchableOpacity
+                      style={[
+                        pmStyles.payBtn,
+                        (!isPaymentReady() || processing) &&
+                          pmStyles.payBtnDisabled,
+                      ]}
+                      onPress={handlePayment}
+                      disabled={!isPaymentReady() || processing}
+                    >
+                      {processing ? (
+                        <ActivityIndicator color={ON_PRIMARY} />
+                      ) : (
+                        <Text style={pmStyles.payBtnText}>
+                          Pay $
+                          {(selectedPlan === "full"
+                            ? fullPayAmount
+                            : splitUpfront
+                          ).toFixed(2)}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={pmStyles.cancelBtn}
+                      onPress={() =>
+                        !processing && setPaymentModalVisible(false)
+                      }
+                      disabled={processing}
+                    >
+                      <Text style={pmStyles.cancelBtnText}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
-    </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+      </View>
+    </SafeAreaView>
   );
 }
 
 // ─── Payment Modal Styles ─────────────────────────────────────────────────────
 const pmStyles = StyleSheet.create({
   container: {
-    backgroundColor: LIGHT.card,
-    borderRadius: 22,
-    padding: 14,
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    padding: 16,
     position: "relative",
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
   },
   headerRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    marginBottom: 6,
+    marginBottom: 8,
     paddingRight: 35,
   },
   title: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "800",
-    color: LIGHT.text,
+    color: COLORS.text,
     marginBottom: 2,
   },
-  subtitle: { fontSize: 10, color: LIGHT.textSecondary },
+  subtitle: { fontSize: 11, color: COLORS.textSecondary },
   securedBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     borderWidth: 1,
-    borderColor: LIGHT.border,
+    borderColor: BORDER_COLOR,
     borderRadius: 20,
     paddingHorizontal: 8,
     paddingVertical: 5,
+    backgroundColor: RAISED_BG,
   },
-  securedText: { fontSize: 8, color: LIGHT.textSecondary },
-  stripeBlue: { color: "#6366F1", fontWeight: "700" },
+  securedText: { fontSize: 9, color: COLORS.textSecondary },
+  stripeBlue: { color: ACCENT_LIME, fontWeight: "700" },
   closeBtn: {
     position: "absolute",
-    top: 0,
-    right: 0,
-    padding: 14,
+    top: 12,
+    right: 12,
+    padding: 8,
     zIndex: 10,
-    backgroundColor: LIGHT.card,
+    backgroundColor: RAISED_BG,
     borderRadius: 20,
   },
   amountBar: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 10,
-    padding: 10,
+    backgroundColor: ACCENT_TEAL,
+    borderRadius: 12,
+    padding: 12,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 2,
-    marginBottom: 7,
+    marginTop: 4,
+    marginBottom: 10,
   },
   amountBarTitle: {
     color: COLORS.text,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
     flex: 1,
     marginRight: 8,
   },
-  savedCardsScroll: {
-    maxHeight: 150,
-    marginBottom: 12,
-  },
-  savedCardsContent: {
-    paddingBottom: 8,
-  },
-  amountBarValue: { color: COLORS.text, fontSize: 12, fontWeight: "800" },
+  amountBarValue: { color: COLORS.text, fontSize: 15, fontWeight: "900" },
   sectionLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: LIGHT.text,
-    marginBottom: 4,
-    marginTop: 4,
+    color: COLORS.text,
+    marginBottom: 6,
+    marginTop: 6,
   },
-  tabRow: { flexDirection: "row", gap: 10, marginBottom: 5 },
+  tabRow: { flexDirection: "row", gap: 10, marginBottom: 8 },
   tabBtn: {
+    flex: 1,
     paddingVertical: 10,
-    paddingHorizontal: 18,
+    paddingHorizontal: 12,
     borderRadius: 10,
-    borderWidth: 1.5,
+    borderWidth: 1,
+    alignItems: "center",
   },
   tabBtnActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: ACCENT_TEAL,
+    borderColor: ACCENT_TEAL,
   },
-  tabBtnInactive: { backgroundColor: LIGHT.card, borderColor: COLORS.primary },
+  tabBtnInactive: { backgroundColor: RAISED_BG, borderColor: BORDER_COLOR },
   tabLabel: { fontSize: 12, fontWeight: "700" },
-  tabLabelActive: { color: COLORS.text },
-  tabLabelInactive: { color: COLORS.primary },
+  tabLabelActive: { color: ON_PRIMARY },
+  tabLabelInactive: { color: COLORS.textSecondary },
+  savedCardsScroll: {
+    maxHeight: 150,
+    marginBottom: 10,
+  },
+  savedCardsContent: {
+    paddingBottom: 4,
+  },
   savedCardsBox: {
     borderWidth: 1,
-    borderColor: LIGHT.border,
+    borderColor: BORDER_COLOR,
     borderRadius: 12,
     padding: 8,
-    backgroundColor: LIGHT.surface,
-    marginBottom: 10,
+    backgroundColor: COLORS.surface,
   },
   savedCardRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: LIGHT.surfaceAlt,
+    backgroundColor: RAISED_BG,
     borderRadius: 10,
     padding: 10,
     marginBottom: 8,
     borderWidth: 1.5,
-    borderColor: LIGHT.border,
+    borderColor: BORDER_COLOR,
   },
   savedCardRowSelected: {
-    borderColor: COLORS.primary,
-    backgroundColor: LIGHT.card,
+    borderColor: ACCENT_TEAL,
+    backgroundColor: COLORS.tealGlow,
   },
   radio: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: LIGHT.textMuted,
+    borderColor: COLORS.textMuted,
     marginRight: 12,
     justifyContent: "center",
     alignItems: "center",
   },
-  radioActive: { borderColor: COLORS.primary },
+  radioActive: { borderColor: ACCENT_TEAL },
   radioDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: COLORS.primary,
+    backgroundColor: ACCENT_TEAL,
   },
-  cardName: { fontSize: 13, fontWeight: "700", color: LIGHT.text },
+  cardName: { fontSize: 13, fontWeight: "700", color: COLORS.text },
   cardNumber: {
-    fontSize: 14,
-    color: LIGHT.textSecondary,
+    fontSize: 13,
+    color: COLORS.textSecondary,
     letterSpacing: 1,
     marginTop: 2,
   },
-  cardExpiry: { fontSize: 11, color: LIGHT.textMuted, marginTop: 2 },
+  cardExpiry: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
   noCardsText: {
     textAlign: "center",
-    color: LIGHT.textMuted,
+    color: COLORS.textMuted,
     fontSize: 12,
     marginVertical: 14,
   },
   input: {
     borderWidth: 1,
-    borderColor: LIGHT.border,
+    borderColor: BORDER_COLOR,
     borderRadius: 10,
     padding: 12,
-    color: LIGHT.text,
+    color: COLORS.text,
     fontSize: 13,
-    backgroundColor: LIGHT.card,
-    marginBottom: 6,
+    backgroundColor: RAISED_BG,
+    marginBottom: 8,
   },
-  cardField: { width: "100%", height: 45, marginBottom: 6 },
-  fieldError: { color: COLORS.danger, fontSize: 12, marginBottom: 8 },
+  cardField: { width: "100%", height: 46, marginBottom: 8 },
+  fieldError: { color: COLORS.danger, fontSize: 12, marginBottom: 6 },
   cardErrorText: {
     color: COLORS.danger,
-    fontSize: 13,
+    fontSize: 12,
     textAlign: "center",
     marginBottom: 8,
   },
   poweredBy: {
     textAlign: "center",
     fontSize: 10,
-    color: LIGHT.textMuted,
-    marginTop: 8,
-    marginBottom: 12,
+    color: COLORS.textMuted,
+    marginTop: 4,
+    marginBottom: 10,
   },
   actionRow: { flexDirection: "row", gap: 10, alignItems: "center" },
   payBtn: {
     flex: 1,
-    backgroundColor: COLORS.primary,
+    backgroundColor: ACCENT_TEAL,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
     justifyContent: "center",
   },
-  payBtnDisabled: { backgroundColor: LIGHT.textMuted },
-  payBtnText: { color: COLORS.text, fontSize: 16, fontWeight: "700" },
+  payBtnDisabled: { backgroundColor: COLORS.textMuted },
+  payBtnText: { color: ON_PRIMARY, fontSize: 15, fontWeight: "800" },
   cancelBtn: {
-    borderWidth: 1.5,
-    borderColor: LIGHT.border,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
     borderRadius: 12,
     paddingVertical: 14,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     alignItems: "center",
+    backgroundColor: RAISED_BG,
   },
   cancelBtnText: {
-    color: LIGHT.textSecondary,
-    fontSize: 15,
-    fontWeight: "600",
+    color: COLORS.textSecondary,
+    fontSize: 14,
+    fontWeight: "700",
   },
 });
 
 // ─── Main Styles ──────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, paddingTop: 35 },
+  safeArea: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: COLORS.background, paddingTop: 25 },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginHorizontal: 16,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   headerIconBtn: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: 12,
     backgroundColor: COLORS.card,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
     alignItems: "center",
     justifyContent: "center",
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "800",
     color: COLORS.text,
     letterSpacing: 0.3,
@@ -2079,28 +2111,28 @@ const styles = StyleSheet.create({
   scrollContent: { padding: 16, paddingBottom: 100 },
   card: {
     backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 10,
-    marginBottom:10,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 4,
   },
   cardSectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 10,
-    gap: 10,
+    marginBottom: 12,
+    gap: 8,
   },
   sectionAccentBar: {
     width: 4,
     height: 16,
     borderRadius: 2,
-    backgroundColor: COLORS.primary,
+    backgroundColor: ACCENT_TEAL,
   },
   sectionTitle: { fontSize: 14, fontWeight: "800", color: COLORS.text },
   valueWrap: { flex: 2, alignItems: "flex-end" },
@@ -2113,17 +2145,19 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontWeight: "700",
     fontSize: 12,
-    marginTop: 8,
+    marginTop: 6,
     width: 90,
   },
   inputCard: {
     flex: 2,
-    backgroundColor: LIGHT.surfaceAlt,
-    borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    backgroundColor: RAISED_BG,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: RAISED_BORDER,
   },
-  inputCardText: { fontSize: 11, color: LIGHT.text, fontWeight: "600" },
+  inputCardText: { fontSize: 12, color: COLORS.text, fontWeight: "600" },
   attachmentRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -2131,24 +2165,23 @@ const styles = StyleSheet.create({
   },
   attachmentText: {
     marginLeft: 8,
-    color: COLORS.primary,
+    color: ACCENT_LIME,
     flexShrink: 1,
     fontSize: 13,
     fontWeight: "600",
   },
   rateCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 12,
-    marginBottom: 10,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
   },
   rowItem: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    // marginVertical: 6,
     width: "100%",
     gap: 12,
   },
@@ -2167,132 +2200,128 @@ const styles = StyleSheet.create({
   rateMainHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 12,
   },
   rateMainTitle: {
     fontSize: 14,
     fontWeight: "800",
     color: COLORS.text,
   },
-  rateMainSubtitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: COLORS.textSecondary,
-  },
   noDataText: {
     textAlign: "center",
     paddingVertical: 30,
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.textSecondary,
     fontStyle: "italic",
   },
-  scheduleContainer: { gap: 10 },
+  scheduleContainer: { gap: 8 },
   shiftChip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: LIGHT.surfaceAlt,
+    backgroundColor: RAISED_BG,
     borderRadius: 10,
-    padding: 6,
+    padding: 10,
     borderWidth: 1,
-    borderColor: LIGHT.border,
-    paddingLeft: 16,
-    paddingRight: 10,
+    borderColor: RAISED_BORDER,
   },
-  shiftDate: { fontSize: 12, fontWeight: "700", color: LIGHT.text, width: 78 },
+  shiftDate: { fontSize: 12, fontWeight: "700", color: COLORS.text, width: 75 },
   timeContainer: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  timeText: { fontSize: 12, fontWeight: "700", color: LIGHT.text },
-  arrow: { fontSize: 16, color: LIGHT.textSecondary, fontWeight: "500" },
+  timeText: { fontSize: 12, fontWeight: "700", color: COLORS.text },
+  arrow: { fontSize: 14, color: ACCENT_LIME, fontWeight: "700" },
   nextDayTag: {
-    fontSize: 11,
-    color: "#B45309",
-    backgroundColor: LIGHT.warningBg,
+    fontSize: 10,
+    color: ON_LIME,
+    backgroundColor: COLORS.warning,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    fontWeight: "700",
+    fontWeight: "800",
     marginLeft: 4,
   },
   guardsBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLORS.primaryGlow,
+    backgroundColor: COLORS.limeGlow,
     paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 14,
+    paddingVertical: 4,
+    borderRadius: 12,
     gap: 4,
+    borderWidth: 1,
+    borderColor: "rgba(166, 190, 78, 0.30)",
   },
-  guardsCount: { fontSize: 12, fontWeight: "800", color: COLORS.primary },
+  guardsCount: { fontSize: 12, fontWeight: "800", color: ACCENT_LIME },
   noShiftsText: {
     textAlign: "center",
     color: COLORS.textSecondary,
-    fontSize: 14,
+    fontSize: 13,
     padding: 20,
   },
 
-  // ── Receipt-style breakdown block ─────────────────────────────────────────
+  // Receipt breakdown block
   receiptCard: {
-    backgroundColor: LIGHT.card,
-    borderRadius: 18,
-    padding: 16,
-    // marginTop: 14,
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: RAISED_BORDER,
   },
   receiptRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   receiptLabel: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: LIGHT.textSecondary,
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLORS.textSecondary,
     fontFamily: courierFont,
   } as any,
   receiptValue: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: "700",
-    color: LIGHT.text,
+    color: COLORS.text,
     fontFamily: courierFont,
   } as any,
   receiptDiscountLabel: {
-    fontSize: 14,
-    color: COLORS.primary,
+    fontSize: 13,
+    color: ACCENT_LIME,
     fontFamily: courierFont,
   } as any,
   receiptDiscountValue: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "700",
-    color: COLORS.primary,
+    color: ACCENT_LIME,
     fontFamily: courierFont,
   } as any,
   receiptDashedDivider: {
-    borderBottomWidth: 1.5,
+    borderBottomWidth: 1,
     borderStyle: "dashed",
-    borderBottomColor: LIGHT.border,
+    borderBottomColor: RAISED_BORDER,
     marginVertical: 6,
   },
   receiptTotalLabel: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: "800",
-    color: LIGHT.text,
+    color: COLORS.text,
     fontFamily: courierFont,
   } as any,
   receiptTotalValue: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: "800",
-    color: LIGHT.text,
+    color: COLORS.text,
     fontFamily: courierFont,
   } as any,
   receiptThickDivider: {
-    height: 2,
-    backgroundColor: LIGHT.text,
-    marginVertical: 14,
+    height: 1.5,
+    backgroundColor: RAISED_BORDER,
+    marginVertical: 10,
   },
   receiptDueRow: {
     flexDirection: "row",
@@ -2300,31 +2329,31 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   receiptDueLabel: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "800",
-    color: COLORS.primary,
+    color: ACCENT_LIME,
     fontFamily: courierFont,
   } as any,
   receiptDueValue: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: "900",
-    color: COLORS.primary,
+    color: ACCENT_LIME,
     fontFamily: courierFont,
   } as any,
 
   paymentOptionsCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 14,
-    marginBottom: 10,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
   },
   paymentOptionsHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginBottom: 10,
+    gap: 8,
+    marginBottom: 12,
   },
   paymentOptionsTitle: { fontSize: 14, fontWeight: "800", color: COLORS.text },
   paymentOptionsRow: { flexDirection: "row", gap: 10 },
@@ -2335,7 +2364,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: COLORS.primary,
+    backgroundColor: ACCENT_LIME,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2346,43 +2375,43 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 8,
   },
-  planNameSelected: { color: COLORS.primary },
+  planNameSelected: { color: ACCENT_LIME },
   saveBadge: {
-    backgroundColor: COLORS.success,
+    backgroundColor: ACCENT_LIME,
     paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 20,
+    paddingVertical: 2,
+    borderRadius: 12,
   },
-  saveBadgeText: { fontSize: 11, color: COLORS.text, fontWeight: "700" },
+  saveBadgeText: { fontSize: 10, color: ON_LIME, fontWeight: "800" },
   planAmountRow: {
     flexDirection: "row",
     alignItems: "baseline",
     marginTop: "auto" as any,
   },
-  planAmountLabel: { fontSize: 13, color: COLORS.textSecondary },
+  planAmountLabel: { fontSize: 12, color: COLORS.textSecondary },
   disabledButton: { opacity: 0.5 },
   payNowButton: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 8,
-    paddingVertical: 12,
-    marginBottom: 7,
+    backgroundColor: ACCENT_TEAL,
+    borderRadius: 14,
+    paddingVertical: 14,
+    marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    elevation: 10,
+    shadowColor: ACCENT_TEAL,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6,
   },
-  payNowText: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  payNowText: { color: ON_PRIMARY, fontSize: 15, fontWeight: "800" },
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: COLORS.background,
   },
-  loadingText: { marginTop: 16, fontSize: 15, color: COLORS.textSecondary },
+  loadingText: { marginTop: 16, fontSize: 14, color: COLORS.textSecondary },
   errorContainer: {
     flex: 1,
     justifyContent: "center",
@@ -2391,35 +2420,32 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   backButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
+    backgroundColor: ACCENT_TEAL,
+    paddingVertical: 12,
+    paddingHorizontal: 28,
     borderRadius: 12,
   },
-  backButtonText: { color: COLORS.text, fontSize: 16, fontWeight: "700" },
+  backButtonText: { color: ON_PRIMARY, fontSize: 15, fontWeight: "700" },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(8,14,20,0.6)",
+    backgroundColor: "rgba(0,0,0,0.8)",
     justifyContent: "center",
     padding: 16,
   },
-  policyText: { fontSize: 14, color: COLORS.text, flex: 1, lineHeight: 20 },
-  policyLink: { color: COLORS.primary, fontWeight: "700" },
+  policyText: {
+    fontSize: 13,
+    color: COLORS.text,
+    flex: 1,
+    lineHeight: 18,
+    fontWeight: "500",
+  },
+  policyLink: { color: ACCENT_LIME, fontWeight: "700" },
   noteText: {
     marginTop: 6,
     fontSize: 11,
     color: COLORS.textSecondary,
-    lineHeight: 16,
+    lineHeight: 15,
   },
-
-  highlightText: {
-    fontSize: 15.5,
-    color: COLORS.primary,
-    fontWeight: "600",
-    lineHeight: 24,
-    marginBottom: 6,
-  },
-
   errorText: {
     color: COLORS.danger,
     fontSize: 13,
@@ -2427,218 +2453,226 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   rateSegmentCard: {
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 16,
-    padding: 15,
-    marginBottom: 12,
+    backgroundColor: RAISED_BG,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: RAISED_BORDER,
     width: "100%",
   },
   planCard: {
     flex: 1,
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 20,
-    padding: 16,
+    backgroundColor: RAISED_BG,
+    borderRadius: 14,
+    padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    minHeight: 180,
+    borderColor: RAISED_BORDER,
+    minHeight: 170,
   },
   planCardSelected: {
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.primaryGlow,
+    borderColor: ACCENT_TEAL,
+    backgroundColor: COLORS.tealGlow,
   },
-  planName: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
-  planDesc: { color: COLORS.textSecondary, fontSize: 12, lineHeight: 18 },
-  planAmount: { color: COLORS.primary, fontSize: 20, fontWeight: "900" },
-  planAmountSelected: { color: COLORS.primary },
+  planName: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+  planDesc: { color: COLORS.textSecondary, fontSize: 11, lineHeight: 16 },
+  planAmount: { color: ACCENT_LIME, fontSize: 18, fontWeight: "900" },
+  planAmountSelected: { color: ACCENT_LIME },
   policyContainer: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.card,
-    padding: 10,
-    borderRadius: 16,
+    padding: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-    marginBottom: 20,
+    borderColor: BORDER_COLOR,
+    marginBottom: 14,
   },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
+    width: 22,
+    height: 22,
+    borderRadius: 6,
     borderWidth: 2,
-    borderColor: COLORS.primary,
+    borderColor: ACCENT_TEAL,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
   },
-  checkboxChecked: { backgroundColor: COLORS.primary },
+  checkboxChecked: { backgroundColor: ACCENT_TEAL, borderColor: ACCENT_TEAL },
   editButton: {
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-    borderRadius: 8,
-    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
+    borderRadius: 14,
+    paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    // backgroundColor: COLORS.primaryGlow,
+    backgroundColor: RAISED_BG,
     gap: 8,
   },
-  editButtonText: { color: COLORS.primary, fontWeight: "700", fontSize: 15 },
+  editButtonText: { color: ACCENT_TEAL, fontWeight: "700", fontSize: 14 },
   detailsRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingTop: 10,
-    marginTop: 4,
+    paddingTop: 8,
+    marginTop: 6,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.08)",
+    borderTopColor: RAISED_BORDER,
   },
   detailColumn: { flex: 1 },
-  detailValue: { fontSize: 15, color: COLORS.text, fontWeight: "600" },
-  detailValueBold: { fontSize: 15, color: COLORS.primary, fontWeight: "800" },
+  detailValue: { fontSize: 13, color: COLORS.text, fontWeight: "600" },
+  detailValueBold: { fontSize: 13, color: ACCENT_LIME, fontWeight: "800" },
 
   // Estimate UI Styles (Unmatched State)
   estimateCard: {
-    backgroundColor: LIGHT.card,
+    backgroundColor: COLORS.card,
     borderRadius: 18,
-    padding: 12,
-    marginBottom: 10,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
   },
   estimateHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 8,
+    marginBottom: 10,
     gap: 8,
   },
   estimateHeading: {
     fontSize: 14,
     fontWeight: "800",
-    color: LIGHT.text,
+    color: COLORS.text,
   },
   infoBox: {
     flexDirection: "row",
-    backgroundColor: COLORS.primaryGlow,
-    padding: 8,
-    borderRadius: 12,
+    backgroundColor: COLORS.tealGlow,
+    padding: 10,
+    borderRadius: 10,
     gap: 8,
-    marginBottom: 10,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "rgba(8, 127, 114, 0.30)",
   },
   infoBoxText: {
-    fontSize: 10,
-    color: "#046358",
+    fontSize: 11,
+    color: COLORS.textSecondary,
     flex: 1,
-    lineHeight: 15,
+    lineHeight: 16,
   },
   priceRangeBox: {
     alignItems: "center",
-    backgroundColor: LIGHT.surface,
+    backgroundColor: RAISED_BG,
     padding: 16,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: LIGHT.border,
+    borderColor: RAISED_BORDER,
   },
   priceRangeTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: LIGHT.text,
-    marginTop: 5,
+    color: COLORS.text,
+    marginTop: 6,
   },
   priceRangeSubtitle: {
-    fontSize: 10,
-    color: LIGHT.textSecondary,
+    fontSize: 11,
+    color: COLORS.textSecondary,
     textAlign: "center",
     marginTop: 4,
-    marginBottom: 5,
-    lineHeight: 14,
+    marginBottom: 8,
+    lineHeight: 15,
   },
   priceRangeValue: {
     fontSize: 20,
-    fontWeight: "800",
-    color: COLORS.primary,
+    fontWeight: "900",
+    color: ACCENT_LIME,
   },
   reviewEstimateButton: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 8,
-    paddingVertical: 12,
-    marginBottom: 5,
+    backgroundColor: ACCENT_TEAL,
+    borderRadius: 14,
+    paddingVertical: 14,
+    marginBottom: 10,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    elevation: 10,
+    shadowColor: ACCENT_TEAL,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6,
   },
   reviewEstimateButtonText: {
-    color: COLORS.text,
-    fontSize: 14,
+    color: ON_PRIMARY,
+    fontSize: 15,
     fontWeight: "800",
   },
   confirmModalCard: {
-    backgroundColor: LIGHT.card,
+    backgroundColor: COLORS.card,
     borderRadius: 20,
-    padding: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
   },
   confirmModalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 5,
+    marginBottom: 6,
   },
   confirmModalTitle: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "800",
-    color: LIGHT.text,
+    color: COLORS.text,
   },
   confirmModalSubtitle: {
-    fontSize: 10,
-    color: LIGHT.textSecondary,
-    marginBottom: 10,
-    lineHeight: 14,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginBottom: 12,
+    lineHeight: 16,
   },
   confirmPriceBox: {
-    backgroundColor: LIGHT.surfaceAlt,
+    backgroundColor: RAISED_BG,
     borderRadius: 12,
     padding: 16,
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: RAISED_BORDER,
   },
   confirmPriceCategory: {
-    fontSize: 12,
-    color: LIGHT.textSecondary,
+    fontSize: 11,
+    color: COLORS.textSecondary,
     textTransform: "uppercase",
     fontWeight: "700",
   },
   confirmPriceValue: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: COLORS.primary,
+    fontSize: 22,
+    fontWeight: "900",
+    color: ACCENT_LIME,
     marginTop: 4,
   },
   confirmModalNote: {
-    fontSize: 10,
-    color: LIGHT.textSecondary,
-    lineHeight: 14,
-    marginBottom: 15,
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    lineHeight: 16,
+    marginBottom: 16,
   },
   confirmModalActions: {
     flexDirection: "row",
   },
   acceptPostBtn: {
     flex: 1,
-    backgroundColor: COLORS.primary,
-    borderRadius: 8,
-    paddingVertical: 10,
+    backgroundColor: ACCENT_TEAL,
+    borderRadius: 12,
+    paddingVertical: 12,
     alignItems: "center",
   },
   acceptPostBtnText: {
-    color: COLORS.text,
+    color: ON_PRIMARY,
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "800",
   },
 
-  // ── Policy Modal (dark theme) ──────────────────────────────────────────────
+  // Policy Modal (dark theme)
   modalContainer: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -2651,7 +2685,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: RAISED_BORDER,
   },
   headerLeft: {
     flexDirection: "row",
@@ -2695,14 +2729,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
+    borderColor: BORDER_COLOR,
     borderLeftWidth: 4,
-    borderLeftColor: COLORS.primary,
+    borderLeftColor: ACCENT_TEAL,
   },
   metaTitle: {
     fontSize: 15,
     fontWeight: "800",
-    color: COLORS.primary,
+    color: ACCENT_LIME,
     marginBottom: 14,
     lineHeight: 22,
   },
@@ -2723,100 +2757,97 @@ const styles = StyleSheet.create({
   },
   metaValue: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     color: COLORS.text,
     textAlign: "right",
-    lineHeight: 20,
+    lineHeight: 18,
   },
 
-  // Body text
   policyBodyText: {
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.text,
-    lineHeight: 22,
+    lineHeight: 20,
     letterSpacing: 0.15,
     marginBottom: 8,
   },
 
-  // Sections
   termsSection: {
     marginTop: 16,
     backgroundColor: COLORS.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: RAISED_BORDER,
     overflow: "hidden",
   },
   termsSectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLORS.primaryGlow,
+    backgroundColor: COLORS.tealGlow,
     paddingVertical: 12,
     paddingHorizontal: 14,
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.primaryBorder,
+    borderBottomColor: BORDER_COLOR,
   },
   termsNumberBadge: {
-    width: 28,
-    height: 28,
+    width: 26,
+    height: 26,
     borderRadius: 8,
-    backgroundColor: COLORS.primary,
+    backgroundColor: ACCENT_TEAL,
     alignItems: "center",
     justifyContent: "center",
   },
   termsNumberText: {
-    color: "#03211E",
-    fontSize: 14,
+    color: ON_PRIMARY,
+    fontSize: 13,
     fontWeight: "800",
   },
   termsSectionTitle: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "800",
-    color: COLORS.primary,
-    lineHeight: 20,
+    color: ACCENT_LIME,
+    lineHeight: 18,
   },
   termsSectionBody: {
     padding: 14,
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.text,
-    lineHeight: 22,
+    lineHeight: 20,
   },
 
   lastUpdated: {
     textAlign: "center",
     marginTop: 28,
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.textMuted,
     fontWeight: "500",
   },
 
-  // Footer
   modalFooter: {
     paddingHorizontal: 20,
     paddingVertical: 18,
     backgroundColor: COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.08)",
+    borderTopColor: RAISED_BORDER,
   },
   acceptBtn: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 15,
+    backgroundColor: ACCENT_TEAL,
+    paddingVertical: 14,
     borderRadius: 14,
     alignItems: "center",
     flexDirection: "row",
     justifyContent: "center",
-    shadowColor: COLORS.primary,
+    shadowColor: ACCENT_TEAL,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowRadius: 10,
+    elevation: 6,
   },
   acceptBtnText: {
-    color: COLORS.text,
-    fontSize: 15,
+    color: ON_PRIMARY,
+    fontSize: 14,
     fontWeight: "800",
   },
 });

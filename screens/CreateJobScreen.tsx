@@ -60,6 +60,7 @@
 //   ArrowLeft,
 //   ChevronRight,
 //   X,
+//   AlertCircle,
 // } from "lucide-react-native";
 // import { Keyboard } from "react-native";
 // import LinearGradient from "react-native-linear-gradient";
@@ -75,28 +76,28 @@
 
 // // ─── Theme ─────────────────────────────────────────────────────────────────
 // const COLORS = {
-//   background: "#030508",
-//   surface: "#07111A",
-//   card: "#0D1421",
-//   cardBorder: "rgba(98, 97, 97, 0.83)",
-//   primary: "#00A99D",
+//   background: "#050807",
+//   surface: "#0A0F0E",
+//   card: "#0F1514",
+//   cardBorder: "rgba(255,255,255,0.10)",
+//   primary: "#129082",
 //   primaryDark: "#017A70",
-//   primaryGlow: "rgba(0,169,157,0.25)",
-//   primaryBorder: "rgba(0,169,157,0.25)",
+//   primaryGlow: "rgba(18,144,130,0.25)",
+//   primaryBorder: "rgba(18,144,130,0.25)",
 //   text: "#FFFFFF",
-//   textSecondary: "#94A3B8",
-//   textMuted: "#4A6080",
+//   textSecondary: "#9AA9A6",
+//   textMuted: "#6B7C79",
 //   success: "#34C88A",
 //   danger: "#F87171",
 //   dangerBg: "rgba(248,88,88,0.12)",
 //   warning: "#F5A623",
 //   warningBg: "rgba(245,166,35,0.08)",
-//   heroBg1: "#0D1F2D",
-//   heroBg2: "#061014",
+//   heroBg1: "#0F1514",
+//   heroBg2: "#050807",
 // };
 
 // // Text color to use on top of the bright primary teal (buttons, selected
-// // pills, badges) — dark text reads far better on #00A99D than white does.
+// // pills, badges) — dark text reads far better on #129082 than white does.
 // const ON_PRIMARY = COLORS.background;
 
 // // A subtle "raised" surface used for inputs/chips that sit on top of a
@@ -647,6 +648,7 @@
 
 //   const [currentJobLevel, setCurrentJobLevel] = useState<number>(1);
 //   const [showCategoryModal, setShowCategoryModal] = useState(false);
+//   const [showIncompleteModal, setShowIncompleteModal] = useState(false);
 //   const [otherCategory, setOtherCategory] = useState("");
 //   const [otherDocument, setOtherDocument] = useState("");
 //   const [uploading, setUploading] = useState(false);
@@ -1615,7 +1617,7 @@
 //     setErrors(newErrors);
 
 //     if (Object.keys(newErrors).length > 0) {
-//       Alert.alert("Incomplete Form", "Please fill all required fields");
+//       setShowIncompleteModal(true);
 //       return;
 //     }
 
@@ -1707,28 +1709,46 @@
 //         d.getHours(),
 //       )}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 
+//     // The API requires a region both at the top level and on every shift.
+//     // There is no region selector in this form yet, so "metro" is used.
+//     const JOB_REGION = "metro";
+
 //     const shiftsPayload = normalizedShifts.map((s) => ({
 //       start_time: formatApiDateTime(safeDate(s.startTime)),
 //       end_time: formatApiDateTime(safeDate(s.endTime)),
 //       number_of_guards: Number(s.guardsCount || 1),
+//       region: JOB_REGION,
 //     }));
 
 //     setCalculatingQuote(true);
 //     try {
 //       const token = await getAuthToken();
 
+//       const calcPayload = {
+//         region: JOB_REGION,
+//         shifts: shiftsPayload,
+//         state: locationStateCode || "",
+//       };
+
+//       console.log(
+//         "calculate-job-amount PAYLOAD:",
+//         JSON.stringify(calcPayload, null, 2),
+//       );
+
 //       const res = await axios.post(
 //         `${BASE_URL}/calculate-job-amount`,
-//         {
-//           shifts: shiftsPayload,
-//           state: locationStateCode || "",
-//         },
+//         calcPayload,
 //         {
 //           headers: {
 //             Authorization: `Bearer ${token}`,
 //             "Content-Type": "application/json",
 //           },
 //         },
+//       );
+
+//       console.log(
+//         "calculate-job-amount RESPONSE:",
+//         JSON.stringify(res.data, null, 2),
 //       );
 
 //       const resPayload = res.data?.data || res.data || {};
@@ -1776,6 +1796,11 @@
 //         selectedDocuments: documentTypes,
 //       } as any);
 //     } catch (err: any) {
+//       console.log("calculate-job-amount STATUS:", err?.response?.status);
+//       console.log(
+//         "calculate-job-amount ERROR BODY:",
+//         JSON.stringify(err?.response?.data, null, 2),
+//       );
 //       console.error("calculate-job-amount error:", err);
 //       const msg =
 //         err?.response?.data?.message ||
@@ -2384,7 +2409,8 @@
 //             >
 //               <Text
 //                 style={{
-//                   color: form.category ? COLORS.text : TEXT_MUTED, fontSize:12,
+//                   color: form.category ? COLORS.text : TEXT_MUTED,
+//                   fontSize: 12,
 //                   flex: 1,
 //                 }}
 //               >
@@ -2798,6 +2824,71 @@
 //               onPress={() => setCalendarVisible(false)}
 //             >
 //               <Text style={styles.closeModalTextLink}>Done</Text>
+//             </TouchableOpacity>
+//           </View>
+//         </View>
+//       </Modal>
+
+//       {/* Incomplete Form Modal */}
+//       <Modal
+//         visible={showIncompleteModal}
+//         transparent
+//         animationType="fade"
+//         onRequestClose={() => setShowIncompleteModal(false)}
+//       >
+//         <View style={styles.incompleteModalOverlay}>
+//           <View style={styles.incompleteModalCard}>
+//             <View style={styles.incompleteModalAccent} />
+
+//             <View style={styles.incompleteIconWrap}>
+//               <AlertCircle size={28} color={COLORS.danger} />
+//             </View>
+
+//             <Text style={styles.incompleteModalTitle}>Incomplete Form</Text>
+//             <Text style={styles.incompleteModalSubtitle}>
+//               Please fill all required fields before continuing.
+//             </Text>
+
+//             <View style={styles.incompleteErrorList}>
+//               {errors.location ? (
+//                 <View style={styles.incompleteErrorRow}>
+//                   <View style={styles.incompleteErrorDot} />
+//                   <Text style={styles.incompleteErrorText}>
+//                     {errors.location}
+//                   </Text>
+//                 </View>
+//               ) : null}
+//               {errors.category ? (
+//                 <View style={styles.incompleteErrorRow}>
+//                   <View style={styles.incompleteErrorDot} />
+//                   <Text style={styles.incompleteErrorText}>
+//                     {errors.category}
+//                   </Text>
+//                 </View>
+//               ) : null}
+//               {errors.description ? (
+//                 <View style={styles.incompleteErrorRow}>
+//                   <View style={styles.incompleteErrorDot} />
+//                   <Text style={styles.incompleteErrorText}>
+//                     {errors.description}
+//                   </Text>
+//                 </View>
+//               ) : null}
+//             </View>
+
+//             <TouchableOpacity
+//               style={styles.incompleteModalButton}
+//               activeOpacity={0.85}
+//               onPress={() => setShowIncompleteModal(false)}
+//             >
+//               <LinearGradient
+//                 colors={[COLORS.primary, COLORS.primaryDark]}
+//                 style={styles.incompleteModalButtonGradient}
+//                 start={{ x: 0, y: 0 }}
+//                 end={{ x: 1, y: 0 }}
+//               >
+//                 <Text style={styles.incompleteModalButtonText}>Got it</Text>
+//               </LinearGradient>
 //             </TouchableOpacity>
 //           </View>
 //         </View>
@@ -3360,6 +3451,106 @@
 //     letterSpacing: 0.3,
 //   },
 //   required: { color: COLORS.danger },
+
+//   // ── Incomplete Form Modal ──────────────────────────────────────────────
+//   incompleteModalOverlay: {
+//     flex: 1,
+//     backgroundColor: "rgba(0,0,0,0.75)",
+//     justifyContent: "center",
+//     alignItems: "center",
+//     paddingHorizontal: 28,
+//   },
+//   incompleteModalCard: {
+//     width: "100%",
+//     maxWidth: 340,
+//     backgroundColor: COLORS.card,
+//     borderRadius: 20,
+//     paddingTop: 0,
+//     paddingBottom: 24,
+//     paddingHorizontal: 22,
+//     borderWidth: 1,
+//     borderColor: COLORS.cardBorder,
+//     overflow: "hidden",
+//     shadowColor: "#000",
+//     shadowOffset: { width: 0, height: 12 },
+//     shadowOpacity: 0.45,
+//     shadowRadius: 24,
+//     elevation: 16,
+//   },
+//   incompleteModalAccent: {
+//     height: 4,
+//     backgroundColor: COLORS.danger,
+//     marginBottom: 22,
+//   },
+//   incompleteIconWrap: {
+//     width: 56,
+//     height: 56,
+//     borderRadius: 28,
+//     backgroundColor: COLORS.dangerBg,
+//     alignItems: "center",
+//     justifyContent: "center",
+//     alignSelf: "center",
+//     marginBottom: 16,
+//   },
+//   incompleteModalTitle: {
+//     color: COLORS.text,
+//     fontSize: 18,
+//     fontWeight: "800",
+//     textAlign: "center",
+//     marginBottom: 8,
+//   },
+//   incompleteModalSubtitle: {
+//     color: COLORS.textSecondary,
+//     fontSize: 13,
+//     lineHeight: 19,
+//     textAlign: "center",
+//     marginBottom: 18,
+//   },
+//   incompleteErrorList: {
+//     backgroundColor: RAISED_BG,
+//     borderRadius: 12,
+//     paddingVertical: 12,
+//     paddingHorizontal: 14,
+//     marginBottom: 22,
+//     borderWidth: 1,
+//     borderColor: RAISED_BORDER,
+//     gap: 10,
+//   },
+//   incompleteErrorRow: {
+//     flexDirection: "row",
+//     alignItems: "flex-start",
+//   },
+//   incompleteErrorDot: {
+//     width: 6,
+//     height: 6,
+//     borderRadius: 3,
+//     backgroundColor: COLORS.danger,
+//     marginTop: 6,
+//     marginRight: 10,
+//   },
+//   incompleteErrorText: {
+//     flex: 1,
+//     color: COLORS.text,
+//     fontSize: 13,
+//     lineHeight: 18,
+//     fontWeight: "500",
+//   },
+//   incompleteModalButton: {
+//     height: 46,
+//     borderRadius: 12,
+//     overflow: "hidden",
+//   },
+//   incompleteModalButtonGradient: {
+//     flex: 1,
+//     alignItems: "center",
+//     justifyContent: "center",
+//   },
+//   incompleteModalButtonText: {
+//     color: "#FFFFFF",
+//     fontSize: 15,
+//     fontWeight: "800",
+//     letterSpacing: 0.3,
+//   },
 // });
 
 import React, {
@@ -3388,6 +3579,7 @@ import {
   Pressable,
   UIManager,
   findNodeHandle,
+  Keyboard,
 } from "react-native";
 import {
   useFocusEffect,
@@ -3425,10 +3617,11 @@ import {
   ChevronRight,
   X,
   AlertCircle,
+  Briefcase,
+  FileText,
+  Layers,
 } from "lucide-react-native";
-import { Keyboard } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { RatesConfig } from "../utils/rateCalculator";
 
 const { width } = Dimensions.get("window");
 
@@ -3438,50 +3631,47 @@ const DEFAULT_LOCATION = {
   label: "Sydney, NSW, Australia",
 };
 
-// ─── Theme ─────────────────────────────────────────────────────────────────
+// ─── Theme Palette (Teal & Lime Dark Modern) ─────────────────────────────────
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryDark: "#017A70",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#070B0A",
+  surface: "#0F1614",
+  card: "#141E1C",
+  cardBorder: "rgba(8, 127, 114, 0.22)",
+
+  // Brand Colors
+  teal: "#087F72",
+  tealDark: "#055950",
+  tealGlow: "rgba(8, 127, 114, 0.25)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166, 190, 78, 0.20)",
+
+  // Neutral High Contrast Text
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
-  success: "#34C88A",
-  danger: "#F87171",
-  dangerBg: "rgba(248,88,88,0.12)",
-  warning: "#F5A623",
-  warningBg: "rgba(245,166,35,0.08)",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  textSecondary: "#A3B8B4",
+  textMuted: "#607571",
+
+  // Functional Colors
+  danger: "#FF5252",
+  dangerBg: "rgba(255, 82, 82, 0.12)",
+  warning: "#FFB300",
 };
 
-// Text color to use on top of the bright primary teal (buttons, selected
-// pills, badges) — dark text reads far better on #00A99D than white does.
-const ON_PRIMARY = COLORS.background;
+const ON_PRIMARY = "#FFFFFF";
+const ON_LIME = "#070B0A";
+const RAISED_BG = "rgba(255, 255, 255, 0.04)";
+const RAISED_BORDER = "rgba(255, 255, 255, 0.10)";
 
-// A subtle "raised" surface used for inputs/chips that sit on top of a
-// COLORS.card panel, so they read as distinct without introducing new hues.
-const RAISED_BG = "rgba(255,255,255,0.06)";
-const RAISED_BORDER = "rgba(255,255,255,0.14)";
-
-// Back-compat aliases so the rest of the component (and the styles below)
-// can keep using short, semantic names while staying tied to COLORS.
 const BRAND_BG = COLORS.background;
 const CARD_BG = COLORS.card;
 const CHIP_DARK = RAISED_BG;
-const ACCENT_TEAL = COLORS.primary;
+const ACCENT_TEAL = COLORS.teal;
+const ACCENT_LIME = COLORS.lime;
 const TEXT_PRIMARY = COLORS.text;
 const TEXT_MUTED = COLORS.textSecondary;
 const ERROR_RED = COLORS.danger;
 const BORDER_COLOR = COLORS.cardBorder;
 const MAX_DESCRIPTION_LENGTH = 500;
 
-// Number of columns to render in the calendar day-grid.
 const CAL_COLUMNS = 7;
 const CAL_CELL_WIDTH_PERCENT = 100 / CAL_COLUMNS;
 
@@ -3545,78 +3735,25 @@ interface JobTask {
   title: string;
 }
 
-// ─── Job type / category options ───────────────────────────────────────────
-// NOTE: the first entry (value: "") is a placeholder only — it is filtered
-// out of the selection modal (see categoryOptions.filter(...) below) but
-// kept here so the array shape matches what the payload/backend expects.
 const JOB_TYPE_OPTIONS = [
   { value: "", label: "Select type" },
-  {
-    label: "Crowd Controller",
-    value: "Crowd Controller",
-  },
-  {
-    label: "Static Security Officer",
-    value: "Static Security Officer",
-  },
-  {
-    label: "Patrol Staff",
-    value: "Patrol Staff",
-  },
-  // {
-  //   label: "Concierge/Front of House Guard",
-  //   value: "Concierge/Front of House Guard",
-  // },
+  { label: "Crowd Controller", value: "Crowd Controller" },
+  { label: "Static Security Officer", value: "Static Security Officer" },
+  { label: "Patrol Staff", value: "Patrol Staff" },
   {
     label: "Security Officer - Monitoring/Control Room",
     value: "Security Officer - Monitoring/Control Room",
   },
-  // {
-  //   label: "Security Staff with a Trained Security Dog",
-  //   value: "Security Staff with a Trained Security Dog",
-  // },
-  // {
-  //   label: "Armed Security Officer (Cash-in-Transit / Low-complexity)",
-  //   value: "Armed Security Officer (Cash-in-Transit / Low-complexity)",
-  // },
-  {
-    label: "Control Room Operator",
-    value: "Control Room Operator",
-  },
-  {
-    label: "Event/Venue Supervisor",
-    value: "Event/Venue Supervisor",
-  },
-  // {
-  //   label: "Aviation/Maritime Security Protection Officer",
-  //   value: "Aviation/Maritime Security Protection Officer",
-  // },
+  { label: "Control Room Operator", value: "Control Room Operator" },
+  { label: "Event/Venue Supervisor", value: "Event/Venue Supervisor" },
   {
     label: "Senior Security Supervisor / Shift Supervisor",
     value: "Senior Security Supervisor / Shift Supervisor",
   },
-  // {
-  //   label: "Mobile Patrol Inspector / Fleet Coordinator",
-  //   value: "Mobile Patrol Inspector / Fleet Coordinator",
-  // },
-  // {
-  //   label: "Control Room Shift Manager",
-  //   value: "Control Room Shift Manager",
-  // },
-  // {
-  //   label: "Security Operations Manager",
-  //   value: "Security Operations Manager",
-  // },
-  // { label: "Regional Contract Manager", value: "Regional Contract Manager" },
-  // {
-  //   label: "Chief Security Instructor / Compliance Auditor",
-  //   value: "Chief Security Instructor / Compliance Auditor",
-  // },
   { label: "Others", value: "others" },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
 const isSameDay = (a: Date, b: Date) =>
   a &&
   b &&
@@ -3673,7 +3810,7 @@ const combineDateAndTime = (anchorDate: Date, timePicker: Date): Date => {
       ? timePicker
       : new Date();
 
-  const result = new Date(
+  return new Date(
     anchor.getFullYear(),
     anchor.getMonth(),
     anchor.getDate(),
@@ -3682,7 +3819,6 @@ const combineDateAndTime = (anchorDate: Date, timePicker: Date): Date => {
     0,
     0,
   );
-  return result;
 };
 
 const autoAssignGuards = (startTime: Date, endTime?: Date): string => {
@@ -3769,7 +3905,6 @@ const makeDefaultShift = (anchorDate?: Date): Shift => {
     const id = `shift-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     return { id, startTime, endTime, guardsCount: "1" };
   } catch (error) {
-    console.error("Error creating default shift:", error);
     const now = new Date();
     return {
       id: `error-${Date.now()}`,
@@ -3813,23 +3948,8 @@ class ScheduleErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <View
-          style={{
-            padding: 16,
-            backgroundColor: CARD_BG,
-            borderRadius: 12,
-            margin: 16,
-            borderWidth: 1,
-            borderColor: COLORS.cardBorder,
-          }}
-        >
-          <Text
-            style={{
-              color: COLORS.danger,
-              fontWeight: "700",
-              marginBottom: 12,
-            }}
-          >
+        <View style={styles.errorBoundaryCard}>
+          <Text style={styles.errorBoundaryTitle}>
             Schedule layout issue detected. Tap Reset to restore stability.
           </Text>
           <TouchableOpacity
@@ -3837,17 +3957,9 @@ class ScheduleErrorBoundary extends React.Component<
               this.setState({ hasError: false });
               this.props.onReset();
             }}
-            style={{
-              paddingVertical: 12,
-              paddingHorizontal: 16,
-              borderRadius: 12,
-              backgroundColor: COLORS.primary,
-              alignSelf: "flex-start",
-            }}
+            style={styles.errorResetButton}
           >
-            <Text style={{ color: ON_PRIMARY, fontWeight: "700" }}>
-              Reset Schedule
-            </Text>
+            <Text style={styles.errorResetText}>Reset Schedule</Text>
           </TouchableOpacity>
         </View>
       );
@@ -3855,6 +3967,7 @@ class ScheduleErrorBoundary extends React.Component<
     return this.props.children;
   }
 }
+
 type CreateJobRouteParams = {
   isEdit?: boolean;
   jobData?: any;
@@ -3889,28 +4002,21 @@ export default function CreateJobScreen() {
   const [autocompleteQuery, setAutocompleteQuery] = useState("");
   const [suggestions, setSuggestions] = useState<PlacePrediction[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
-  // After picking a suggestion we write the full address into autocompleteQuery.
-  // This ref skips the next Places fetch so the suggestion list does not reopen.
   const suppressAutocompleteRef = useRef(false);
   const [locationStateCode, setLocationStateCode] = useState<string>("");
 
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>("single");
   const [multiDayMode, setMultiDayMode] = useState<MultiDayMode>("individual");
 
-  const [singleDaySchedule, setSingleDaySchedule] = useState<DaySchedule>(
-    () => {
-      const today = new Date();
-      return makeDaySchedule(today);
-    },
+  const [singleDaySchedule, setSingleDaySchedule] = useState<DaySchedule>(() =>
+    makeDaySchedule(new Date()),
   );
-
   const [selectedJobLevel, setSelectedJobLevel] = useState<string | null>(null);
   const [rangeFrom, setRangeFrom] = useState<Date>(new Date());
   const [rangeTo, setRangeTo] = useState<Date>(new Date());
-  const [rangeSchedules, setRangeSchedules] = useState<DaySchedule[]>(() => {
-    const today = new Date();
-    return [makeDaySchedule(today)];
-  });
+  const [rangeSchedules, setRangeSchedules] = useState<DaySchedule[]>(() => [
+    makeDaySchedule(new Date()),
+  ]);
   const [individualDates, setIndividualDates] = useState<Date[]>([]);
   const [individualSchedules, setIndividualSchedules] = useState<DaySchedule[]>(
     [],
@@ -3992,7 +4098,6 @@ export default function CreateJobScreen() {
     if (mode === "range") {
       setIndividualDates([]);
       setIndividualSchedules([]);
-
       if (rangeSchedules.length === 0) {
         const today = new Date();
         setRangeFrom(today);
@@ -4001,7 +4106,6 @@ export default function CreateJobScreen() {
       }
     } else if (mode === "individual") {
       setRangeSchedules([]);
-
       if (individualSchedules.length === 0) {
         const today = new Date();
         setIndividualDates([today]);
@@ -4028,20 +4132,11 @@ export default function CreateJobScreen() {
       label: "Working With Children Check Required?",
       value: "working_with_children",
     },
-    // { label: "MSIC Card Required?", value: "msic_card" },
-    {
-      label: "Control Room License Required?",
-      value: "control_room_license",
-    },
+    { label: "Control Room License Required?", value: "control_room_license" },
     { label: "RSA Certificate Required?", value: "rsa_certificate" },
   ];
 
-  // Job type / category options — sourced from JOB_TYPE_OPTIONS above.
   const categoryOptions = JOB_TYPE_OPTIONS;
-
-  // The "Select type" placeholder (value: "") is only meaningful for a native
-  // <select>. It's excluded from the tappable bottom-sheet list so users
-  // don't see a blank, unselectable row.
   const selectableCategoryOptions = categoryOptions.filter(
     (opt) => opt.value !== "",
   );
@@ -4122,12 +4217,10 @@ export default function CreateJobScreen() {
   }, [mapReady]);
 
   const route = useRoute();
-  const { isEdit = false, jobData: editData } = (route.params ||
-    {}) as CreateJobRouteParams;
+  const { isEdit = false } = (route.params || {}) as CreateJobRouteParams;
 
   const resetForm = useCallback(() => {
     const today = new Date();
-
     setForm({
       category: "",
       documents: [],
@@ -4136,32 +4229,26 @@ export default function CreateJobScreen() {
       lng: DEFAULT_LOCATION.lng,
       description: "",
     });
-
     setOtherCategory("");
     setOtherDocument("");
     setUploadedFilePaths([]);
     setSelectedFiles([]);
     setTasks([]);
     setErrors({});
-
     setScheduleMode("single");
     setMultiDayMode("individual");
-
     setSingleDaySchedule(makeDaySchedule(today));
     setRangeFrom(today);
     setRangeTo(today);
     setRangeSchedules([makeDaySchedule(today)]);
     setIndividualDates([]);
     setIndividualSchedules([]);
-
     setMasterStartTime(null);
     setMasterEndTime(null);
     setMasterGuards("");
     setApplyToAll(false);
-
     setAutocompleteQuery("");
     setSuggestions([]);
-
     setLocationStateCode("");
     setStateMatch(null);
     setUserAllowedStates([]);
@@ -4169,14 +4256,11 @@ export default function CreateJobScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!isEdit) {
-        resetForm();
-      }
+      if (!isEdit) resetForm();
     }, [isEdit, resetForm]),
   );
 
   useEffect(() => {
-    // Skip one cycle after a suggestion is chosen (query was set programmatically)
     if (suppressAutocompleteRef.current) {
       suppressAutocompleteRef.current = false;
       setSuggestions([]);
@@ -4191,26 +4275,18 @@ export default function CreateJobScreen() {
 
     const timeout = setTimeout(async () => {
       setLoadingSuggestions(true);
-
       try {
-        const url =
-          `https://maps.googleapis.com/maps/api/place/autocomplete/json` +
-          `?input=${encodeURIComponent(autocompleteQuery)}` +
-          `&components=country:au` +
-          `&language=en` +
-          `&key=${GOOGLE_PLACES_KEY}`;
-
+        const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(
+          autocompleteQuery,
+        )}&components=country:au&language=en&key=${GOOGLE_PLACES_KEY}`;
         const res = await fetch(url);
         const json = await res.json();
-
         if (json.status === "OK") {
           setSuggestions(json.predictions || []);
         } else {
-          console.warn("Places status:", json.status, json.error_message);
           setSuggestions([]);
         }
       } catch (err) {
-        console.error("Autocomplete error:", err);
         setSuggestions([]);
       } finally {
         setLoadingSuggestions(false);
@@ -4221,18 +4297,15 @@ export default function CreateJobScreen() {
   }, [autocompleteQuery]);
 
   const selectSuggestion = async (prediction: PlacePrediction) => {
-    // Close list immediately
     setSuggestions([]);
     setLoadingSuggestions(false);
     setErrors((prev) => ({ ...prev, location: undefined }));
 
-    // Show chosen text right away without reopening suggestions
     suppressAutocompleteRef.current = true;
     setAutocompleteQuery(prediction.description);
 
     try {
       const url = `https://maps.googleapis.com/maps/api/place/details/json?place_id=${prediction.place_id}&fields=geometry,address_components,formatted_address&key=${GOOGLE_PLACES_KEY}`;
-
       const res = await fetch(url);
       const json = await res.json();
 
@@ -4240,29 +4313,19 @@ export default function CreateJobScreen() {
         const { lat, lng } = json.result.geometry.location;
         const address = json.result.formatted_address || prediction.description;
 
-        // Update to formatted address — suppress so list stays closed
         suppressAutocompleteRef.current = true;
         setAutocompleteQuery(address);
 
         let stateCode = "";
         const components = json.result.address_components || [];
-
         const stateComponent = components.find((c: any) =>
           c.types.includes("administrative_area_level_1"),
         );
 
-        if (stateComponent) {
-          stateCode = stateComponent.short_name.toLowerCase();
-        }
-
+        if (stateComponent) stateCode = stateComponent.short_name.toLowerCase();
         setLocationStateCode(stateCode);
 
-        setForm((prev) => ({
-          ...prev,
-          location: address,
-          lat,
-          lng,
-        }));
+        setForm((prev) => ({ ...prev, location: address, lat, lng }));
 
         if (mapReady && mapRef.current) {
           mapRef.current.animateToRegion(
@@ -4276,10 +4339,8 @@ export default function CreateJobScreen() {
           );
         }
 
-        if (stateCode) {
-          await callCheckState(stateCode);
-        } else {
-          console.warn("Could not extract state from address");
+        if (stateCode) await callCheckState(stateCode);
+        else {
           setStateMatch(null);
           setUserAllowedStates([]);
         }
@@ -4292,25 +4353,21 @@ export default function CreateJobScreen() {
   const callCheckState = async (state: string) => {
     try {
       const token = await getAuthToken();
-
-      const payload = { state };
-
-      console.log("Sending payload to check-state:", payload);
-
-      const res = await axios.post(`${BASE_URL}/check-state`, payload, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
+      const res = await axios.post(
+        `${BASE_URL}/check-state`,
+        { state },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
         },
-      });
-      console.log("check-state response:", res.data);
-      const match = !!res.data?.state_match;
-      setStateMatch(match);
+      );
+      setStateMatch(!!res.data?.state_match);
       setUserAllowedStates(
         Array.isArray(res.data?.user_states) ? res.data.user_states : [],
       );
     } catch (error) {
-      console.error("check-state API error:", error);
       setStateMatch(null);
       setUserAllowedStates([]);
     }
@@ -4596,12 +4653,13 @@ export default function CreateJobScreen() {
     if (mode === "master") {
       if (field === "startTime") setMasterStartTime(selectedDate);
       else setMasterEndTime(selectedDate);
-      if (applyToAll)
+      if (applyToAll) {
         applyMasterToAll(
           field === "startTime" ? selectedDate : masterStartTime,
           field === "endTime" ? selectedDate : masterEndTime,
           masterGuards,
         );
+      }
       setPickerTarget(null);
       return;
     }
@@ -4620,7 +4678,6 @@ export default function CreateJobScreen() {
     }
 
     const isSingle = mode === "single";
-
     let dayAnchorDate: Date;
     let currentShift: Shift | undefined;
 
@@ -4656,8 +4713,6 @@ export default function CreateJobScreen() {
 
     const hours = shiftDurationHours(newStart, newEnd);
 
-    // ── SPLIT LOGIC (skipped entirely when the job's state doesn't match
-    // the user's allowed states — any shift length is then accepted as-is) ──
     if (canSplitShifts() && field === "endTime" && hours > 13) {
       const splits = splitShift(newStart, newEnd);
       const newShifts: Shift[] = splits.map((s) => ({
@@ -4669,12 +4724,11 @@ export default function CreateJobScreen() {
 
       Toast.show({
         type: "info",
-        text1: "Shift Split",
-        text2: `Long shift (${hours.toFixed(1)}h) split into ${
+        text1: "Shift Split Automatically",
+        text2: `Shift duration (${hours.toFixed(1)}h) split into ${
           splits.length
-        } parts`,
+        } parts.`,
         position: "bottom",
-        visibilityTime: 2500,
       });
 
       if (isSingle) {
@@ -4706,10 +4760,8 @@ export default function CreateJobScreen() {
       } else {
         const setFn =
           mode === "individual" ? setIndividualSchedules : setRangeSchedules;
-
         setFn((prev: DaySchedule[]) => {
           if (!prev || !prev[dayIndex]) return prev;
-
           const newList: DaySchedule[] = prev.map((item) => ({
             ...item,
             date: new Date(item.date),
@@ -4766,14 +4818,13 @@ export default function CreateJobScreen() {
       if (Platform.OS === "android") setPickerTarget(null);
       return;
     }
-
     setPickerValue(selectedDate);
-
     if (Platform.OS === "android") {
       setPickerVisible(false);
       applyTimeChange(selectedDate);
     }
   };
+
   const buildCalendarDays = (month: Date): (Date | null)[] => {
     const year = month.getFullYear();
     const m = month.getMonth();
@@ -4791,30 +4842,18 @@ export default function CreateJobScreen() {
   );
 
   const isDaySelected = (d: Date) => {
-    if (calendarTarget === "single") {
+    if (calendarTarget === "single")
       return isSameDay(d, singleDaySchedule.date);
-    }
-
-    if (calendarTarget === "rangeFrom") {
-      return isSameDay(d, rangeFrom);
-    }
-
-    if (calendarTarget === "rangeTo") {
-      return isSameDay(d, rangeTo);
-    }
-
-    if (calendarTarget === "individual") {
+    if (calendarTarget === "rangeFrom") return isSameDay(d, rangeFrom);
+    if (calendarTarget === "rangeTo") return isSameDay(d, rangeTo);
+    if (calendarTarget === "individual")
       return individualDates.some((date) => isSameDay(date, d));
-    }
-
     return false;
   };
 
   const isDayInRange = (d: Date) => {
-    if (calendarTarget !== "rangeFrom" && calendarTarget !== "rangeTo") {
+    if (calendarTarget !== "rangeFrom" && calendarTarget !== "rangeTo")
       return false;
-    }
-
     const from = new Date(
       rangeFrom.getFullYear(),
       rangeFrom.getMonth(),
@@ -4826,7 +4865,6 @@ export default function CreateJobScreen() {
       rangeTo.getDate(),
     );
     const current = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
     return current >= from && current <= to;
   };
 
@@ -4902,14 +4940,10 @@ export default function CreateJobScreen() {
 
   const handleUpload = async () => {
     try {
-      const [file] = await pick({
-        type: [types.images, types.pdf],
-      });
-
+      const [file] = await pick({ type: [types.images, types.pdf] });
       if (!file) return;
 
       setUploading(true);
-
       let fileToUpload = file;
 
       if (file.type?.startsWith("image/")) {
@@ -4922,7 +4956,6 @@ export default function CreateJobScreen() {
             75,
             0,
           );
-
           fileToUpload = {
             ...file,
             uri: resized.uri,
@@ -4940,7 +4973,6 @@ export default function CreateJobScreen() {
       if (fp) {
         setSelectedFiles([file]);
         setUploadedFilePaths([fp]);
-
         Toast.show({
           type: "success",
           text1: "File Uploaded",
@@ -4950,7 +4982,6 @@ export default function CreateJobScreen() {
       }
     } catch (err: any) {
       if (isCancel(err)) return;
-
       Toast.show({
         type: "error",
         text1: "Upload Failed",
@@ -4994,19 +5025,14 @@ export default function CreateJobScreen() {
 
     if (canSplitShifts()) {
       let hasInvalidShift = false;
-
       activeSchedules.forEach((day) => {
         if (!day?.shifts || day.shifts.length === 0) return;
-
         day.shifts.forEach((shift) => {
           const hours = shiftDurationHours(
             safeDate(shift.startTime),
             safeDate(shift.endTime),
           );
-
-          if (hours < 4) {
-            hasInvalidShift = true;
-          }
+          if (hours < 4) hasInvalidShift = true;
         });
       });
 
@@ -5073,22 +5099,26 @@ export default function CreateJobScreen() {
         d.getHours(),
       )}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 
+    const JOB_REGION = "metro";
     const shiftsPayload = normalizedShifts.map((s) => ({
       start_time: formatApiDateTime(safeDate(s.startTime)),
       end_time: formatApiDateTime(safeDate(s.endTime)),
       number_of_guards: Number(s.guardsCount || 1),
+      region: JOB_REGION,
     }));
 
     setCalculatingQuote(true);
     try {
       const token = await getAuthToken();
+      const calcPayload = {
+        region: JOB_REGION,
+        shifts: shiftsPayload,
+        state: locationStateCode || "",
+      };
 
       const res = await axios.post(
         `${BASE_URL}/calculate-job-amount`,
-        {
-          shifts: shiftsPayload,
-          state: locationStateCode || "",
-        },
+        calcPayload,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -5133,16 +5163,11 @@ export default function CreateJobScreen() {
             endTime: t.endTime,
           })),
         } as any,
-        estimate: {
-          minPrice,
-          maxPrice,
-          isSegmented,
-        },
+        estimate: { minPrice, maxPrice, isSegmented },
         uploadedFileUrls: uploadedFilePaths,
         selectedDocuments: documentTypes,
       } as any);
     } catch (err: any) {
-      console.error("calculate-job-amount error:", err);
       const msg =
         err?.response?.data?.message ||
         err.message ||
@@ -5153,15 +5178,14 @@ export default function CreateJobScreen() {
     }
   };
 
-  // e.g. 5.75 (22:15 → 04:00) → "5h 45 minutes"
   const formatManHoursLabel = (hours: number): string => {
     if (!hours || hours <= 0) return "0h";
     const totalMinutes = Math.round(hours * 60);
     const h = Math.floor(totalMinutes / 60);
     const m = totalMinutes % 60;
-    if (h === 0) return `${m} minute${m === 1 ? "" : "s"}`;
-    if (m === 0) return `${h}h`;
-    return `${h}h ${m} minute${m === 1 ? "" : "s"}`;
+    if (h === 0) return `${m} min`;
+    if (m === 0) return `${h} hrs`;
+    return `${h} hrs ${m} mins`;
   };
 
   useEffect(() => {
@@ -5176,7 +5200,6 @@ export default function CreateJobScreen() {
 
   const calculateJobLevel = (title: string): number => {
     if (!title) return 1;
-
     const t = title.toLowerCase();
 
     if (
@@ -5187,7 +5210,6 @@ export default function CreateJobScreen() {
     ) {
       return 5;
     }
-
     if (
       t.includes("senior security") ||
       t.includes("shift supervisor") ||
@@ -5197,7 +5219,6 @@ export default function CreateJobScreen() {
     ) {
       return 4;
     }
-
     if (
       t.includes("control room operator") ||
       t.includes("venue supervisor") ||
@@ -5206,7 +5227,6 @@ export default function CreateJobScreen() {
     ) {
       return 3;
     }
-
     if (
       t.includes("monitoring") ||
       t.includes("control room (basic)") ||
@@ -5217,16 +5237,14 @@ export default function CreateJobScreen() {
     ) {
       return 2;
     }
-
     return 1;
   };
+
   const handleGoBack = () => {
-    if (navigation.canGoBack()) {
-      navigation.goBack();
-    } else {
-      navigation.navigate("MainTabs" as never);
-    }
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.navigate("MainTabs" as never);
   };
+
   const toggleDocument = (docValue: string) => {
     setForm((prev) => {
       const updated = prev.documents.includes(docValue)
@@ -5272,36 +5290,39 @@ export default function CreateJobScreen() {
           style={styles.timePickerButton}
           onPress={() => openTimePicker(mode, dayIdx, sIdx, "startTime")}
         >
-          <Clock size={16} color={ACCENT_TEAL} />
+          <Clock size={15} color={ACCENT_TEAL} />
           <Text style={styles.timePickerText}>
             {formatTime(shift.startTime)}
           </Text>
         </TouchableOpacity>
 
-        <Text style={{ color: TEXT_MUTED }}>to</Text>
+        <Text style={styles.timeSeparatorText}>→</Text>
 
         <TouchableOpacity
           style={styles.timePickerButton}
           onPress={() => openTimePicker(mode, dayIdx, sIdx, "endTime")}
         >
-          <Clock size={16} color={ACCENT_TEAL} />
+          <Clock size={15} color={ACCENT_TEAL} />
           <Text style={styles.timePickerText}>{formatTime(shift.endTime)}</Text>
         </TouchableOpacity>
 
-        <TextInput
-          style={styles.guardsInput}
-          keyboardType="number-pad"
-          value={shift.guardsCount || "1"}
-          onChangeText={(val) => {
-            if (!/^\d*$/.test(val)) return;
-            if (mode === "single") updateSingleShift(sIdx, "guardsCount", val);
-            else if (mode === "individual")
-              updateIndividualShift(dayIdx, sIdx, "guardsCount", val);
-            else updateRangeShift(dayIdx, sIdx, "guardsCount", val);
-          }}
-          placeholder="1"
-          placeholderTextColor={TEXT_MUTED}
-        />
+        <View style={styles.guardsInputWrapper}>
+          <TextInput
+            style={styles.guardsInput}
+            keyboardType="number-pad"
+            value={shift.guardsCount || "1"}
+            onChangeText={(val) => {
+              if (!/^\d*$/.test(val)) return;
+              if (mode === "single")
+                updateSingleShift(sIdx, "guardsCount", val);
+              else if (mode === "individual")
+                updateIndividualShift(dayIdx, sIdx, "guardsCount", val);
+              else updateRangeShift(dayIdx, sIdx, "guardsCount", val);
+            }}
+            placeholder="1"
+            placeholderTextColor={TEXT_MUTED}
+          />
+        </View>
 
         <TouchableOpacity
           onPress={() => {
@@ -5321,9 +5342,10 @@ export default function CreateJobScreen() {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor={BRAND_BG} />
 
+      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={handleGoBack} style={styles.backButton}>
-          <ArrowLeft size={22} color={COLORS.text} />
+          <ArrowLeft size={20} color={COLORS.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Create New Job</Text>
         <View style={{ width: 40 }} />
@@ -5344,13 +5366,16 @@ export default function CreateJobScreen() {
           onScroll={(e) => {
             scrollOffsetY.current = e.nativeEvent.contentOffset.y;
           }}
-          contentContainerStyle={{ paddingBottom: 100 }}
+          contentContainerStyle={{ paddingBottom: 120 }}
         >
-          {/* Job Location */}
+          {/* Job Location Card */}
           <View style={styles.sectionCard}>
-            <Text style={styles.inputLabel}>
-              Job Location <Text style={styles.required}>*</Text>
-            </Text>
+            <View style={styles.sectionCardHeader}>
+              <MapPin size={18} color={ACCENT_TEAL} />
+              <Text style={styles.inputLabel}>
+                Job Location <Text style={styles.required}>*</Text>
+              </Text>
+            </View>
 
             <View
               style={[
@@ -5358,8 +5383,7 @@ export default function CreateJobScreen() {
                 errors.location && styles.inputErrorBorder,
               ]}
             >
-              <Search size={16} color={TEXT_MUTED} style={{ marginRight: 5 }} />
-
+              <Search size={16} color={TEXT_MUTED} style={{ marginRight: 8 }} />
               <TextInput
                 style={styles.searchBarInput}
                 placeholder="Search job site address..."
@@ -5367,8 +5391,6 @@ export default function CreateJobScreen() {
                 value={autocompleteQuery}
                 onChangeText={(text) => {
                   setAutocompleteQuery(text);
-                  // Editing / clearing via keyboard — drop previous selection
-                  // so the value doesn't snap back to form.location
                   if (form.location) {
                     setForm((prev) => ({
                       ...prev,
@@ -5382,7 +5404,6 @@ export default function CreateJobScreen() {
                   }
                 }}
               />
-
               {!!autocompleteQuery && (
                 <TouchableOpacity
                   onPress={() => {
@@ -5417,18 +5438,19 @@ export default function CreateJobScreen() {
               <TouchableOpacity
                 key={item.place_id}
                 style={styles.suggestionRow}
-                onPressIn={() => selectSuggestion(item)} // Changed from onPress to onPressIn
+                onPressIn={() => selectSuggestion(item)}
               >
                 <MapPin
                   size={16}
-                  color={TEXT_MUTED}
+                  color={ACCENT_TEAL}
                   style={{ marginRight: 8 }}
                 />
-                <Text style={{ color: COLORS.text, flex: 1 }}>
+                <Text style={{ color: COLORS.text, flex: 1, fontSize: 13 }}>
                   {item.description}
                 </Text>
               </TouchableOpacity>
             ))}
+
             <View style={styles.mapFrame}>
               <MapView
                 ref={mapRef}
@@ -5448,10 +5470,13 @@ export default function CreateJobScreen() {
             </View>
           </View>
 
-          {/* Shift Schedule */}
+          {/* Shift Schedule Card */}
           <ScheduleErrorBoundary onReset={resetSchedule}>
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Shift Timing</Text>
+              <View style={styles.sectionCardHeader}>
+                <Clock size={18} color={ACCENT_TEAL} />
+                <Text style={styles.sectionTitle}>Shift Timing</Text>
+              </View>
 
               <View style={styles.modeTabsRow}>
                 <TouchableOpacity
@@ -5502,19 +5527,30 @@ export default function CreateJobScreen() {
                       color={ACCENT_TEAL}
                       style={{ marginRight: 8 }}
                     />
-                    <Text style={{ color: COLORS.text, fontSize: 11 }}>
+                    <Text
+                      style={{
+                        color: COLORS.text,
+                        fontSize: 13,
+                        fontWeight: "600",
+                      }}
+                    >
                       Date: {formatDate(singleDaySchedule.date)}
                     </Text>
                   </TouchableOpacity>
 
                   <View style={styles.shiftHeaderRow}>
-                    <Text style={[styles.shiftHeaderTxt, { flex: 2 }]}>
-                      Start → End
+                    <Text style={[styles.shiftHeaderTxt, { flex: 2.2 }]}>
+                      Time Range
                     </Text>
-                    <Text style={[styles.shiftHeaderTxt, { width: 56 }]}>
+                    <Text
+                      style={[
+                        styles.shiftHeaderTxt,
+                        { width: 55, textAlign: "center" },
+                      ]}
+                    >
                       Guards
                     </Text>
-                    <View style={{ width: 90 }} />
+                    <View style={{ width: 32 }} />
                   </View>
 
                   {singleDaySchedule.shifts?.map((shift, sIdx) =>
@@ -5525,16 +5561,8 @@ export default function CreateJobScreen() {
                     style={styles.addShiftRowBtn}
                     onPress={addSingleShift}
                   >
-                    <Plus size={16} color={ACCENT_TEAL} />
-                    <Text
-                      style={{
-                        color: ACCENT_TEAL,
-                        marginLeft: 6,
-                        fontWeight: "600",
-                      }}
-                    >
-                      Add Shift
-                    </Text>
+                    <Plus size={16} color={ACCENT_LIME} />
+                    <Text style={styles.addShiftText}>Add Shift</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -5579,7 +5607,7 @@ export default function CreateJobScreen() {
                     <View
                       style={{
                         flexDirection: "row",
-                        gap: 12,
+                        gap: 10,
                         marginBottom: 12,
                       }}
                     >
@@ -5591,7 +5619,13 @@ export default function CreateJobScreen() {
                         }}
                       >
                         <Calendar size={16} color={ACCENT_TEAL} />
-                        <Text style={{ color: COLORS.text, fontSize: 13 }}>
+                        <Text
+                          style={{
+                            color: COLORS.text,
+                            fontSize: 12,
+                            fontWeight: "600",
+                          }}
+                        >
                           From: {formatDate(rangeFrom)}
                         </Text>
                       </TouchableOpacity>
@@ -5603,7 +5637,13 @@ export default function CreateJobScreen() {
                         }}
                       >
                         <Calendar size={16} color={ACCENT_TEAL} />
-                        <Text style={{ color: COLORS.text, fontSize: 13 }}>
+                        <Text
+                          style={{
+                            color: COLORS.text,
+                            fontSize: 12,
+                            fontWeight: "600",
+                          }}
+                        >
                           To: {formatDate(rangeTo)}
                         </Text>
                       </TouchableOpacity>
@@ -5613,22 +5653,23 @@ export default function CreateJobScreen() {
                       style={[styles.calendarTriggerBtn, { marginBottom: 14 }]}
                       onPress={openIndividualDatePicker}
                     >
-                      <Plus size={16} color={ACCENT_TEAL} />
+                      <Plus size={16} color={ACCENT_LIME} />
                       <Text
                         style={{
                           color: COLORS.text,
-                          fontSize: 11,
+                          fontSize: 12,
                           marginLeft: 6,
+                          fontWeight: "600",
                         }}
                       >
-                        Click Dates To Select/Deselect
+                        Click Dates To Select / Deselect
                       </Text>
                     </TouchableOpacity>
                   )}
 
                   <View style={styles.masterConfigContainer}>
                     <Text style={styles.masterConfigTitle}>
-                      FAST FILL: APPLIES AUTOMATICALLY TO ALL DATES
+                      FAST FILL: AUTOMATICALLY APPLIES TO ALL DATES
                     </Text>
 
                     <View style={styles.masterRow}>
@@ -5642,7 +5683,7 @@ export default function CreateJobScreen() {
                             applyToAll && styles.checkboxChecked,
                           ]}
                         >
-                          {applyToAll && <Check size={12} color={ON_PRIMARY} />}
+                          {applyToAll && <Check size={12} color={ON_LIME} />}
                         </View>
                       </TouchableOpacity>
 
@@ -5650,7 +5691,7 @@ export default function CreateJobScreen() {
                         style={styles.timePickerButtonFlex}
                         onPress={() => openMasterTimePicker("startTime")}
                       >
-                        <Text style={{ color: COLORS.text }}>
+                        <Text style={{ color: COLORS.text, fontSize: 12 }}>
                           {masterStartTime
                             ? formatTime(masterStartTime)
                             : "Start"}
@@ -5661,7 +5702,7 @@ export default function CreateJobScreen() {
                         style={styles.timePickerButtonFlex}
                         onPress={() => openMasterTimePicker("endTime")}
                       >
-                        <Text style={{ color: COLORS.text }}>
+                        <Text style={{ color: COLORS.text, fontSize: 12 }}>
                           {masterEndTime ? formatTime(masterEndTime) : "End"}
                         </Text>
                       </TouchableOpacity>
@@ -5699,16 +5740,8 @@ export default function CreateJobScreen() {
                             : addRangeShift(dIdx)
                         }
                       >
-                        <Plus size={14} color={ACCENT_TEAL} />
-                        <Text
-                          style={{
-                            color: ACCENT_TEAL,
-                            fontSize: 13,
-                            marginLeft: 4,
-                          }}
-                        >
-                          Add Shift
-                        </Text>
+                        <Plus size={14} color={ACCENT_LIME} />
+                        <Text style={styles.addShiftText}>Add Shift</Text>
                       </TouchableOpacity>
                     </View>
                   ))}
@@ -5717,29 +5750,38 @@ export default function CreateJobScreen() {
             </View>
           </ScheduleErrorBoundary>
 
-          {/* Hours Summary */}
+          {/* Hours Summary Badge Card */}
           <View style={styles.calculatedcard}>
             <View style={styles.quotationSummaryCard}>
               <View
                 style={{
                   flexDirection: "row",
                   justifyContent: "space-between",
+                  alignItems: "center",
                 }}
               >
-                <Text style={{ color: TEXT_MUTED, fontSize: 12 }}>
+                <Text
+                  style={{ color: TEXT_MUTED, fontSize: 13, fontWeight: "600" }}
+                >
                   Calculated Hours
                 </Text>
-                <Text style={{ color: COLORS.text, fontWeight: "700" }}>
-                  {formatManHoursLabel(totalManHours)}
-                </Text>
+                <View style={styles.hoursBadge}>
+                  <Text style={styles.hoursBadgeText}>
+                    {formatManHoursLabel(totalManHours)}
+                  </Text>
+                </View>
               </View>
             </View>
           </View>
-          {/* Category */}
+
+          {/* Category Selection Card */}
           <View style={styles.sectionCard}>
-            <Text style={styles.inputLabel}>
-              Job Category <Text style={styles.required}>*</Text>
-            </Text>
+            <View style={styles.sectionCardHeader}>
+              <Briefcase size={18} color={ACCENT_TEAL} />
+              <Text style={styles.inputLabel}>
+                Job Category <Text style={styles.required}>*</Text>
+              </Text>
+            </View>
 
             <TouchableOpacity
               style={[
@@ -5751,14 +5793,14 @@ export default function CreateJobScreen() {
               <Text
                 style={{
                   color: form.category ? COLORS.text : TEXT_MUTED,
-                  fontSize: 12,
+                  fontSize: 13,
                   flex: 1,
                 }}
               >
                 {form.category
                   ? categoryOptions.find((o) => o.value === form.category)
                       ?.label || "Others"
-                  : "Select Category"}
+                  : "Select Job Category"}
               </Text>
               <ChevronDown size={18} color={ACCENT_TEAL} />
             </TouchableOpacity>
@@ -5778,11 +5820,15 @@ export default function CreateJobScreen() {
             )}
           </View>
 
-          {/* Documents */}
+          {/* Required Documents Toggles */}
           <View style={styles.sectionCard}>
-            <Text style={styles.inputLabel}>
-              Select Required Documents (if applicable)
-            </Text>
+            <View style={styles.sectionCardHeader}>
+              <Layers size={18} color={ACCENT_TEAL} />
+              <Text style={styles.inputLabel}>
+                Select Required Documents (if applicable)
+              </Text>
+            </View>
+
             <View style={styles.toggleContainer}>
               {documentOptions.map((doc) => {
                 const isActive = form.documents.includes(doc.value);
@@ -5806,7 +5852,6 @@ export default function CreateJobScreen() {
                         {doc.label}
                       </Text>
 
-                      {/* YES / NO switch */}
                       <View
                         style={[
                           styles.toggleSwitch,
@@ -5818,7 +5863,7 @@ export default function CreateJobScreen() {
                         {isActive ? (
                           <>
                             <Text style={styles.toggleSwitchTextYes}>YES</Text>
-                            <View style={styles.toggleKnob} />
+                            <View style={styles.toggleKnobActive} />
                           </>
                         ) : (
                           <>
@@ -5834,15 +5879,23 @@ export default function CreateJobScreen() {
             </View>
           </View>
 
-          {/* Description */}
+          {/* Job Details Description */}
           <View style={styles.sectionCard}>
             <View
-              style={{ flexDirection: "row", justifyContent: "space-between" }}
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 8,
+              }}
             >
-              <Text style={styles.inputLabel}>
-                Job Details Description <Text style={styles.required}>*</Text>
-              </Text>
-              <Text style={{ color: TEXT_MUTED, fontSize: 12 }}>
+              <View style={styles.sectionCardHeader}>
+                <FileText size={18} color={ACCENT_TEAL} />
+                <Text style={styles.inputLabel}>
+                  Job Details Description <Text style={styles.required}>*</Text>
+                </Text>
+              </View>
+              <Text style={{ color: TEXT_MUTED, fontSize: 11 }}>
                 {form.description.length}/{MAX_DESCRIPTION_LENGTH}
               </Text>
             </View>
@@ -5856,7 +5909,7 @@ export default function CreateJobScreen() {
               multiline
               numberOfLines={4}
               maxLength={MAX_DESCRIPTION_LENGTH}
-              placeholder="Provide responsibilities, requirements, dress code, etc."
+              placeholder="Provide responsibilities, site rules, dress code, etc."
               placeholderTextColor={TEXT_MUTED}
               value={form.description}
               onFocus={handleDescriptionFocus}
@@ -5874,11 +5927,15 @@ export default function CreateJobScreen() {
             )}
           </View>
 
-          {/* File Upload */}
+          {/* File Upload Section */}
           <View style={styles.sectionCard}>
-            <Text style={styles.inputLabel}>
-              Job Instruction Document (if applicable)
-            </Text>
+            <View style={styles.sectionCardHeader}>
+              <CloudUpload size={18} color={ACCENT_TEAL} />
+              <Text style={styles.inputLabel}>
+                Job Instruction Document (if applicable)
+              </Text>
+            </View>
+
             <TouchableOpacity
               style={styles.uploadBoxFrame}
               onPress={handleUpload}
@@ -5888,18 +5945,29 @@ export default function CreateJobScreen() {
                 <ActivityIndicator color={ACCENT_TEAL} />
               ) : (
                 <>
-                  <CloudUpload size={28} color={ACCENT_TEAL} />
+                  <CloudUpload size={28} color={ACCENT_LIME} />
                   <Text
-                    style={{ color: COLORS.text, marginTop: 6, fontSize: 13 }}
+                    style={{
+                      color: COLORS.text,
+                      marginTop: 6,
+                      fontSize: 13,
+                      fontWeight: "600",
+                    }}
                   >
-                    Upload files here
+                    Upload instruction files here
+                  </Text>
+                  <Text
+                    style={{ color: TEXT_MUTED, fontSize: 11, marginTop: 2 }}
+                  >
+                    PDF or Image files supported
                   </Text>
                 </>
               )}
             </TouchableOpacity>
+
             {selectedFiles.map((file: any, i) => (
               <View key={i} style={styles.fileRowItem}>
-                <FileCheck size={16} color={ACCENT_TEAL} />
+                <FileCheck size={16} color={ACCENT_LIME} />
                 <Text style={styles.fileRowTxt} numberOfLines={1}>
                   {file.name || "document_file.pdf"}
                 </Text>
@@ -5907,6 +5975,7 @@ export default function CreateJobScreen() {
             ))}
           </View>
 
+          {/* Primary Action Call to Action */}
           <TouchableOpacity
             style={[
               styles.primaryActionButton,
@@ -5916,7 +5985,7 @@ export default function CreateJobScreen() {
             disabled={calculatingQuote}
           >
             <LinearGradient
-              colors={[COLORS.primary, COLORS.primaryDark]}
+              colors={[COLORS.teal, COLORS.tealDark]}
               style={styles.gradientButtonWrapper}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
@@ -5933,70 +6002,10 @@ export default function CreateJobScreen() {
               )}
             </LinearGradient>
           </TouchableOpacity>
-          <View style={{ height: 40 }} />
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Time Picker */}
-      {pickerVisible && (
-        <View style={{ alignItems: "center", paddingHorizontal: 12 }}>
-          <DateTimePicker
-            mode="time"
-            is24Hour={true}
-            display={Platform.OS === "ios" ? "spinner" : "default"}
-            value={pickerValue}
-            onChange={onTimePickerChange}
-            textColor={COLORS.text}
-          />
-          {Platform.OS === "ios" && (
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "center",
-                gap: 12,
-                marginTop: 10,
-              }}
-            >
-              <TouchableOpacity
-                onPress={() => {
-                  try {
-                    applyTimeChange(pickerValue);
-                  } catch (e) {
-                    console.warn(e);
-                  }
-                  setPickerVisible(false);
-                }}
-                style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 16,
-                  borderRadius: 10,
-                  backgroundColor: ACCENT_TEAL,
-                }}
-              >
-                <Text style={{ color: ON_PRIMARY, fontWeight: "700" }}>
-                  Confirm
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  setPickerVisible(false);
-                  setPickerTarget(null);
-                }}
-                style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 16,
-                  borderRadius: 10,
-                  backgroundColor: RAISED_BG,
-                }}
-              >
-                <Text style={{ color: COLORS.text, fontWeight: "700" }}>
-                  Cancel
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      )}
+      {/* Time Picker Modal */}
       {pickerVisible && Platform.OS === "ios" && (
         <Modal
           transparent={true}
@@ -6016,7 +6025,7 @@ export default function CreateJobScreen() {
               ]}
               onStartShouldSetResponder={() => true}
             >
-              <Text style={styles.modalTitleHeader}>Select Time</Text>
+              <Text style={styles.modalTitleHeader}>Select Shift Time</Text>
 
               <DateTimePicker
                 mode="time"
@@ -6041,13 +6050,7 @@ export default function CreateJobScreen() {
                     setPickerVisible(false);
                     setPickerTarget(null);
                   }}
-                  style={{
-                    flex: 1,
-                    paddingVertical: 12,
-                    borderRadius: 10,
-                    backgroundColor: RAISED_BG,
-                    alignItems: "center",
-                  }}
+                  style={styles.cancelModalButton}
                 >
                   <Text style={{ color: COLORS.text, fontWeight: "600" }}>
                     Cancel
@@ -6059,13 +6062,7 @@ export default function CreateJobScreen() {
                     applyTimeChange(pickerValue);
                     setPickerVisible(false);
                   }}
-                  style={{
-                    flex: 1,
-                    paddingVertical: 12,
-                    borderRadius: 10,
-                    backgroundColor: ACCENT_TEAL,
-                    alignItems: "center",
-                  }}
+                  style={styles.confirmModalButton}
                 >
                   <Text style={{ color: ON_PRIMARY, fontWeight: "700" }}>
                     Confirm
@@ -6076,7 +6073,19 @@ export default function CreateJobScreen() {
           </TouchableOpacity>
         </Modal>
       )}
-      {/* Calendar Modal */}
+
+      {/* Android DateTimePicker Inline */}
+      {pickerVisible && Platform.OS === "android" && (
+        <DateTimePicker
+          mode="time"
+          is24Hour={true}
+          display="default"
+          value={pickerValue}
+          onChange={onTimePickerChange}
+        />
+      )}
+
+      {/* Calendar Selection Modal */}
       <Modal
         visible={calendarVisible}
         transparent
@@ -6119,6 +6128,7 @@ export default function CreateJobScreen() {
                 <ChevronRight size={20} color={COLORS.text} />
               </TouchableOpacity>
             </View>
+
             <View style={styles.calWeekRow}>
               {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((w) => (
                 <Text key={w} style={styles.calWeekDay}>
@@ -6126,6 +6136,7 @@ export default function CreateJobScreen() {
                 </Text>
               ))}
             </View>
+
             <View style={styles.daysMatrixGrid}>
               {calendarDays.map((day, idx) => {
                 if (!day)
@@ -6160,6 +6171,7 @@ export default function CreateJobScreen() {
                 );
               })}
             </View>
+
             <TouchableOpacity
               style={{ marginTop: 20, alignSelf: "flex-end" }}
               onPress={() => setCalendarVisible(false)}
@@ -6170,7 +6182,7 @@ export default function CreateJobScreen() {
         </View>
       </Modal>
 
-      {/* Incomplete Form Modal */}
+      {/* Incomplete Form Error Modal */}
       <Modal
         visible={showIncompleteModal}
         transparent
@@ -6180,41 +6192,40 @@ export default function CreateJobScreen() {
         <View style={styles.incompleteModalOverlay}>
           <View style={styles.incompleteModalCard}>
             <View style={styles.incompleteModalAccent} />
-
             <View style={styles.incompleteIconWrap}>
               <AlertCircle size={28} color={COLORS.danger} />
             </View>
 
-            <Text style={styles.incompleteModalTitle}>Incomplete Form</Text>
+            <Text style={styles.incompleteModalTitle}>Incomplete Details</Text>
             <Text style={styles.incompleteModalSubtitle}>
-              Please fill all required fields before continuing.
+              Please resolve the missing required fields to proceed:
             </Text>
 
             <View style={styles.incompleteErrorList}>
-              {errors.location ? (
+              {errors.location && (
                 <View style={styles.incompleteErrorRow}>
                   <View style={styles.incompleteErrorDot} />
                   <Text style={styles.incompleteErrorText}>
                     {errors.location}
                   </Text>
                 </View>
-              ) : null}
-              {errors.category ? (
+              )}
+              {errors.category && (
                 <View style={styles.incompleteErrorRow}>
                   <View style={styles.incompleteErrorDot} />
                   <Text style={styles.incompleteErrorText}>
                     {errors.category}
                   </Text>
                 </View>
-              ) : null}
-              {errors.description ? (
+              )}
+              {errors.description && (
                 <View style={styles.incompleteErrorRow}>
                   <View style={styles.incompleteErrorDot} />
                   <Text style={styles.incompleteErrorText}>
                     {errors.description}
                   </Text>
                 </View>
-              ) : null}
+              )}
             </View>
 
             <TouchableOpacity
@@ -6223,7 +6234,7 @@ export default function CreateJobScreen() {
               onPress={() => setShowIncompleteModal(false)}
             >
               <LinearGradient
-                colors={[COLORS.primary, COLORS.primaryDark]}
+                colors={[COLORS.teal, COLORS.tealDark]}
                 style={styles.incompleteModalButtonGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
@@ -6235,6 +6246,7 @@ export default function CreateJobScreen() {
         </View>
       </Modal>
 
+      {/* Category Selection Bottom Sheet Modal */}
       <Modal
         visible={showCategoryModal}
         transparent
@@ -6250,7 +6262,7 @@ export default function CreateJobScreen() {
             onPress={(e) => e.stopPropagation()}
           >
             <Text style={styles.modalTitleHeader}>
-              Select Job Position Category
+              Select Position Category
             </Text>
 
             <ScrollView
@@ -6271,7 +6283,8 @@ export default function CreateJobScreen() {
                     style={{
                       color:
                         form.category === opt.value ? ACCENT_TEAL : COLORS.text,
-                      fontSize: 16,
+                      fontSize: 15,
+                      fontWeight: form.category === opt.value ? "700" : "400",
                     }}
                   >
                     {opt.label}
@@ -6291,57 +6304,70 @@ export default function CreateJobScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: COLORS.background, paddingTop: 30 },
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    paddingTop: Platform.OS === "android" ? 30 : 0,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   backButton: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    backgroundColor: COLORS.card,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
     alignItems: "center",
     justifyContent: "center",
   },
-  headerTitle: { color: COLORS.text, fontSize: 18, fontWeight: "700" },
-  calculatedcard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 7,
-    paddingBottom: 10,
-    borderWidth: 1,
-    borderColor: BORDER_COLOR,
+  headerTitle: {
+    color: COLORS.text,
+    fontSize: 18,
+    fontWeight: "800",
+    letterSpacing: 0.2,
   },
-  container: { flex: 1, padding: 16 },
+  container: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
   sectionCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: BORDER_COLOR,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.22,
     shadowRadius: 12,
     elevation: 4,
   },
-  inputLabel: {
-    color: COLORS.text,
-    fontSize: 12,
-    fontWeight: "700",
+  sectionCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
     marginBottom: 8,
   },
+  inputLabel: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  required: {
+    color: COLORS.danger,
+  },
   selectBox: {
-    height: 45,
+    height: 48,
     backgroundColor: CHIP_DARK,
-    borderRadius: 10,
+    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -6350,18 +6376,18 @@ const styles = StyleSheet.create({
     borderColor: RAISED_BORDER,
   },
   inputBox: {
-    height: 50,
+    height: 48,
     backgroundColor: CHIP_DARK,
-    borderRadius: 10,
+    borderRadius: 12,
     color: TEXT_PRIMARY,
     paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: RAISED_BORDER,
   },
   textAreaBox: {
-    height: 120,
+    height: 110,
     backgroundColor: CHIP_DARK,
-    borderRadius: 10,
+    borderRadius: 12,
     color: TEXT_PRIMARY,
     paddingHorizontal: 14,
     paddingTop: 12,
@@ -6369,7 +6395,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: RAISED_BORDER,
   },
-  inputErrorBorder: { borderColor: ERROR_RED, borderWidth: 1.5 },
+  inputErrorBorder: {
+    borderColor: ERROR_RED,
+    borderWidth: 1.5,
+  },
   errorText: {
     color: ERROR_RED,
     fontSize: 12,
@@ -6377,79 +6406,97 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   searchBarContainer: {
-    height: 40,
+    height: 44,
     backgroundColor: CHIP_DARK,
-    borderRadius: 10,
+    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: RAISED_BORDER,
   },
-  searchBarInput: { flex: 1, color: COLORS.text },
+  searchBarInput: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 13,
+  },
   suggestionRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 2,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
     borderBottomWidth: 1,
     borderBottomColor: RAISED_BORDER,
-  },
-  dayCellDisabled: { backgroundColor: RAISED_BG, opacity: 0.35 },
-  dayCellTextDisabled: {
-    color: COLORS.textMuted,
-    textDecorationLine: "line-through",
   },
   mapFrame: {
     height: 140,
     borderRadius: 12,
     overflow: "hidden",
-    marginTop: 5,
+    marginTop: 10,
     borderWidth: 1,
     borderColor: RAISED_BORDER,
   },
   sectionTitle: {
     color: COLORS.text,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "800",
-    marginBottom: 7,
   },
-  dropdownGradient: { borderRadius: 12, overflow: "hidden", marginTop: 0 },
   modeTabsRow: {
     flexDirection: "row",
     backgroundColor: RAISED_BG,
     borderRadius: 10,
-    padding: 4,
-    marginBottom: 8,
+    padding: 3,
+    marginBottom: 10,
   },
   modeTabButton: {
     flex: 1,
-    paddingVertical: 9,
+    paddingVertical: 8,
     alignItems: "center",
     borderRadius: 8,
   },
-  modeTabActive: { backgroundColor: COLORS.primary },
-  modeTabTxt: { color: TEXT_MUTED, fontSize: 11, fontWeight: "600" },
-  modeTabTxtActive: { color: "#fff", fontWeight: "800" },
+  modeTabActive: {
+    backgroundColor: ACCENT_TEAL,
+  },
+  modeTabTxt: {
+    color: TEXT_MUTED,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  modeTabTxtActive: {
+    color: ON_PRIMARY,
+    fontWeight: "800",
+  },
   calendarTriggerBtn: {
-    height: 40,
+    height: 42,
     backgroundColor: CHIP_DARK,
-    borderRadius: 8,
+    borderRadius: 10,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
-    gap: 8,
     borderWidth: 1,
     borderColor: RAISED_BORDER,
+  },
+  shiftHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 12,
+    paddingHorizontal: 2,
+  },
+  shiftHeaderTxt: {
+    color: TEXT_MUTED,
+    fontSize: 11,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
   shiftCardRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    justifyContent: "space-between",
     backgroundColor: CHIP_DARK,
-    borderRadius: 8,
-    padding: 10,
-    marginTop: 10,
+    borderRadius: 10,
+    padding: 8,
+    marginTop: 8,
     borderWidth: 1,
     borderColor: RAISED_BORDER,
   },
@@ -6460,90 +6507,257 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     paddingVertical: 8,
     paddingHorizontal: 10,
-    borderRadius: 6,
+    borderRadius: 8,
   },
-  timePickerText: { color: COLORS.text, fontSize: 13, fontWeight: "600" },
-  guardsInput: {
-    width: 45,
-    height: 36,
+  timeSeparatorText: {
+    color: ACCENT_LIME,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  timePickerText: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  guardsInputWrapper: {
+    width: 48,
+    height: 34,
     backgroundColor: COLORS.surface,
-    borderRadius: 6,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  guardsInput: {
+    flex: 1,
     color: COLORS.text,
     textAlign: "center",
+    fontSize: 13,
+    fontWeight: "700",
     padding: 0,
   },
-  removeShiftButton: { padding: 6 },
+  removeShiftButton: {
+    padding: 6,
+  },
   addShiftRowBtn: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 12,
-    paddingVertical: 4,
+    marginTop: 10,
+    paddingVertical: 6,
+    gap: 4,
+  },
+  addShiftText: {
+    color: ACCENT_LIME,
+    fontSize: 13,
+    fontWeight: "700",
   },
   masterConfigContainer: {
     backgroundColor: COLORS.surface,
-    borderRadius: 10,
+    borderRadius: 12,
     padding: 12,
-    marginBottom: 14,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: RAISED_BORDER,
   },
   masterConfigTitle: {
-    color: TEXT_MUTED,
-    fontSize: 11,
+    color: ACCENT_LIME,
+    fontSize: 10,
+    fontWeight: "800",
+    marginBottom: 8,
+    letterSpacing: 0.5,
+  },
+  masterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  checkboxRow: {
+    width: 36,
+    height: 36,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  checkboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: TEXT_MUTED,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  checkboxChecked: {
+    backgroundColor: ACCENT_LIME,
+    borderColor: ACCENT_LIME,
+  },
+  timePickerButtonFlex: {
+    flex: 1,
+    height: 36,
+    backgroundColor: CHIP_DARK,
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: RAISED_BORDER,
+  },
+  masterGuardsInputFlex: {
+    width: 60,
+    height: 36,
+    backgroundColor: CHIP_DARK,
+    borderRadius: 8,
+    color: COLORS.text,
+    textAlign: "center",
+    fontSize: 12,
     fontWeight: "700",
-    marginBottom: 10,
-    letterSpacing: 0.3,
+    borderWidth: 1,
+    borderColor: RAISED_BORDER,
   },
   dayGroupContainer: {
     backgroundColor: COLORS.surface,
-    borderRadius: 10,
+    borderRadius: 12,
     padding: 10,
-    marginTop: 12,
+    marginTop: 10,
     borderWidth: 1,
     borderColor: RAISED_BORDER,
   },
   dayGroupHeading: {
     color: ACCENT_TEAL,
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "800",
     marginBottom: 4,
   },
+  calculatedcard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
+  },
+  quotationSummaryCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: RAISED_BORDER,
+  },
+  hoursBadge: {
+    backgroundColor: "rgba(166, 190, 78, 0.15)",
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(166, 190, 78, 0.30)",
+  },
+  hoursBadgeText: {
+    color: ACCENT_LIME,
+    fontWeight: "800",
+    fontSize: 13,
+  },
+  toggleContainer: {
+    gap: 8,
+    marginTop: 4,
+  },
+  toggleCard: {
+    borderRadius: 12,
+    backgroundColor: CHIP_DARK,
+    borderWidth: 1,
+    borderColor: RAISED_BORDER,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  toggleCardActive: {
+    borderColor: ACCENT_TEAL,
+    backgroundColor: "rgba(8, 127, 114, 0.12)",
+  },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  toggleLabel: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+    marginRight: 10,
+  },
+  toggleLabelActive: {
+    color: COLORS.text,
+    fontWeight: "700",
+  },
+  toggleSwitch: {
+    width: 48,
+    height: 22,
+    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 2,
+  },
+  toggleSwitchYes: {
+    backgroundColor: ACCENT_TEAL,
+    justifyContent: "space-between",
+  },
+  toggleSwitchNo: {
+    backgroundColor: COLORS.textMuted,
+    justifyContent: "space-between",
+  },
+  toggleKnob: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#FFFFFF",
+  },
+  toggleKnobActive: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: ACCENT_LIME,
+  },
+  toggleSwitchTextYes: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontWeight: "800",
+    marginLeft: 6,
+  },
+  toggleSwitchTextNo: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontWeight: "800",
+    marginRight: 6,
+  },
   uploadBoxFrame: {
-    height: 90,
+    height: 95,
     borderWidth: 1.5,
     borderColor: ACCENT_TEAL,
     borderStyle: "dashed",
-    borderRadius: 10,
+    borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: CHIP_DARK,
+    marginTop: 4,
   },
   fileRowItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
     marginTop: 8,
     paddingHorizontal: 4,
   },
-  fileRowTxt: { color: TEXT_MUTED, fontSize: 12, flex: 1 },
-  quotationSummaryCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 0,
-    borderWidth: 1,
-    borderColor: RAISED_BORDER,
+  fileRowTxt: {
+    color: TEXT_MUTED,
+    fontSize: 12,
+    flex: 1,
   },
   primaryActionButton: {
-    height: 44,
-    borderRadius: 10,
+    height: 50,
+    borderRadius: 14,
     overflow: "hidden",
-    marginBottom: 5,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 8 },
+    marginTop: 8,
+    marginBottom: 20,
+    shadowColor: COLORS.teal,
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
-    shadowRadius: 14,
-    elevation: 8,
+    shadowRadius: 10,
+    elevation: 6,
   },
   gradientButtonWrapper: {
     flex: 1,
@@ -6552,16 +6766,57 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  primaryActionText: { color: "#ffff", fontSize: 12, fontWeight: "800" },
+  primaryActionText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: 0.2,
+  },
   modalBackgroundOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
+    backgroundColor: "rgba(0,0,0,0.8)",
     justifyContent: "center",
     padding: 20,
   },
+  bottomSheetContent: {
+    backgroundColor: CARD_BG,
+    maxHeight: "75%",
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
+  },
+  modalTitleHeader: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: "800",
+    marginBottom: 12,
+  },
+  sheetOptionRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: RAISED_BORDER,
+  },
+  cancelModalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: RAISED_BG,
+    alignItems: "center",
+  },
+  confirmModalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: ACCENT_TEAL,
+    alignItems: "center",
+  },
   calendarModalContent: {
     backgroundColor: CARD_BG,
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 20,
     borderWidth: 1,
     borderColor: BORDER_COLOR,
@@ -6575,15 +6830,18 @@ const styles = StyleSheet.create({
   calendarMonthHeadingText: {
     color: COLORS.text,
     fontSize: 15,
-    fontWeight: "700",
+    fontWeight: "800",
   },
-  calWeekRow: { flexDirection: "row", marginBottom: 6 },
+  calWeekRow: {
+    flexDirection: "row",
+    marginBottom: 8,
+  },
   calWeekDay: {
     flex: 1,
     textAlign: "center",
     fontSize: 12,
     color: TEXT_MUTED,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   daysMatrixGrid: {
     flexDirection: "row",
@@ -6591,271 +6849,91 @@ const styles = StyleSheet.create({
   },
   emptyGridCell: {
     width: `${CAL_CELL_WIDTH_PERCENT}%`,
-    height: 38,
+    height: 36,
   },
   calendarDayCell: {
     width: `${CAL_CELL_WIDTH_PERCENT}%`,
-    height: 38,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 6,
+    marginBottom: 4,
   },
-  dayCellSelected: { backgroundColor: ACCENT_TEAL, borderRadius: 8 },
-  dayCellText: { color: COLORS.text, fontSize: 13 },
-  dayCellTextSelected: { color: ON_PRIMARY, fontWeight: "800" },
-  closeModalTextLink: { color: ACCENT_TEAL, fontSize: 14, fontWeight: "700" },
-  bottomSheetContent: {
-    backgroundColor: CARD_BG,
-    maxHeight: "70%",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: BORDER_COLOR,
-  },
-  modalTitleHeader: {
-    color: COLORS.text,
-    fontSize: 18,
-    fontWeight: "800",
-    marginBottom: 14,
-  },
-  sheetOptionRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: RAISED_BORDER,
-  },
-  shiftHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 10,
-    opacity: 0.9,
-  },
-  shiftHeaderTxt: {
-    color: TEXT_MUTED,
-    fontSize: 11,
-    fontWeight: "700",
-  },
-
-  toggleOption: {
-    flex: 1,
-    height: "100%",
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 0,
-  },
-  toggleOptionActiveYes: { backgroundColor: COLORS.success },
-  toggleOptionActiveNo: { backgroundColor: COLORS.textMuted },
-  toggleText: { fontSize: 12, fontWeight: "700", color: COLORS.textSecondary },
-  toggleTextActive: { color: COLORS.text },
-
-  masterRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  timePickerButtonFlex: {
-    flex: 1,
-    height: 40,
-    backgroundColor: CHIP_DARK,
-    borderRadius: 6,
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: RAISED_BORDER,
-  },
-  masterGuardsInputFlex: {
-    flex: 1,
-    height: 40,
-    backgroundColor: CHIP_DARK,
-    borderRadius: 6,
-    color: COLORS.text,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: RAISED_BORDER,
-  },
-  checkboxRow: {
-    width: 40,
-    height: 40,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  checkboxBox: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: TEXT_MUTED,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  checkboxChecked: {
+  dayCellSelected: {
     backgroundColor: ACCENT_TEAL,
-    borderColor: ACCENT_TEAL,
-  },
-
-  toggleContainer: {
-    flexDirection: "column", // single column so full text fits nicely
-    gap: 8,
-  },
-
-  toggleCard: {
-    width: "100%",
     borderRadius: 8,
-    backgroundColor: CHIP_DARK,
-    borderWidth: 1,
-    borderColor: RAISED_BORDER,
-    paddingVertical: 5,
-    paddingHorizontal: 14,
   },
-
-  toggleCardActive: {
-    borderColor: ACCENT_TEAL,
-    backgroundColor: COLORS.primaryGlow,
+  dayCellDisabled: {
+    opacity: 0.25,
   },
-
-  toggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-
-  toggleLabel: {
-    flex: 1,
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    fontWeight: "600",
-    lineHeight: 17,
-    marginRight: 12,
-  },
-
-  toggleLabelActive: {
+  dayCellText: {
     color: COLORS.text,
+    fontSize: 13,
   },
-
-  toggleSwitchActive: {
-    backgroundColor: COLORS.success,
-  },
-
-  toggleKnobActive: {
-    alignSelf: "flex-end",
-  },
-  toggleSwitch: {
-    width: 48,
-    height: 22,
-    borderRadius: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 3,
-  },
-
-  toggleSwitchYes: {
-    backgroundColor: COLORS.success,
-    justifyContent: "space-between",
-  },
-
-  toggleSwitchNo: {
-    backgroundColor: COLORS.textMuted,
-    justifyContent: "space-between",
-  },
-
-  toggleKnob: {
-    width: 19,
-    height: 19,
-    borderRadius: 10,
-    backgroundColor: COLORS.text,
-    // soft shadow (optional)
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 1.5,
-    elevation: 2,
-  },
-
-  toggleSwitchTextYes: {
-    color: COLORS.text,
-    fontSize: 9,
+  dayCellTextSelected: {
+    color: "#FFFFFF",
     fontWeight: "800",
-    marginLeft: 6,
-    letterSpacing: 0.3,
   },
-
-  toggleSwitchTextNo: {
-    color: COLORS.text,
-    fontSize: 9,
+  dayCellTextDisabled: {
+    color: COLORS.textMuted,
+  },
+  closeModalTextLink: {
+    color: ACCENT_LIME,
+    fontSize: 14,
     fontWeight: "800",
-    marginRight: 6,
-    letterSpacing: 0.3,
   },
-  required: { color: COLORS.danger },
-
-  // ── Incomplete Form Modal ──────────────────────────────────────────────
   incompleteModalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.75)",
+    backgroundColor: "rgba(0,0,0,0.8)",
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 28,
+    paddingHorizontal: 24,
   },
   incompleteModalCard: {
     width: "100%",
-    maxWidth: 340,
     backgroundColor: COLORS.card,
     borderRadius: 20,
-    paddingTop: 0,
-    paddingBottom: 24,
-    paddingHorizontal: 22,
+    paddingBottom: 20,
+    paddingHorizontal: 20,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: BORDER_COLOR,
     overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.45,
-    shadowRadius: 24,
-    elevation: 16,
   },
   incompleteModalAccent: {
     height: 4,
     backgroundColor: COLORS.danger,
-    marginBottom: 22,
+    marginBottom: 16,
   },
   incompleteIconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: COLORS.dangerBg,
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "center",
-    marginBottom: 16,
+    marginBottom: 12,
   },
   incompleteModalTitle: {
     color: COLORS.text,
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "800",
     textAlign: "center",
-    marginBottom: 8,
+    marginBottom: 6,
   },
   incompleteModalSubtitle: {
     color: COLORS.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 12,
     textAlign: "center",
-    marginBottom: 18,
+    marginBottom: 14,
   },
   incompleteErrorList: {
     backgroundColor: RAISED_BG,
     borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 22,
+    padding: 12,
+    marginBottom: 16,
     borderWidth: 1,
     borderColor: RAISED_BORDER,
-    gap: 10,
+    gap: 8,
   },
   incompleteErrorRow: {
     flexDirection: "row",
@@ -6866,18 +6944,17 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: COLORS.danger,
-    marginTop: 6,
-    marginRight: 10,
+    marginTop: 5,
+    marginRight: 8,
   },
   incompleteErrorText: {
     flex: 1,
     color: COLORS.text,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
     fontWeight: "500",
   },
   incompleteModalButton: {
-    height: 46,
+    height: 44,
     borderRadius: 12,
     overflow: "hidden",
   },
@@ -6888,8 +6965,33 @@ const styles = StyleSheet.create({
   },
   incompleteModalButtonText: {
     color: "#FFFFFF",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800",
-    letterSpacing: 0.3,
+  },
+  errorBoundaryCard: {
+    padding: 16,
+    backgroundColor: CARD_BG,
+    borderRadius: 14,
+    marginVertical: 12,
+    borderWidth: 1,
+    borderColor: BORDER_COLOR,
+  },
+  errorBoundaryTitle: {
+    color: COLORS.danger,
+    fontWeight: "700",
+    marginBottom: 12,
+    fontSize: 13,
+  },
+  errorResetButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: ACCENT_TEAL,
+    alignSelf: "flex-start",
+  },
+  errorResetText: {
+    color: ON_PRIMARY,
+    fontWeight: "700",
+    fontSize: 13,
   },
 });

@@ -11,7 +11,7 @@ import { CheckCircle } from "lucide-react-native";
 
 const { width, height } = Dimensions.get("window");
 const CONFETTI_COLORS = [
-  "#00A99D",
+  "#129082",
   "#34C88A",
   "#F5A623",
   "#F87171",
@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
-    color: "#94A3B8",
+    color: "#9AA9A6",
     textAlign: "center",
     paddingHorizontal: 20,
   },

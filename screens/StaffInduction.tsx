@@ -12,41 +12,51 @@ import {
   Image,
   ActivityIndicator,
   Modal,
+  Linking,
 } from "react-native";
 import {
   ArrowLeft,
-  Award,
   BookOpen,
   CheckCircle,
-  Clock,
   FileQuestion,
 } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import LinearGradient from "react-native-linear-gradient";
 import { BASE_URL, getAuthToken } from "../services/authApi";
 
-const THEME_COLOR = "#0A7C6E";
-
+// ─── Theme Design System (Matching HomeScreen & AcceptedJobsScreen) ───────
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
-
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardElevated: "#131D1B",
+  cardBorder: "rgba(255,255,255,0.09)",
+  primary: "#087F72",
+  primaryLight: "#0A9A8A",
+  primaryGlow: "rgba(8,127,114,0.22)",
+  primaryBorder: "rgba(8,127,114,0.40)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166,190,78,0.16)",
+  limeBorder: "rgba(166,190,78,0.40)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
-
+  textSecondary: "#B4C3BF",
+  textMuted: "#7E8F8B",
   success: "#34C88A",
+  successBg: "rgba(52,200,138,0.14)",
+  successBorder: "rgba(52,200,138,0.32)",
   warning: "#F5A623",
+  warningBg: "rgba(245,166,35,0.10)",
+  warningBorder: "rgba(245,166,35,0.32)",
   danger: "#F87171",
-
-  border: "rgba(255,255,255,0.08)",
-  heroBg1: "#0D1F2D",
-  heroBg2: "#061014",
+  dangerBg: "rgba(248,113,113,0.12)",
+  dangerBorder: "rgba(248,113,113,0.32)",
+  heroBg1: "#0B4A43",
+  heroBg2: "#07201D",
+  heroBg3: "#050807",
+  textOnPrimary: "#050807",
 };
+
+const isFailed = (status: string = "") => status.toLowerCase() === "failed";
 
 const isCompleted = (status: string = "") =>
   ["completed", "passed"].includes(status.toLowerCase());
@@ -63,10 +73,9 @@ export default function StaffInductionScreen({
   const [user, setUser] = useState<any>(null);
   const [profileImage, setProfileImage] = useState<string | null>(null);
 
-  const recentInduction = inductions[0];
   const [modalVisible, setModalVisible] = useState(false);
-const [selectedInduction, setSelectedInduction] = useState<any>(null);
-const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
+  const [selectedInduction, setSelectedInduction] = useState<any>(null);
+  const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
 
   useEffect(() => {
     loadUserAndInductions();
@@ -94,10 +103,6 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
       let userId: string | null = cachedUserId || null;
       if (cachedUser) {
         const parsedUser = JSON.parse(cachedUser);
-        console.log(
-          "INDUCTION USER DATA:",
-          JSON.stringify(parsedUser, null, 2),
-        );
         setUser(parsedUser);
         userId =
           userId ||
@@ -120,31 +125,26 @@ const [isAlreadyCompleted, setIsAlreadyCompleted] = useState(false);
         if (imageUri) {
           const fullImage = imageUri.startsWith("http")
             ? imageUri
-            :  `https://apis-staging.staffoo.com.au/storage/${imageUri}`; 
-            //  : `https://apis.staffoo.com.au/storage/${imageUri}`;
-              
+            : `https://apis-staging.staffoo.com.au/storage/${imageUri}`;
           setProfileImage(fullImage);
         }
       }
 
-      // ✅ Final validation
       if (!userId) {
         setError("User ID not found. Please login again.");
         setLoading(false);
         return;
       }
 
-      // ✅ Fetch inductions
       await fetchInductions(userId, token);
     } catch (err) {
       console.log("LOAD INDUCTION ERROR:", err);
-
       setError("Failed to load data");
       setLoading(false);
     }
   };
 
-const fetchInductions = async (userId: string, token: string) => {
+  const fetchInductions = async (userId: string, token: string) => {
     try {
       const response = await fetch(`${BASE_URL}/get-questionnaire/${userId}`, {
         method: "GET",
@@ -174,9 +174,9 @@ const fetchInductions = async (userId: string, token: string) => {
           title: item.title,
           subtitle: item.sub_heading?.[0] || "",
           status: item.status || "pending",
-          // ✅ NEW: capture the score from the API
           marks: item.marks ?? item.score ?? null,
           questions: item.questionnaire?.length || 0,
+          certificatePath: item.certificate_path || null,
           date: item.created_at
             ? new Date(item.created_at).toLocaleDateString("en-AU", {
                 day: "numeric",
@@ -213,16 +213,38 @@ const fetchInductions = async (userId: string, token: string) => {
     return parts[0][0].toUpperCase() + parts[parts.length - 1][0].toUpperCase();
   };
 
- const handleStartInduction = (item: any) => {
-  const done = isCompleted(item.status);
+  const handleStartInduction = (item: any) => {
+    const done = isCompleted(item.status);
+    setSelectedInduction(item);
+    setIsAlreadyCompleted(done);
+    setModalVisible(true);
+  };
 
-  setSelectedInduction(item);
-  setIsAlreadyCompleted(done);
-  setModalVisible(true);
-};
+  const openCertificate = async (url?: string | null) => {
+    if (!url) {
+      Alert.alert("Certificate", "Certificate is not available yet.");
+      return;
+    }
+    try {
+      await Linking.openURL(url);
+    } catch (e) {
+      Alert.alert("Certificate", "Unable to open the certificate link.");
+    }
+  };
+
+  const userName = capitalizeText(
+    user?.name ||
+      user?.staff?.name ||
+      user?.contractor?.name ||
+      user?.customer?.name ||
+      "User",
+  );
+
   const renderInductionItem = ({ item }: { item: any }) => {
     const done = isCompleted(item.status);
-    const score = item.marks != null ? Math.round(Number(item.marks)) : 100;
+    const failed = isFailed(item.status);
+    const score =
+      item.marks != null ? Math.round(Number(item.marks)) : failed ? 0 : 100;
 
     return (
       <TouchableOpacity
@@ -232,28 +254,43 @@ const fetchInductions = async (userId: string, token: string) => {
       >
         <View style={styles.cardHeader}>
           <View style={styles.cardIcon}>
-            <BookOpen size={22} color={COLORS.primary} />
+            <BookOpen size={20} color={COLORS.primaryLight} />
           </View>
 
-          <View style={{ flex: 1 }}>
-            <Text style={styles.cardTitle}>{capitalizeText(item.title)}</Text>
+          <View style={{ flex: 1, marginRight: 10 }}>
+            <Text style={styles.cardTitle} numberOfLines={2}>
+              {capitalizeText(item.title)}
+            </Text>
             <Text style={styles.cardDate}>{item.date}</Text>
           </View>
 
-          {/* ✅ UPDATED STATUS BADGE – matches web style */}
           <View
             style={[
               styles.statusBadge,
-              done ? styles.completedBadge : styles.pendingBadge,
+              done
+                ? styles.completedBadge
+                : failed
+                ? styles.failedBadge
+                : styles.pendingBadge,
             ]}
           >
             <Text
               style={[
                 styles.statusText,
-                { color: done ? "#22c55e" : "#f59e0b" },
+                {
+                  color: done
+                    ? COLORS.success
+                    : failed
+                    ? COLORS.danger
+                    : COLORS.warning,
+                },
               ]}
             >
-              {done ? `PASSED (${score}/100)` : "PENDING"}
+              {done
+                ? `PASSED (${score}/100)`
+                : failed
+                ? `FAILED (${score}/100)`
+                : "PENDING"}
             </Text>
           </View>
         </View>
@@ -262,10 +299,9 @@ const fetchInductions = async (userId: string, token: string) => {
 
         <View style={styles.cardFooter}>
           <View style={styles.questionsBox}>
-            <FileQuestion size={18} color={COLORS.primary} />
+            <FileQuestion size={16} color={COLORS.textSecondary} />
             <Text style={styles.questionsText}>
-              {item.questions}{" "}
-              {item.questions === 1 ? "Question" : "Questions"}
+              {item.questions} {item.questions === 1 ? "Question" : "Questions"}
             </Text>
           </View>
 
@@ -274,7 +310,19 @@ const fetchInductions = async (userId: string, token: string) => {
               style={styles.actionButton}
               onPress={() => handleStartInduction(item)}
             >
-              <Text style={styles.actionButtonText}>Start</Text>
+              <Text style={styles.actionButtonText}>
+                {failed ? "Try Again" : "Start"}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {done && !!item.certificatePath && (
+            <TouchableOpacity
+              style={[styles.actionButton, styles.certButton]}
+              activeOpacity={0.85}
+              onPress={() => openCertificate(item.certificatePath)}
+            >
+              <Text style={styles.actionButtonText}>Certificate</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -285,151 +333,89 @@ const fetchInductions = async (userId: string, token: string) => {
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <View
-          style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
-        >
-          <ActivityIndicator size="large" color={THEME_COLOR} />
-          <Text style={{ marginTop: 12, color: "white" }}>
-            Loading inductions...
-          </Text>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={styles.loadingText}>Loading inductions...</Text>
         </View>
       </SafeAreaView>
     );
   }
 
-const recentDone = recentInduction
-    ? isCompleted(recentInduction.status)
-    : false;
+  const completedCount = inductions.filter((i) => isCompleted(i.status)).length;
 
-  const recentScore =
-    recentInduction?.marks != null
-      ? Math.round(Number(recentInduction.marks))
-      : 100;
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
 
-      {/* HEADER */}
-      <View style={styles.newHeader}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <ArrowLeft size={24} color="#fff" />
-          </TouchableOpacity>
-
-          <View style={styles.headerTitleContainer}>
-            <Text style={styles.greeting}>
-              {capitalizeText(
-                user?.name ||
-                  user?.staff?.name ||
-                  user?.contractor?.name ||
-                  user?.customer?.name ||
-                  "User",
-              )}{" "}
-              
-            </Text>
-
-            <Text style={styles.staffName}>Staff Induction Program</Text>
-          </View>
-
-          <TouchableOpacity onPress={() => navigation.navigate("Profile")}>
-            {profileImage ? (
-              <Image
-                source={{ uri: profileImage }}
-                style={styles.avatarSmall}
-              />
-            ) : (
-              <View style={styles.initialsAvatarSmall}>
-                <Text style={styles.initialsTextSmall}>
-                  {getInitials(
-                    user?.name ||
-                      user?.staff?.name ||
-                      user?.contractor?.name ||
-                      user?.customer?.name ||
-                      "U",
-                  )}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
-       {/* {recentInduction && (
-        <TouchableOpacity
-          activeOpacity={0.9}
-          style={styles.heroCard}
-          onPress={() => handleStartInduction(recentInduction)}
+      {/* Hero Header Banner */}
+      <View style={styles.fixedHeader}>
+        <LinearGradient
+          colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroContainer}
         >
-          <View style={styles.heroTop}>
-            <View style={styles.heroIcon}>
-              <Award
-                size={30}
-                color={recentDone ? "#22c55e" : COLORS.primary}
-              />
-            </View>
+          <View pointerEvents="none" style={styles.glowEffectTeal} />
+          <View pointerEvents="none" style={styles.glowEffectLime} />
 
-            <View style={{ flex: 1 }}>
-              <Text style={styles.heroSmall}>
-                {recentDone ? "Latest Completed" : "Recently Added"}
-              </Text>
-              <Text style={styles.heroTitle}>
-                {capitalizeText(recentInduction.title)}
-              </Text>
-              <Text style={styles.heroDate}>{recentInduction.date}</Text>
-            </View>
-
-            {recentDone && <CheckCircle size={28} color="#22c55e" />}
-          </View>
-
-          <View style={styles.heroDivider} />
-
-          <View style={styles.heroStatsRow}>
-            <View style={styles.heroStatBox}>
-              <Text style={styles.heroStatValue}>
-                {recentInduction.questions}
-              </Text>
-              <Text style={styles.heroStatLabel}>
-                {recentInduction.questions === 1 ? "Question" : "Questions"}
-              </Text>
-            </View>
-
-            <View style={styles.heroStatBox}>
-              <Text
-                style={[
-                  styles.heroStatValue,
-                  { color: recentDone ? "#22c55e" : "#f59e0b" },
-                ]}
-              >
-                {recentDone ? `PASSED (${recentScore}/100)` : "Pending"}
-              </Text>
-              <Text style={styles.heroStatLabel}>Status</Text>
-            </View>
-          </View>
-
-          {!recentDone ? (
+          {/* Row 1: Back button + greeting text in one row */}
+          <View style={styles.heroHeaderTopRow}>
             <TouchableOpacity
-              style={styles.heroButton}
-              onPress={() => handleStartInduction(recentInduction)}
+              style={styles.backButtonCircle}
+              onPress={() => navigation.goBack()}
+              activeOpacity={0.8}
             >
-              <Text style={styles.heroButtonText}>Continue Induction →</Text>
+              <ArrowLeft size={16} color={COLORS.text} />
             </TouchableOpacity>
-          ) : (
-            <View style={styles.completedHeroBadge}>
-              <CheckCircle size={16} color="#22c55e" />
-              <Text style={styles.completedHeroText}>
-                Completed Successfully · {recentScore}/100
+
+            <View style={styles.headerTextWrap}>
+              <Text style={styles.greeting} numberOfLines={1}>
+                Hello, {userName}
+              </Text>
+              <Text style={styles.welcomeSubtitle} numberOfLines={2}>
+                Complete your compliance & training inductions below.
               </Text>
             </View>
-          )}
-        </TouchableOpacity>
-      )} */}
+          </View>
+
+          <View style={styles.metricsContainer}>
+            <View style={styles.metricCard}>
+              <View style={styles.metricIconWrap}>
+                <BookOpen size={14} color={COLORS.lime} />
+              </View>
+              <View>
+                <Text style={styles.metricLabel}>TOTAL ASSIGNED</Text>
+                <Text style={styles.metricValue}>{inductions.length}</Text>
+              </View>
+            </View>
+
+            <View style={styles.metricDivider} />
+
+            <View style={styles.metricCard}>
+              <View style={styles.metricIconWrap}>
+                <CheckCircle size={14} color={COLORS.success} />
+              </View>
+              <View>
+                <Text style={styles.metricLabel}>COMPLETED</Text>
+                <Text style={styles.metricValue}>{completedCount}</Text>
+              </View>
+            </View>
+          </View>
+        </LinearGradient>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {error && <Text style={{ color: "red" }}>{error}</Text>}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {error && <Text style={styles.errorText}>{error}</Text>}
 
         {inductions.length > 0 ? (
           <>
-            <Text style={styles.sectionTitle}>All Inductions</Text>
+            <View style={styles.sectionHeaderWrap}>
+              <View style={styles.sectionHeaderBar} />
+              <Text style={styles.sectionTitle}>Available Inductions</Text>
+            </View>
 
             <FlatList
               data={inductions}
@@ -439,92 +425,100 @@ const recentDone = recentInduction
             />
           </>
         ) : (
-          <View style={{ alignItems: "center", marginTop: 40 }}>
-            <Text
-              style={{
-                fontSize: 16,
-                fontWeight: "600",
-                color: "#64748b",
-              }}
-            >
-              No induction found
-            </Text>
+          <View style={styles.emptyContainer}>
+            <View style={styles.emptyIconBox}>
+              <BookOpen size={28} color={COLORS.primaryLight} />
+            </View>
+            <Text style={styles.emptyText}>No induction programs found.</Text>
           </View>
         )}
-        
       </ScrollView>
-{/* ── Compact Custom Modal ── */}
-<Modal
-  visible={modalVisible}
-  transparent
-  animationType="fade"
-  onRequestClose={() => setModalVisible(false)}
->
-  <View style={styles.modalOverlay}>
-    <View style={styles.modalCard}>
-      {/* Icon */}
-      <View
-        style={[
-          styles.modalIconWrap,
-          {
-            backgroundColor: isAlreadyCompleted
-              ? "rgba(34,197,94,0.15)"
-              : "rgba(0,169,157,0.15)",
-          },
-        ]}
+
+      {/* Custom Modal */}
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalVisible(false)}
       >
-        {isAlreadyCompleted ? (
-          <CheckCircle size={28} color="#22c55e" />
-        ) : (
-          <BookOpen size={28} color={COLORS.primary} />
-        )}
-      </View>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View
+              style={[
+                styles.modalIconWrap,
+                {
+                  backgroundColor: isAlreadyCompleted
+                    ? COLORS.successBg
+                    : COLORS.primaryGlow,
+                  borderColor: isAlreadyCompleted
+                    ? COLORS.successBorder
+                    : COLORS.primaryBorder,
+                },
+              ]}
+            >
+              {isAlreadyCompleted ? (
+                <CheckCircle size={26} color={COLORS.success} />
+              ) : (
+                <BookOpen size={26} color={COLORS.primaryLight} />
+              )}
+            </View>
 
-      {/* Title */}
-      <Text style={styles.modalTitle}>
-        {isAlreadyCompleted
-          ? "Already Completed"
-          : capitalizeText(selectedInduction?.title || "Induction")}
-      </Text>
+            <Text style={styles.modalTitle}>
+              {isAlreadyCompleted
+                ? "Already Completed"
+                : capitalizeText(selectedInduction?.title || "Induction")}
+            </Text>
 
-      {/* Message */}
-      <Text style={styles.modalMessage}>
-        {isAlreadyCompleted
-          ? "You have already passed this induction."
-          : `This induction contains ${selectedInduction?.questions || 0} ${
-              selectedInduction?.questions === 1 ? "question" : "questions"
-            }.\nReady to start?`}
-      </Text>
+            <Text style={styles.modalMessage}>
+              {isAlreadyCompleted
+                ? "You have already passed this training induction successfully."
+                : `This module contains ${selectedInduction?.questions || 0} ${
+                    selectedInduction?.questions === 1
+                      ? "question"
+                      : "questions"
+                  }.\nAre you ready to begin?`}
+            </Text>
 
-      {/* Buttons */}
-      <View style={styles.modalButtons}>
-        <TouchableOpacity
-          style={styles.modalCancelBtn}
-          onPress={() => setModalVisible(false)}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.modalCancelText}>Cancel</Text>
-        </TouchableOpacity>
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setModalVisible(false)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
 
-        {!isAlreadyCompleted && (
-          <TouchableOpacity
-            style={styles.modalStartBtn}
-            onPress={() => {
-              setModalVisible(false);
-              navigation.navigate("InductionQuestions", {
-                inductionId: selectedInduction?.id,
-              });
-            }}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.modalStartText}>Start Now</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-    </View>
-  </View>
-</Modal>
-      
+              {isAlreadyCompleted && !!selectedInduction?.certificatePath && (
+                <TouchableOpacity
+                  style={styles.modalStartBtn}
+                  onPress={() => {
+                    setModalVisible(false);
+                    openCertificate(selectedInduction?.certificatePath);
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.modalStartText}>Certificate</Text>
+                </TouchableOpacity>
+              )}
+
+              {!isAlreadyCompleted && (
+                <TouchableOpacity
+                  style={styles.modalStartBtn}
+                  onPress={() => {
+                    setModalVisible(false);
+                    navigation.navigate("InductionQuestions", {
+                      inductionId: selectedInduction?.id,
+                    });
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.modalStartText}>Start Now</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -533,581 +527,378 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
-    paddingTop: 25,
   },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-
-    paddingHorizontal: 12,
-    paddingVertical: 14,
-    // marginHorizontal: 16,
-    marginTop: 10,
-
-    borderRadius: 18,
-
-    backgroundColor: COLORS.surface,
+  fixedHeader: {
+    backgroundColor: COLORS.background,
+  },
+  heroContainer: {
+    paddingTop: 30,
+    paddingBottom: 15,
+    paddingHorizontal: 16,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.primaryBorder,
+    overflow: "hidden",
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.28,
+    shadowRadius: 20,
+    elevation: 6,
   },
-  backBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: "#cedff0",
-    justifyContent: "center",
-    alignItems: "center",
+  glowEffectTeal: {
+    position: "absolute",
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: COLORS.primaryGlow,
+    top: -110,
+    right: -60,
   },
-  headerTitleContainer: { flex: 1, marginLeft: 14 },
-  greeting: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: COLORS.text,
+  glowEffectLime: {
+    position: "absolute",
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: COLORS.limeGlow,
+    bottom: -80,
+    left: -40,
   },
 
-  staffName: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    marginTop: 2,
+  headerTitleCenter: {
+    flex: 1,
+    alignItems: "center",
+    paddingHorizontal: 10,
   },
-  rightProfile: { width: 44, height: 44, borderRadius: 22 },
-  avatarSmall: { width: 44, height: 44, borderRadius: 22 },
+  headerUserNameText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: COLORS.text,
+    letterSpacing: -0.2,
+  },
+  avatarSmall: { width: 32, height: 32, borderRadius: 16 },
   initialsAvatarSmall: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#424749",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  initialsTextSmall: { color: "#fff", fontSize: 16, fontWeight: "700" },
-
-  scrollContent: { padding: 12 },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.text,
-    marginBottom: 5,
-    // marginTop: 18,
-  },
-  completedCardBorder: {
-    borderWidth: 1,
-    borderColor: "#22c55e",
-  },
-
-  recentCard: {
-    borderRadius: 22,
-    padding: 10,
-    flexDirection: "row",
-
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: COLORS.card,
     borderWidth: 1,
-    borderColor: COLORS.border,
-
-    shadowColor: "#000",
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 8,
+    borderColor: COLORS.cardBorder,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  recentIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 18,
+  initialsTextSmall: { color: COLORS.text, fontSize: 10, fontWeight: "800" },
+  welcomeSection: {
+    marginBottom: 16,
+  },
 
+  metricsContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.cardElevated,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  metricCard: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  metricIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  metricLabel: {
+    fontSize: 9.5,
+    fontWeight: "800",
+    color: COLORS.textMuted,
+    letterSpacing: 0.8,
+    marginBottom: 2,
+  },
+  metricValue: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: COLORS.text,
+    letterSpacing: -0.5,
+  },
+  metricDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: COLORS.cardBorder,
+    marginHorizontal: 12,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 60,
+  },
+  sectionHeaderWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 14,
+  },
+  sectionHeaderBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 4,
+    backgroundColor: COLORS.lime,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: COLORS.text,
+    letterSpacing: -0.2,
+  },
+  inductionCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  cardIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     backgroundColor: COLORS.primaryGlow,
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
-
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 16,
-  },
-  recentContent: { flex: 1 },
-  recentSubtitle: { color: THEME_COLOR, fontSize: 15, fontWeight: "600" },
-  recentTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#fff",
-    marginVertical: 6,
-  },
-  recentDate: { color: "#64748b", fontSize: 12 },
-  questionsCount: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "600",
-    marginTop: 4,
-  },
-  startButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 14,
-    marginTop: 12,
-
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
-
-    alignSelf: "flex-start",
-  },
-
-  startButtonText: {
-    color: "#001F3F",
-    fontWeight: "800",
-    fontSize: 14,
-  },
-
-  listCard: {
-    flexDirection: "row",
-    alignItems: "center",
-
-    backgroundColor: COLORS.card,
-
-    padding: 16,
-    borderRadius: 18,
-
-    marginBottom: 14,
-
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  completedBorder: {
-    borderWidth: 1,
-    borderColor: "#22c55e",
-  },
-
-  pendingBorder: {
-    borderWidth: 1.8,
-    borderColor: "#ef4444",
-  },
-
-  tickTopRight: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    zIndex: 10,
-  },
-  iconContainer: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-
-    backgroundColor: "rgba(137, 231, 208, 0.08)",
-    borderWidth: 1,
-    borderColor: COLORS.border,
-
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 14,
-  },
-  listContent: { flex: 1 },
-  listTitle: { fontSize: 16, fontWeight: "700", color: "#fff" },
-  listSubtitle: { fontSize: 13, color: "#64748b", marginTop: 4 },
-
-  completedText: {
-    color: COLORS.success,
-    fontWeight: "700",
-    marginLeft: 6,
-  },
-
-  pendingText: {
-    color: COLORS.warning,
-    fontWeight: "700",
-    marginLeft: 6,
-  },
-
-  newHeader: {
-    paddingHorizontal: 22,
-    // paddingTop: 20,
-    // paddingBottom: 28,
-  },
-
-  headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-
-  headerIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    backgroundColor: "#111827",
     justifyContent: "center",
     alignItems: "center",
+    marginRight: 12,
   },
-
-  profileImage: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-  },
-
-  profilePlaceholder: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: "#0A7C6E",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  profileInitials: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "700",
-  },
-
-  welcomeText: {
-    marginTop: 26,
-    color: "#94A3B8",
-    fontSize: 16,
-  },
-
-  userName: {
-    fontSize: 30,
-    fontWeight: "800",
-    color: "#fff",
-    marginTop: 4,
-  },
-
-  headerSubtitle: {
-    color: "#64748B",
-    marginTop: 8,
-    fontSize: 12,
-    // lineHeight: 22,
-  },
-
-  progressCard: {
-    marginTop: 15,
-    backgroundColor: "#101827",
-    borderRadius: 24,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-
-  progressRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-
-  progressTitle: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-
-  progressSubtitle: {
-    color: "#94A3B8",
-    marginTop: 4,
-  },
-
-  progressPercent: {
-    color: "#0A7C6E",
-    fontWeight: "800",
-    fontSize: 20,
-  },
-
-  progressTrack: {
-    height: 10,
-    backgroundColor: "#1E293B",
-    borderRadius: 20,
-    overflow: "hidden",
-    marginTop: 18,
-  },
-
-  progressFill: {
-    height: 10,
-    backgroundColor: "#0A7C6E",
-    borderRadius: 20,
-  },
-  heroCard: {
-    backgroundColor: "#101827",
-    borderRadius: 28,
-    padding: 10,
-    // marginBottom: 26,
-    marginTop: 7,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-
-    shadowColor: "#000",
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
-    elevation: 10,
-  },
-
-  heroTop: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  heroIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 17,
-
-    justifyContent: "center",
-    alignItems: "center",
-
-    backgroundColor: "rgba(0,169,157,0.12)",
-
-    marginRight: 18,
-  },
-
-  heroSmall: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "uppercase",
-  },
-
-  heroTitle: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "800",
-    marginTop: 2,
-  },
-
-  heroDate: {
-    color: "#94A3B8",
-    marginTop: 2,
-    fontSize: 11,
-  },
-
-  heroDivider: {
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    marginVertical: 7,
-  },
-
-  heroStatsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-
-  heroStatBox: {
-    alignItems: "center",
-    flex: 1,
-  },
-
-  heroStatValue: {
-    fontSize: 12,
-    color: "#fff",
-    fontWeight: "800",
-  },
-
-  heroStatLabel: {
-    marginTop: 2,
-    color: "#94A3B8",
-    fontSize: 11,
-  },
-
-  heroButton: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 18,
-
-    paddingVertical: 10,
-
-    alignItems: "center",
-
-    marginTop: 12,
-  },
-
-  heroButtonText: {
-    color: "#ffffff",
-    fontSize: 16,
-    fontWeight: "800",
-  },
-
-  completedHeroBadge: {
-    marginTop: 10,
-
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-
-    backgroundColor: "rgba(34,197,94,.12)",
-
-    borderRadius: 18,
-
-    paddingVertical: 10,
-  },
-
-  completedHeroText: {
-    color: "#22c55e",
-    fontWeight: "700",
-    marginLeft: 8,
-  },
-  inductionCard: {
-    backgroundColor: "#101827",
-    borderRadius: 22,
-    padding: 12,
-    marginBottom: 14,
-
-    borderWidth: 1,
-    borderColor: "#535353",
-
-    shadowColor: "#000",
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  cardIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 12,
-    backgroundColor: "rgba(0,169,157,0.12)",
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 14,
-  },
-
   cardTitle: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "500",
+    color: COLORS.text,
+    fontSize: 13.5,
+    fontWeight: "700",
+    lineHeight: 18,
   },
-
   cardDate: {
-    color: "#94A3B8",
+    color: COLORS.textMuted,
     marginTop: 4,
-    fontSize: 10,
+    fontSize: 10.5,
+    fontWeight: "600",
   },
-
-
-
   cardDivider: {
     height: 1,
-    backgroundColor: "rgba(255,255,255,.06)",
-    marginVertical: 10,
+    backgroundColor: COLORS.cardBorder,
+    marginVertical: 12,
   },
-
   cardFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-
   questionsBox: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 6,
   },
-
   questionsText: {
-    marginLeft: 8,
-    color: "#CBD5E1",
+    color: COLORS.textSecondary,
     fontSize: 12,
+    fontWeight: "600",
   },
-
   actionButton: {
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 18,
-    paddingVertical: 6,
-    borderRadius: 9,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 12,
   },
-
-  reviewButton: {
-    backgroundColor: "#22c55e",
+  certButton: {
+    backgroundColor: COLORS.cardElevated,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
   },
-
   actionButtonText: {
-    color: "#fff",
+    color: COLORS.text,
     fontWeight: "700",
+    fontSize: 12.5,
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  completedBadge: {
+    backgroundColor: COLORS.successBg,
+    borderColor: COLORS.successBorder,
+  },
+  pendingBadge: {
+    backgroundColor: COLORS.warningBg,
+    borderColor: COLORS.warningBorder,
+  },
+  failedBadge: {
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.dangerBorder,
+  },
+  statusText: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: COLORS.background,
+  },
+  loadingText: {
+    marginTop: 12,
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  errorText: {
+    color: COLORS.danger,
+    textAlign: "center",
+    marginBottom: 14,
+    fontWeight: "600",
+  },
+  emptyContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 60,
+  },
+  emptyIconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: COLORS.primaryGlow,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  emptyText: {
+    color: COLORS.textSecondary,
     fontSize: 14,
+    fontWeight: "600",
   },
   modalOverlay: {
-  flex: 1,
-  backgroundColor: "rgba(0,0,0,0.75)",
-  justifyContent: "center",
-  alignItems: "center",
-  paddingHorizontal: 32,
-},
-modalCard: {
-  width: "100%",
-  maxWidth: 320,
-  backgroundColor: "#0D1421",
-  borderRadius: 20,
-  paddingVertical: 15,
-  paddingHorizontal: 20,
-  alignItems: "center",
-  borderWidth: 1,
-  borderColor: '#8a8787',
-},
-modalIconWrap: {
-  width: 46,
-  height: 46,
-  borderRadius: 14,
-  justifyContent: "center",
-  alignItems: "center",
-  marginBottom: 10,
-},
-modalTitle: {
-  fontSize: 17,
-  fontWeight: "800",
-  color: "#fff",
-  textAlign: "center",
-  marginBottom: 8,
-},
-modalMessage: {
-  fontSize: 14,
-  color: "#94A3B8",
-  textAlign: "center",
-  lineHeight: 20,
-  marginBottom: 22,
-},
-modalButtons: {
-  flexDirection: "row",
-  width: "100%",
-  gap: 10,
-},
-modalCancelBtn: {
-  flex: 1,
-  paddingVertical: 12,
-  borderRadius: 12,
-  backgroundColor: "rgba(255,255,255,0.08)",
-  alignItems: "center",
-},
-modalCancelText: {
-  color: "#94A3B8",
-  fontWeight: "700",
-  fontSize: 14,
-},
-modalStartBtn: {
-  flex: 1,
-  paddingVertical: 12,
-  borderRadius: 12,
-  backgroundColor: COLORS.primary,
-  alignItems: "center",
-},
-modalStartText: {
-  color: "#fff",
-  fontWeight: "800",
-  fontSize: 14,
-},
-statusBadge: {
-  paddingHorizontal: 10,
-  paddingVertical: 5,
-  borderRadius: 20,
-},
-completedBadge: {
-  backgroundColor: "rgba(34,197,94,0.15)",
-},
-pendingBadge: {
-  backgroundColor: "rgba(245,158,11,0.15)",
-},
-statusText: {
-  fontSize: 11,
-  fontWeight: "700",
-  letterSpacing: 0.3,
-},
+    flex: 1,
+    backgroundColor: "rgba(5,8,7,0.85)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: COLORS.cardElevated,
+    borderRadius: 22,
+    padding: 20,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+  modalIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 14,
+    borderWidth: 1,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: COLORS.text,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  modalMessage: {
+    fontSize: 13.5,
+    color: COLORS.textSecondary,
+    textAlign: "center",
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  modalButtons: {
+    flexDirection: "row",
+    width: "100%",
+    gap: 12,
+  },
+  modalCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    alignItems: "center",
+  },
+  modalCancelText: {
+    color: COLORS.textSecondary,
+    fontWeight: "700",
+    fontSize: 13.5,
+  },
+  modalStartBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: COLORS.primary,
+    alignItems: "center",
+  },
+  modalStartText: {
+    color: COLORS.text,
+    fontWeight: "800",
+    fontSize: 13.5,
+  },
+  heroHeaderTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 16,
+    gap: 12,
+  },
+  backButtonCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  headerTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  greeting: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: COLORS.text,
+    letterSpacing: -0.3,
+    marginBottom: 2,
+  },
+  welcomeSubtitle: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontWeight: "500",
+    lineHeight: 17,
+  },
 });

@@ -1,1324 +1,3 @@
-// import React, { useState, useEffect, useRef } from "react";
-// import {
-//   View,
-//   Text,
-//   Image,
-//   TouchableOpacity,
-//   StyleSheet,
-//   ScrollView,
-//   SafeAreaView,
-//   StatusBar,
-//   Dimensions,
-//   Animated,
-//   Pressable,
-//   Modal,
-//   RefreshControl,
-// } from "react-native";
-// import AsyncStorage from "@react-native-async-storage/async-storage";
-// import axios from "axios";
-// import LinearGradient from "react-native-linear-gradient";
-// import {
-//   BASE_URL,
-//   getUserProfile,
-//   getContractorStaff,
-//   postGuardJobs,
-// } from "../services/authApi";
-// import {
-//   Briefcase,
-//   CalendarDays,
-//   Clock,
-//   FileWarning,
-//   FileText,
-//   ChevronRight,
-//   BellRing,
-//   X,
-//   Bell,
-//   MapPin,
-//   Timer,
-// } from "lucide-react-native";
-// import BrandLoader from "./BrandLoader";
-
-// const { width } = Dimensions.get("window");
-
-// const COLORS = {
-//   background: "#030508",
-//   surface: "#07111A",
-//   primaryBorder: "rgba(0,169,157,0.25)",
-//   card: "#0D1421",
-//   cardBorder: "rgba(98, 97, 97, 0.83)",
-//   primary: "#00A99D",
-//   primaryGlow: "rgba(0,169,157,0.25)",
-//   text: "#FFFFFF",
-//   textSecondary: "#94A3B8",
-//   textMuted: "#4A6080",
-//   success: "#34C88A",
-//   danger: "#F87171",
-//   warning: "#F59E0B",
-//   blue: "#4B9EF5",
-//   purple: "#A78BFA",
-//   heroBg1: "#0D1F2D",
-//   heroBg2: "#061014",
-// };
-
-// const ACCENTS = {
-//   teal: { icon: COLORS.primary, tint: "rgba(0,169,157,0.16)" },
-//   blue: { icon: COLORS.blue, tint: "rgba(75,158,245,0.16)" },
-//   purple: { icon: COLORS.purple, tint: "rgba(167,139,250,0.16)" },
-//   amber: { icon: COLORS.warning, tint: "rgba(245,166,35,0.16)" },
-// } as const;
-
-// const getExpiryStatus = (
-//   expiryStr?: string,
-// ): "expired" | "expiring_soon" | "ok" | "none" => {
-//   if (!expiryStr) return "none";
-//   const today = new Date();
-//   today.setHours(0, 0, 0, 0);
-//   const expiry = new Date(expiryStr);
-//   expiry.setHours(0, 0, 0, 0);
-//   const diffDays = Math.ceil(
-//     (expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-//   );
-//   if (diffDays < 0) return "expired";
-//   if (diffDays <= 30) return "expiring_soon";
-//   return "ok";
-// };
-
-// const getJobStatusInfo = (
-//   job: any,
-//   type: "customer" | "contractor" | "staff",
-// ): { label: string; key: string } => {
-//   const status = (job?.job_status || "pending").toLowerCase().trim();
-//   const paymentStatus = (job?.payment_status || "").toLowerCase().trim();
-//   const contractorInvoice = Number(job?.contractor_invoice ?? 0);
-
-//   const isAccepted =
-//     job?.accepted_by !== null &&
-//     job?.accepted_by !== undefined &&
-//     job?.accepted_by !== "" &&
-//     job?.accepted_by !== 0 &&
-//     job?.accepted_by !== "0";
-
-//   // Same rule used on Applications / WeeklyRoster screen
-//   // Customer + accepted by Resource Partner + not contractor invoice
-//   // → show "Job assigned – waiting for payment"
-//   if (
-//     type === "customer" &&
-//     isAccepted &&
-//     contractorInvoice !== 1 &&
-//     (status === "pending" ||
-//       paymentStatus === "pending" ||
-//       paymentStatus === "not_required")
-//   ) {
-//     return {
-//       label: "Job assigned – waiting for payment",
-//       key: "waiting_payment",
-//     };
-//   }
-
-//   // Contractor side (softer label)
-//   if (
-//     type === "contractor" &&
-//     isAccepted &&
-//     contractorInvoice !== 1 &&
-//     (status === "pending" || paymentStatus === "pending")
-//   ) {
-//     return {
-//       label: "Job Assigned – Payment Pending",
-//       key: "waiting_payment",
-//     };
-//   }
-
-//   return {
-//     label: status,
-//     key: status,
-//   };
-// };
-// export default function HomeScreen({ navigation }: any) {
-//   const [sites, setSites] = useState<any[]>([]);
-//   const [loading, setLoading] = useState(true);
-//   const [user, setUser] = useState<any>(null);
-//   const [userType, setUserType] = useState<"customer" | "contractor" | "staff">(
-//     "staff",
-//   );
-//   const [showJobAlert, setShowJobAlert] = useState(false);
-//   const slideAnim = useState(new Animated.Value(-120))[0]; // for smooth slide-in
-//   const [isActive, setIsActive] = useState<boolean>(false);
-//   const [profileImage, setProfileImage] = useState<string | null>(null);
-//   const [availableJobsCount, setAvailableJobsCount] = useState(0);
-//   const [docsExpiringCount, setDocsExpiringCount] = useState(0);
-//   const [activeGuardsCount, setActiveGuardsCount] = useState(0);
-//   const [pendingAssigningCount, setPendingAssigningCount] = useState(0);
-//   const [statsLoading, setStatsLoading] = useState(true);
-//   const [refreshing, setRefreshing] = useState(false);
-//   const onRefresh = async () => {
-//     setRefreshing(true);
-//     try {
-//       await fetchCustomerSites();
-//       if (user) {
-//         await fetchDashboardStats(userType, user);
-//       }
-//     } finally {
-//       setRefreshing(false);
-//     }
-//   };
-//   const isStaffooStaff = Number(user?.user_id) === 1;
-//   const canSeeJobNotifications =
-//     userType === "contractor" || (userType === "staff" && isStaffooStaff);
-//   const currentDate = new Date();
-//   const [weekStart] = useState(() => {
-//     const d = new Date(currentDate);
-//     d.setDate(d.getDate() - d.getDay() + (d.getDay() === 0 ? -6 : 1));
-//     return d;
-//   });
-//   const formatDateMMDDYYYY = (date: Date) =>
-//     `${(date.getMonth() + 1).toString().padStart(2, "0")}-${date
-//       .getDate()
-//       .toString()
-//       .padStart(2, "0")}-${date.getFullYear()}`;
-
-//   const capitalizeWords = (text: string = "") =>
-//     text.replace(/\b\w/g, (char) => char.toUpperCase());
-
-//   const calculateTotalHours = (jobRoster: any[]) => {
-//     if (!jobRoster || jobRoster.length === 0) return 0;
-//     return jobRoster.reduce((total, job) => {
-//       if (job.start && job.end) {
-//         const start = new Date(job.start);
-//         const end = new Date(job.end);
-//         const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
-//         return total + Math.max(0, hours);
-//       }
-//       return total;
-//     }, 0);
-//   };
-
-//   const fetchDashboardStats = async (
-//     type: "customer" | "contractor" | "staff",
-//     userData: any,
-//   ) => {
-//     if (!userData?.id) return;
-//     setStatsLoading(true);
-//     try {
-//       const token = await AsyncStorage.getItem("@auth_token");
-//       if (!token) return;
-
-//       if (type === "staff" || type === "contractor") {
-//         try {
-//           const res = await axios.get(
-//             `${BASE_URL}/jobs/available/${userData.id}`,
-//             { headers: { Authorization: `Bearer ${token}` } },
-//           );
-
-//           const jobs = res.data?.data?.jobs;
-
-//           let count = 0;
-
-//           if (Array.isArray(jobs?.data)) {
-//             count = jobs.data.length;
-//           } else if (Array.isArray(jobs)) {
-//             count = jobs.length;
-//           } else if (typeof jobs?.total === "number") {
-//             count = jobs.total;
-//           } else if (typeof res.data?.data?.total === "number") {
-//             count = res.data.data.total;
-//           }
-
-//           setAvailableJobsCount(count);
-//         } catch (e) {
-//           console.log("Dashboard: available jobs count error", e);
-//         }
-//       }
-
-//       if (type === "staff") {
-//         try {
-//           const profileRes = await getUserProfile(userData.id);
-//           const docs =
-//             profileRes?.documents || profileRes?.data?.documents || [];
-//           const expiringCount = docs.filter((d: any) => {
-//             const status = getExpiryStatus(d.document_expiry);
-//             return status === "expired" || status === "expiring_soon";
-//           }).length;
-//           setDocsExpiringCount(expiringCount);
-//         } catch (e) {
-//           console.log("Dashboard: documents summary error", e);
-//         }
-//       }
-
-//       if (type === "contractor") {
-//         try {
-//           const staffRes = await getContractorStaff(userData.id);
-//           setActiveGuardsCount(
-//             Array.isArray(staffRes?.guards) ? staffRes.guards.length : 0,
-//           );
-//         } catch (e) {
-//           console.log("Dashboard: contractor staff count error", e);
-//         }
-
-//         try {
-//           const [todayRes, weekRes] = await Promise.all([
-//             postGuardJobs("confirmed", "today"),
-//             postGuardJobs("confirmed", "week"),
-//           ]);
-//           const todayJobs: any[] = Array.isArray(todayRes?.data)
-//             ? todayRes.data
-//             : [];
-//           const weekJobs: any[] = Array.isArray(weekRes?.data)
-//             ? weekRes.data
-//             : [];
-//           const unassigned = [...todayJobs, ...weekJobs].filter(
-//             (job) => !job.guards,
-//           ).length;
-//           setPendingAssigningCount(unassigned);
-//         } catch (e) {
-//           console.log("Dashboard: pending assigning count error", e);
-//         }
-//       }
-//     } finally {
-//       setStatsLoading(false);
-//     }
-//   };
-
-//   const [prevAvailableJobsCount, setPrevAvailableJobsCount] = useState<
-//     number | null
-//   >(null);
-//   const hasShownJobAlertRef = useRef(false);
-
-//   useEffect(() => {
-//     if (!canSeeJobNotifications) return;
-//     if (statsLoading) return;
-
-//     if (prevAvailableJobsCount === null) {
-//       setPrevAvailableJobsCount(availableJobsCount);
-
-//       if (availableJobsCount > 0 && !hasShownJobAlertRef.current) {
-//         hasShownJobAlertRef.current = true;
-//         setShowJobAlert(true);
-//         Animated.spring(slideAnim, {
-//           toValue: 0,
-//           useNativeDriver: true,
-//           tension: 65,
-//           friction: 9,
-//         }).start();
-//       }
-//       return;
-//     }
-
-//     if (
-//       availableJobsCount > prevAvailableJobsCount &&
-//       !hasShownJobAlertRef.current
-//     ) {
-//       hasShownJobAlertRef.current = true;
-//       setShowJobAlert(true);
-//       Animated.spring(slideAnim, {
-//         toValue: 0,
-//         useNativeDriver: true,
-//         tension: 65,
-//         friction: 9,
-//       }).start();
-//     }
-
-//     setPrevAvailableJobsCount(availableJobsCount);
-//   }, [availableJobsCount, statsLoading, canSeeJobNotifications]);
-
-//   const closeJobAlert = () => {
-//     Animated.timing(slideAnim, {
-//       toValue: -120,
-//       duration: 220,
-//       useNativeDriver: true,
-//     }).start(() => setShowJobAlert(false));
-//   };
-
-//   const goToAvailableJobs = () => {
-//     closeJobAlert();
-//     navigation.navigate("StaffShifts");
-//   };
-
-//   const fetchCustomerSites = async () => {
-//     setLoading(true);
-//     try {
-//       const token = await AsyncStorage.getItem("@auth_token");
-//       const userStr = await AsyncStorage.getItem("user");
-
-//       if (!token || !userStr) return;
-
-//       const userData = JSON.parse(userStr);
-//       const start = formatDateMMDDYYYY(weekStart);
-//       const end = formatDateMMDDYYYY(
-//         new Date(weekStart.getTime() + 6 * 86400000),
-//       );
-
-//       const payload = {
-//         user_id: [userData.id],
-//         start,
-//         end,
-//         roster_id: "1",
-//         page: 1,
-//       };
-
-//       const res = await axios.post(`${BASE_URL}/job-details`, payload, {
-//         headers: {
-//           Authorization: `Bearer ${token}`,
-//           "Content-Type": "application/json",
-//         },
-//       });
-
-//       if (res.data?.success) {
-//         setSites(res.data.data || []);
-//       }
-//     } catch (err) {
-//       console.log("Fetch sites error:", err);
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   const getInitials = (name: string): string => {
-//     if (!name) return "U";
-//     const nameParts = name.trim().split(" ").filter(Boolean);
-//     if (nameParts.length === 1) return nameParts[0].charAt(0).toUpperCase();
-//     return (
-//       nameParts[0].charAt(0).toUpperCase() +
-//       nameParts[nameParts.length - 1].charAt(0).toUpperCase()
-//     );
-//   };
-
-//   const determineUserType = (
-//     userData: any,
-//   ): "customer" | "contractor" | "staff" => {
-//     if (!userData) return "staff";
-//     if (
-//       userData.role === "customer" ||
-//       userData.user_type === "customer" ||
-//       userData.type === "customer"
-//     )
-//       return "customer";
-//     if (
-//       userData.role === "contractor" ||
-//       userData.user_type === "contractor" ||
-//       userData.type === "contractor"
-//     )
-//       return "contractor";
-//     return "staff";
-//   };
-
-//   const capitalizeName = (name: string = "") =>
-//     name
-//       .toLowerCase()
-//       .split(" ")
-//       .filter(Boolean)
-//       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-//       .join(" ");
-
-//   useEffect(() => {
-//     fetchCustomerSites();
-//   }, []);
-
-//   useEffect(() => {
-//     const loadProfileAndLocation = async () => {
-//       const storedUser = await AsyncStorage.getItem("user");
-//       const cachedImage = await AsyncStorage.getItem("profileImage");
-
-//       if (storedUser) {
-//         const parsedUser = JSON.parse(storedUser);
-//         setUser(parsedUser);
-//         setIsActive(parsedUser.is_active);
-
-//         const type = determineUserType(parsedUser);
-//         setUserType(type);
-
-//         if (cachedImage) {
-//           setProfileImage(cachedImage);
-//         } else if (parsedUser?.staff?.profile_image) {
-//           const BASE_IMAGE_URL = "https://apis-staging.staffoo.com.au/storage/";
-//           //  const BASE_IMAGE_URL = "https://apis.staffoo.com.au/storage/";
-//           setProfileImage(`${BASE_IMAGE_URL}${parsedUser.staff.profile_image}`);
-//         }
-//       }
-//     };
-//     loadProfileAndLocation();
-//   }, []);
-
-//   const formatShiftDate = (dateString?: string) => {
-//     if (!dateString) return "--/--/----";
-
-//     const date = new Date(dateString.replace(" ", "T"));
-
-//     if (Number.isNaN(date.getTime())) {
-//       return "--/--/----";
-//     }
-
-//     const day = String(date.getDate()).padStart(2, "0");
-//     const month = String(date.getMonth() + 1).padStart(2, "0");
-//     const year = date.getFullYear();
-
-//     return `${day}/${month}/${year}`;
-//   };
-
-//   useEffect(() => {
-//     if (!user) return;
-//     fetchDashboardStats(userType, user);
-//   }, [user, userType]);
-
-//  const getStatusStyle = (status: string) => {
-//   switch (status?.toLowerCase()) {
-//     case "waiting_payment":
-//       return {
-//         backgroundColor: "#FEE2E2",
-//         color: "#DC2626",
-//       };
-//     case "pending":
-//       return {
-//         backgroundColor: "#FEF3C7",
-//         color: "#D97706",
-//       };
-//     case "confirmed":
-//       return {
-//         backgroundColor: "#DCFCE7",
-//         color: "#16A34A",
-//       };
-//     case "completed":
-//       return {
-//         backgroundColor: "#DBEAFE",
-//         color: "#2563EB",
-//       };
-//     default:
-//       return {
-//         backgroundColor: "#E5E7EB",
-//         color: "#64748B",
-//       };
-//   }
-// };
-
-//   const thisWeekHours = calculateTotalHours(sites);
-//   const upcomingShiftsCount = sites.length;
-//   const activeJobsCount = new Set(
-//     sites.map((s: any) => s.site?.id ?? s.site_id ?? s.id),
-//   ).size;
-
-//   const bannerContent = {
-//     title:
-//       userType === "customer"
-//         ? "Post Jobs & Manage Your Workforce"
-//         : userType === "contractor"
-//         ? "Manage Your Team & Schedule Shifts"
-//         : "Discover Your Next Opportunity",
-//   };
-
-//   if (loading) {
-//     return (
-//       <View style={styles.loadingContainer}>
-//         <BrandLoader size={60} />
-//         <Text style={styles.loadingText}>Loading profile...</Text>
-//       </View>
-//     );
-//   }
-
-//   return (
-//     <SafeAreaView style={styles.container}>
-//       <StatusBar barStyle="dark-content" backgroundColor="#fff" />
-
-//       {/* Fixed Header */}
-//       <View style={styles.header}>
-//         <TouchableOpacity
-//           style={styles.avatarBox}
-//           onPress={() => navigation.navigate("ProfileSetup")}
-//         >
-//           {profileImage ? (
-//             <Image source={{ uri: profileImage }} style={styles.avatar} />
-//           ) : (
-//             <View style={styles.initialsAvatar}>
-//               <Text style={styles.initialsText}>
-//                 {getInitials(user?.name || "User")}
-//               </Text>
-//             </View>
-//           )}
-//           <View style={styles.welcomeContent}>
-//             <Text style={styles.welcomeText}>Welcome back!</Text>
-//             <View style={styles.nameRow}>
-//               <Text style={styles.name} numberOfLines={2} ellipsizeMode="tail">
-//                 {capitalizeName(user?.name || "User Name")}
-//               </Text>
-//             </View>
-//           </View>
-//         </TouchableOpacity>
-
-//         {canSeeJobNotifications && (
-//           <TouchableOpacity
-//             style={styles.bellButton}
-//             activeOpacity={0.7}
-//             onPress={() => {
-//               if (availableJobsCount > 0) {
-//                 navigation.navigate("StaffShifts");
-//               }
-//             }}
-//           >
-//             <View style={styles.bellIconWrapper}>
-//               {availableJobsCount > 0 ? (
-//                 <BellRing size={22} color={COLORS.primary} />
-//               ) : (
-//                 <Bell size={22} color={COLORS.textSecondary} />
-//               )}
-
-//               {availableJobsCount > 0 && (
-//                 <View style={styles.badge}>
-//                   <Text style={styles.badgeText}>
-//                     {availableJobsCount > 9 ? "9+" : availableJobsCount}
-//                   </Text>
-//                 </View>
-//               )}
-//             </View>
-//           </TouchableOpacity>
-//         )}
-//       </View>
-
-//       {/* Hero Banner */}
-//       <LinearGradient
-//         colors={[COLORS.heroBg1, COLORS.heroBg2]}
-//         start={{ x: 0, y: 0 }}
-//         end={{ x: 1, y: 1 }}
-//         style={styles.heroCard}
-//       >
-//         <Text style={styles.heroTitle}>{bannerContent.title}</Text>
-//         <Text style={styles.heroSubtitle}>
-//           {userType === "customer"
-//             ? `This week · ${upcomingShiftsCount} shift${
-//                 upcomingShiftsCount === 1 ? "" : "s"
-//               } across ${activeJobsCount} job${
-//                 activeJobsCount === 1 ? "" : "s"
-//               }`
-//             : `This week · ${thisWeekHours.toFixed(
-//                 1,
-//               )} hours across ${upcomingShiftsCount} shift${
-//                 upcomingShiftsCount === 1 ? "" : "s"
-//               }`}
-//         </Text>
-//       </LinearGradient>
-
-//       {/* Main Scroll */}
-//       <ScrollView
-//         style={styles.mainScroll}
-//         contentContainerStyle={styles.mainScrollContent}
-//         showsVerticalScrollIndicator={false}
-//         nestedScrollEnabled={true}
-//         refreshControl={
-//           <RefreshControl
-//             refreshing={refreshing}
-//             onRefresh={onRefresh}
-//             colors={["#0A7C6E"]}
-//             tintColor="#0A7C6E"
-//             progressBackgroundColor="#fff"
-//           />
-//         }
-//       >
-//         {/* Overview Section */}
-//         {/* Overview Section */}
-//         <View style={styles.section}>
-//           {userType !== "customer" && (
-//             <Text style={styles.overviewText}>Overview</Text>
-//           )}
-//           <View style={styles.statsGrid}>
-//             {/* Show all 4 cards for Staffoo staff (user_id === 1) AND contractors */}
-//             {(user?.user_id === 1 ||
-//               user?.id === 1 ||
-//               userType === "contractor") && (
-//               <>
-//                 <View style={styles.statCard}>
-//                   <View
-//                     style={[
-//                       styles.statIconBadge,
-//                       { backgroundColor: ACCENTS.teal.tint },
-//                     ]}
-//                   >
-//                     <Clock size={16} color={ACCENTS.teal.icon} />
-//                   </View>
-//                   <Text style={styles.statLabel}>This week</Text>
-//                   <Text style={styles.statValue}>
-//                     {thisWeekHours.toFixed(1)} hrs
-//                   </Text>
-//                 </View>
-//                 <View style={styles.statCard}>
-//                   <View
-//                     style={[
-//                       styles.statIconBadge,
-//                       { backgroundColor: ACCENTS.blue.tint },
-//                     ]}
-//                   >
-//                     <CalendarDays size={16} color={ACCENTS.blue.icon} />
-//                   </View>
-//                   <Text style={styles.statLabel}>Upcoming</Text>
-//                   <Text style={styles.statValue}>
-//                     {upcomingShiftsCount} shifts
-//                   </Text>
-//                 </View>
-//                 <View style={styles.statCard}>
-//                   <View
-//                     style={[
-//                       styles.statIconBadge,
-//                       { backgroundColor: ACCENTS.purple.tint },
-//                     ]}
-//                   >
-//                     <Briefcase size={16} color={ACCENTS.purple.icon} />
-//                   </View>
-//                   <Text style={styles.statLabel}>New offers</Text>
-//                   <Text style={styles.statValue}>
-//                     {statsLoading ? "—" : availableJobsCount}
-//                   </Text>
-//                 </View>
-//                 <View style={styles.statCard}>
-//                   <View
-//                     style={[
-//                       styles.statIconBadge,
-//                       { backgroundColor: ACCENTS.amber.tint },
-//                     ]}
-//                   >
-//                     <FileWarning size={16} color={ACCENTS.amber.icon} />
-//                   </View>
-//                   <Text style={styles.statLabel}>Documents Expiring</Text>
-//                   <Text style={styles.statValue}>
-//                     {statsLoading ? "—" : docsExpiringCount}
-//                   </Text>
-//                 </View>
-//               </>
-//             )}
-//           </View>
-
-//           {(userType === "staff" || userType === "contractor") && (
-//             <TouchableOpacity
-//               activeOpacity={0.85}
-//               onPress={() => navigation.navigate("Documents")}
-//               style={[
-//                 styles.docsRow,
-//                 !statsLoading && docsExpiringCount > 0 && styles.docsRowAlert,
-//               ]}
-//             >
-//               <View
-//                 style={[
-//                   styles.statIconBadge,
-//                   {
-//                     backgroundColor:
-//                       !statsLoading && docsExpiringCount > 0
-//                         ? ACCENTS.amber.tint
-//                         : ACCENTS.teal.tint,
-//                   },
-//                 ]}
-//               >
-//                 <FileText
-//                   size={16}
-//                   color={
-//                     !statsLoading && docsExpiringCount > 0
-//                       ? ACCENTS.amber.icon
-//                       : ACCENTS.teal.icon
-//                   }
-//                 />
-//               </View>
-//               <View style={{ flex: 1 }}>
-//                 <Text style={styles.docsRowLabel}>Documents</Text>
-//                 <Text style={styles.docsRowText}>
-//                   {statsLoading
-//                     ? "Checking your documents…"
-//                     : docsExpiringCount > 0
-//                     ? `${docsExpiringCount} document${
-//                         docsExpiringCount === 1 ? "" : "s"
-//                       } need attention`
-//                     : "All documents up to date"}
-//                 </Text>
-//               </View>
-//               <ChevronRight size={18} color={COLORS.textMuted} />
-//             </TouchableOpacity>
-//           )}
-//         </View>
-
-//         <View style={styles.section}>
-//           <View style={styles.sectionHeader}>
-//             <Text style={styles.sectionTitle}>Shifts This Week</Text>
-//             {sites.length > 0 && (
-//               <TouchableOpacity
-//                 activeOpacity={0.7}
-//                 onPress={() => navigation.navigate("Applications")}
-//               >
-//                 <Text style={styles.seeAll}>See All</Text>
-//               </TouchableOpacity>
-//             )}
-//           </View>
-
-//           <View
-//             style={[
-//               styles.shiftsWrapper,
-//               userType === "customer" && styles.shiftsWrapperCustomer,
-//             ]}
-//           >
-//             <ScrollView
-//               nestedScrollEnabled={true}
-//               showsVerticalScrollIndicator={true}
-//               contentContainerStyle={styles.shiftsScrollContent}
-//             >
-//               {sites.length === 0 ? (
-//                 <Text style={styles.noShiftText}>
-//                   No shifts found this week.
-//                 </Text>
-//               ) : (
-//                 sites.map((job: any) => {
-//                   const statusInfo = getJobStatusInfo(job, userType);
-//                   const shiftDate = formatShiftDate(job.start);
-//                   const startTime =
-//                     job.start?.split(" ")[1]?.slice(0, 5) || "--:--";
-//                   const endTime =
-//                     job.end?.split(" ")[1]?.slice(0, 5) || "--:--";
-
-//                   return (
-//                     <LinearGradient
-//                       key={job.id}
-//                       colors={[COLORS.heroBg1, COLORS.heroBg2]}
-//                       start={{ x: 0, y: 0 }}
-//                       end={{ x: 1, y: 1 }}
-//                       style={styles.siteCard}
-//                     >
-//                       <View style={styles.siteCardInner}>
-//                         {/* Site name + status */}
-//                         <View style={styles.siteNameRow}>
-//                           <Text
-//                             style={styles.siteName}
-//                             numberOfLines={1}
-//                             ellipsizeMode="tail"
-//                           >
-//                             {job.site?.site_name || "Unnamed Site"}
-//                           </Text>
-
-//                           <View
-//                             style={[
-//                               styles.statusBadge,
-//                               getStatusStyle(statusInfo.key),
-//                             ]}
-//                           >
-//                             <Text
-//                               style={[
-//                                 styles.statusText,
-//                                 {
-//                                   color: getStatusStyle(statusInfo.key).color,
-//                                 },
-//                               ]}
-//                             >
-//                               {statusInfo.label}
-//                             </Text>
-//                           </View>
-//                         </View>
-
-//                         {/* Address */}
-//                         <View style={styles.addressRow}>
-//                           {/* <MapPin size={13} color={COLORS.textSecondary} /> */}
-
-//                           <Text
-//                             style={styles.siteAddress}
-//                             numberOfLines={3}
-//                             ellipsizeMode="tail"
-//                           >
-//                             {job.site?.address || "No address available"}
-//                           </Text>
-//                         </View>
-
-//                         {/* Date + Time + Hours */}
-//                         <View style={styles.metaChipsRow}>
-//                           {/* Date */}
-//                           <View style={styles.metaChip}>
-//                             <CalendarDays size={12} color={COLORS.primary} />
-
-//                             <Text style={styles.metaChipText}>{shiftDate}</Text>
-//                           </View>
-
-//                           {/* Time */}
-//                           <View style={styles.metaChip}>
-//                             <Clock size={12} color={COLORS.primary} />
-
-//                             <Text style={styles.metaChipText}>
-//                               {startTime} - {endTime}
-//                             </Text>
-//                           </View>
-
-//                           {/* Hours */}
-//                           <View style={styles.metaChip}>
-//                             <Timer size={12} color={COLORS.primary} />
-
-//                             <Text style={styles.metaChipText}>
-//                               {job.hours || 0} hours
-//                             </Text>
-//                           </View>
-//                         </View>
-//                       </View>
-
-//                       {/* Divider */}
-//                       <View style={styles.cardDivider} />
-
-//                       {/* Assigned Guard */}
-//                       <View style={styles.cardBottom}>
-//                         <View style={styles.guardWrap}>
-//                           <View style={styles.guardAvatar}>
-//                             <Text style={styles.guardAvatarText}>
-//                               {getInitials(job.guards?.name || "Unassigned")}
-//                             </Text>
-//                           </View>
-
-//                           <View style={styles.guardInfo}>
-//                             <Text style={styles.guardLabel}>Assigned to</Text>
-
-//                             <Text
-//                               style={styles.guardName}
-//                               numberOfLines={1}
-//                               ellipsizeMode="tail"
-//                             >
-//                               {job.guards?.name
-//                                 ? capitalizeWords(job.guards.name)
-//                                 : "Unassigned"}
-//                             </Text>
-//                           </View>
-//                         </View>
-//                       </View>
-//                     </LinearGradient>
-//                   );
-//                 })
-//               )}
-//             </ScrollView>
-//           </View>
-//         </View>
-//       </ScrollView>
-
-//       <Modal
-//         transparent
-//         visible={showJobAlert}
-//         animationType="none"
-//         statusBarTranslucent
-//       >
-//         <Pressable style={styles.overlay} onPress={closeJobAlert}>
-//           <Animated.View
-//             style={[
-//               styles.notificationCard,
-//               { transform: [{ translateY: slideAnim }] },
-//             ]}
-//           >
-//             <View style={styles.accentBar} />
-
-//             <View style={styles.notificationContent}>
-//               <View style={styles.notificationIconBox}>
-//                 <BellRing size={24} color={COLORS.primary} />
-//               </View>
-
-//               <View style={{ flex: 1 }}>
-//                 <Text style={styles.notificationTitle}>
-//                   {availableJobsCount === 1
-//                     ? "New Job Available"
-//                     : `${availableJobsCount} New Jobs Available`}
-//                 </Text>
-//                 <Text style={styles.notificationMessage}>
-//                   {availableJobsCount === 1
-//                     ? "A new shift is waiting for you. Tap to view details."
-//                     : "New shifts are waiting for you. Tap to view details."}
-//                 </Text>
-//               </View>
-
-//               <TouchableOpacity onPress={closeJobAlert} hitSlop={12}>
-//                 <X size={18} color={COLORS.textMuted} />
-//               </TouchableOpacity>
-//             </View>
-
-//             <View style={styles.notificationActions}>
-//               <TouchableOpacity
-//                 style={styles.btnSecondary}
-//                 onPress={closeJobAlert}
-//                 activeOpacity={0.8}
-//               >
-//                 <Text style={styles.btnSecondaryText}>Later</Text>
-//               </TouchableOpacity>
-
-//               <TouchableOpacity
-//                 style={styles.btnPrimary}
-//                 onPress={goToAvailableJobs}
-//                 activeOpacity={0.85}
-//               >
-//                 <Text style={styles.btnPrimaryText}>
-//                   {availableJobsCount === 1 ? "View Job" : "View Jobs"}
-//                 </Text>
-//               </TouchableOpacity>
-//             </View>
-//           </Animated.View>
-//         </Pressable>
-//       </Modal>
-//     </SafeAreaView>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: {
-//     flex: 1,
-//     backgroundColor: COLORS.background,
-//     paddingTop: 25,
-//   },
-//   header: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     paddingHorizontal: 20,
-//     paddingVertical: 10,
-//   },
-//   avatarBox: { flexDirection: "row", alignItems: "center" },
-//   avatar: {
-//     width: 48,
-//     height: 48,
-//     borderRadius: 24,
-//     borderWidth: 2,
-//     borderColor: COLORS.primary,
-//   },
-//   initialsAvatar: {
-//     width: 48,
-//     height: 48,
-//     borderRadius: 24,
-//     backgroundColor: COLORS.surface,
-//     justifyContent: "center",
-//     alignItems: "center",
-//     borderWidth: 1,
-//     borderColor: COLORS.primary,
-//   },
-//   initialsText: { color: COLORS.text, fontWeight: "700" },
-//   welcomeContent: { marginLeft: 12 },
-//   welcomeText: { fontSize: 13, color: COLORS.textSecondary },
-//   nameRow: { flexDirection: "row", alignItems: "center" },
-//   name: {
-//     fontSize: 18,
-//     fontWeight: "700",
-//     color: COLORS.text,
-//     maxWidth: width - 130,
-//   },
-//   bellButton: { padding: 8 },
-//   bellIconWrapper: { position: "relative" },
-//   badge: {
-//     position: "absolute",
-//     top: -4,
-//     right: -4,
-//     backgroundColor: COLORS.danger,
-//     borderRadius: 8,
-//     minWidth: 16,
-//     height: 16,
-//     justifyContent: "center",
-//     alignItems: "center",
-//     paddingHorizontal: 3,
-//   },
-//   badgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
-//   heroCard: {
-//     marginHorizontal: 15,
-//     borderRadius: 18,
-//     padding: 12,
-//     borderWidth: 1,
-//     borderColor: COLORS.cardBorder,
-//   },
-//   heroTitle: { fontSize: 21, fontWeight: "800", color: COLORS.text },
-//   heroSubtitle: { fontSize: 13, color: COLORS.textSecondary, marginTop: 6 },
-//   mainScroll: { flex: 1 },
-//   mainScrollContent: { paddingBottom: 100 },
-//   section: { paddingHorizontal: 15, marginTop: 15 },
-//   overviewText: {
-//     fontSize: 15,
-//     fontWeight: "700",
-//     color: COLORS.text,
-//     marginBottom: 10,
-//   },
-//   statsGrid: {
-//     flexDirection: "row",
-//     flexWrap: "wrap",
-//     justifyContent: "space-between",
-//   },
-//   statCard: {
-//     width: "48.5%",
-//     backgroundColor: COLORS.card,
-//     borderRadius: 14,
-//     borderWidth: 1,
-//     borderColor: COLORS.cardBorder,
-//     padding: 10,
-//     marginBottom: 10,
-//   },
-//   statIconBadge: {
-//     width: 32,
-//     height: 32,
-//     borderRadius: 16,
-//     justifyContent: "center",
-//     alignItems: "center",
-//     marginBottom: 6,
-//     marginRight: 10,
-//   },
-//   statLabel: { fontSize: 12, color: COLORS.textSecondary },
-//   statValue: { fontSize: 18, fontWeight: "700", color: COLORS.text },
-//   docsRow: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     backgroundColor: COLORS.card,
-//     borderRadius: 14,
-//     borderWidth: 1,
-//     borderColor: COLORS.cardBorder,
-//     padding: 12,
-//     marginTop: 5,
-//   },
-//   docsRowAlert: { borderColor: COLORS.warning },
-//   docsRowLabel: { fontSize: 13, fontWeight: "600", color: COLORS.text },
-//   docsRowText: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
-//   sectionHeader: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     marginBottom: 10,
-//   },
-//   sectionTitle: { fontSize: 16, fontWeight: "700", color: COLORS.text },
-//   seeAll: { fontSize: 13, color: COLORS.primary, fontWeight: "600" },
-//   shiftsWrapper: {
-//     backgroundColor: "#111111",
-//     borderRadius: 14,
-//     borderWidth: 1,
-//     borderColor: COLORS.cardBorder,
-//     maxHeight: 320, // Default for staff/contractor
-//   },
-
-//   shiftsWrapperCustomer: {
-//     maxHeight: 520, // Increased height specifically for customers
-//   },
-//   shiftsScrollContent: { padding: 10 },
-//   noShiftText: {
-//     color: COLORS.textSecondary,
-//     textAlign: "center",
-//     padding: 20,
-//   },
-
-//   totalHours: {
-//     fontSize: 12,
-//     fontWeight: "600",
-//     color: COLORS.primary,
-//     marginTop: 4,
-//   },
-//   shiftRow: {
-//     flexDirection: "row",
-//     justifyContent: "space-between",
-//     alignItems: "center",
-//     marginTop: 8,
-//   },
-//   shiftDate: { fontSize: 12, color: COLORS.text },
-//   shiftTime: { fontSize: 11, color: COLORS.textSecondary },
-
-//   loadingContainer: {
-//     flex: 1,
-//     justifyContent: "center",
-//     alignItems: "center",
-//     backgroundColor: COLORS.background,
-//   },
-//   loadingText: { marginTop: 15, fontSize: 16, color: "#fff" },
-//   overlay: {
-//     flex: 1,
-//     backgroundColor: "rgba(0, 0, 0, 0.6)",
-//     justifyContent: "flex-start",
-//     paddingTop: 50,
-//   },
-//   notificationCard: {
-//     marginHorizontal: 15,
-//     backgroundColor: COLORS.card,
-//     borderRadius: 16,
-//     borderWidth: 1,
-//     borderColor: COLORS.cardBorder,
-//     overflow: "hidden",
-//   },
-//   accentBar: { height: 4, backgroundColor: COLORS.primary },
-//   notificationContent: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     padding: 15,
-//   },
-//   notificationIconBox: {
-//     width: 40,
-//     height: 40,
-//     borderRadius: 20,
-//     backgroundColor: ACCENTS.teal.tint,
-//     justifyContent: "center",
-//     alignItems: "center",
-//     marginRight: 12,
-//   },
-//   notificationTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
-//   notificationMessage: {
-//     fontSize: 13,
-//     color: COLORS.textSecondary,
-//     marginTop: 2,
-//   },
-//   notificationActions: {
-//     flexDirection: "row",
-//     borderTopWidth: 1,
-//     borderTopColor: COLORS.cardBorder,
-//   },
-//   btnSecondary: {
-//     flex: 1,
-//     paddingVertical: 12,
-//     alignItems: "center",
-//     justifyContent: "center",
-//     borderRightWidth: 1,
-//     borderRightColor: COLORS.cardBorder,
-//   },
-//   btnSecondaryText: { color: COLORS.textSecondary, fontWeight: "600" },
-//   btnPrimary: {
-//     flex: 1,
-//     paddingVertical: 12,
-//     alignItems: "center",
-//     justifyContent: "center",
-//     backgroundColor: COLORS.primary,
-//   },
-//   btnPrimaryText: { color: "#fff", fontWeight: "700" },
-
-//   viewBtn: {
-//     backgroundColor: COLORS.primary,
-//     paddingHorizontal: 18,
-//     paddingVertical: 9,
-//     borderRadius: 10,
-//   },
-//   viewBtnText: {
-//     color: "#fff",
-//     fontSize: 12,
-//     fontWeight: "700",
-//   },
-
-//   siteCard: {
-//     borderRadius: 14,
-//     marginBottom: 10,
-//     borderWidth: 1,
-//     borderColor: COLORS.cardBorder,
-//     overflow: "hidden",
-//   },
-
-//   siteCardInner: {
-//     padding: 14,
-//   },
-
-//   siteNameRow: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "space-between",
-//     width: "100%",
-//     marginBottom: 10,
-//   },
-
-//   siteName: {
-//     flex: 1,
-//     fontSize: 15,
-//     fontWeight: "700",
-//     color: COLORS.text,
-//     marginRight: 10,
-//   },
-
-//   statusBadge: {
-//     paddingHorizontal: 8,
-//     paddingVertical: 5,
-//     borderRadius: 8,
-//     flexShrink: 0,
-//     alignItems: "center",
-//     justifyContent: "center",
-//   },
-
-//   statusText: {
-//     fontSize: 9,
-//     fontWeight: "700",
-//     textTransform: "capitalize",
-//   },
-
-//   addressRow: {
-//     flexDirection: "row",
-//     alignItems: "flex-start",
-//     marginBottom: 12,
-//   },
-
-//   siteAddress: {
-//     flex: 1,
-//     fontSize: 11,
-//     color: COLORS.textSecondary,
-//     marginLeft: 2,
-//     lineHeight: 15,
-//   },
-
-//   /* Date + Time + Hours */
-//   metaChipsRow: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "space-between",
-//     width: "100%",
-//     // marginTop: 2,
-//     marginBottom: 2,
-//   },
-
-//   metaChip: {
-//     flex: 1,
-//     minHeight: 32,
-//     flexDirection: "row",
-//     alignItems: "center",
-//     justifyContent: "center",
-//     backgroundColor: COLORS.primaryGlow,
-//     borderWidth: 1,
-//     borderColor: COLORS.primaryBorder,
-//     borderRadius: 8,
-//     paddingHorizontal: 6,
-//     paddingVertical: 6,
-//     marginHorizontal: 3,
-//   },
-
-//   metaChipText: {
-//     fontSize: 10,
-//     fontWeight: "600",
-//     color: COLORS.text,
-//     marginLeft: 5,
-//   },
-
-//   cardDivider: {
-//     height: 1,
-//     backgroundColor: COLORS.cardBorder,
-//     marginHorizontal: 14,
-//   },
-
-//   cardBottom: {
-//     paddingHorizontal: 14,
-//     paddingVertical: 12,
-//   },
-
-//   guardWrap: {
-//     flexDirection: "row",
-//     alignItems: "center",
-//     width: "100%",
-//   },
-
-//   guardAvatar: {
-//     width: 38,
-//     height: 38,
-//     borderRadius: 19,
-//     backgroundColor: COLORS.primaryGlow,
-//     borderWidth: 1,
-//     borderColor: COLORS.primaryBorder,
-//     justifyContent: "center",
-//     alignItems: "center",
-//     marginRight: 10,
-//   },
-
-//   guardAvatarText: {
-//     color: COLORS.primary,
-//     fontSize: 12,
-//     fontWeight: "700",
-//   },
-
-//   guardInfo: {
-//     flex: 1,
-//     paddingLeft: 2,
-//   },
-
-//   guardLabel: {
-//     fontSize: 10,
-//     color: COLORS.textMuted,
-//     fontWeight: "600",
-//     marginBottom: 2,
-//   },
-
-//   guardName: {
-//     fontSize: 13,
-//     color: COLORS.text,
-//     fontWeight: "600",
-//     flexShrink: 1,
-//   },
-// });
-
 import React, { useState, useEffect, useRef } from "react";
 import {
   View,
@@ -1329,7 +8,7 @@ import {
   ScrollView,
   SafeAreaView,
   StatusBar,
-  Dimensions,
+  useWindowDimensions,
   Animated,
   Pressable,
   Modal,
@@ -1364,42 +43,52 @@ import { useTourPhase } from "./tour";
 const CopilotTouchable = walkthroughable(TouchableOpacity);
 const CopilotView = walkthroughable(View);
 
-const { width } = Dimensions.get("window");
+const LOGO = require("../assets/staffoo.png");
 
-// ─── Theme ──────────────────────────────────────────────────────────────────
+// Max width of the content column on tablet / desktop / web
+const CONTENT_MAX_WIDTH = 1200;
+
+// ─── Theme (Staffoo brand: teal #087F72 + lime #A6BE4E) ─────────────────────
 const COLORS = {
-  background: "#030508",
-  surface: "#07111A",
-  card: "#0D1421",
-  cardBorder: "rgba(98, 97, 97, 0.83)",
-  primary: "#00A99D",
-  primaryGlow: "rgba(0,169,157,0.25)",
-  primaryBorder: "rgba(0,169,157,0.25)",
+  background: "#050807",
+  surface: "#0A0F0E",
+  card: "#0F1514",
+  cardElevated: "#131D1B",
+  cardBorder: "rgba(255,255,255,0.09)",
+  primary: "#087F72",
+  primaryLight: "#0A9A8A",
+  primaryGlow: "rgba(8,127,114,0.22)",
+  primaryBorder: "rgba(8,127,114,0.40)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166,190,78,0.16)",
+  limeBorder: "rgba(166,190,78,0.40)",
   text: "#FFFFFF",
-  textSecondary: "#94A3B8",
-  textMuted: "#4A6080",
+  textSecondary: "#B4C3BF",
+  textMuted: "#7E8F8B",
   success: "#34C88A",
   successBg: "rgba(52,200,138,0.14)",
-  successBorder: "rgba(52,200,138,0.3)",
+  successBorder: "rgba(52,200,138,0.32)",
   danger: "#F87171",
-  dangerBg: "rgba(248,88,88,0.12)",
-  dangerBorder: "rgba(248,88,88,0.3)",
+  dangerBg: "rgba(248,113,113,0.12)",
+  dangerBorder: "rgba(248,113,113,0.32)",
   warning: "#F5A623",
-  warningBg: "rgba(245,166,35,0.08)",
-  warningBorder: "rgba(245,166,35,0.3)",
+  warningBg: "rgba(245,166,35,0.10)",
+  warningBorder: "rgba(245,166,35,0.32)",
   blue: "#4B9EF5",
   blueBg: "rgba(75,158,245,0.14)",
-  blueBorder: "rgba(75,158,245,0.3)",
+  blueBorder: "rgba(75,158,245,0.32)",
   purple: "#A78BFA",
-  heroBg1: "#0e2231",
-  heroBg2: "#071318",
+  heroBg1: "#0B4A43",
+  heroBg2: "#07201D",
+  heroBg3: "#050807",
 };
 
 const ACCENTS = {
-  teal: { icon: COLORS.primary, tint: "rgba(0,169,157,0.16)" },
-  blue: { icon: COLORS.blue, tint: "rgba(75,158,245,0.16)" },
-  purple: { icon: COLORS.purple, tint: "rgba(167,139,250,0.16)" },
-  amber: { icon: COLORS.warning, tint: "rgba(245,166,35,0.16)" },
+  teal: { icon: COLORS.primaryLight, tint: "rgba(8,127,114,0.22)" },
+  lime: { icon: COLORS.lime, tint: COLORS.limeGlow },
+  blue: { icon: COLORS.blue, tint: "rgba(75,158,245,0.18)" },
+  purple: { icon: COLORS.purple, tint: "rgba(167,139,250,0.18)" },
+  amber: { icon: COLORS.warning, tint: "rgba(245,166,35,0.18)" },
 } as const;
 
 const getExpiryStatus = (
@@ -1468,8 +157,10 @@ const getJobStatusInfo = (
     key: status,
   };
 };
+
 export default function HomeScreen({ navigation }: any) {
   const tourPhase = useTourPhase();
+  const { width: winW } = useWindowDimensions();
   const [sites, setSites] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
@@ -1905,6 +596,22 @@ export default function HomeScreen({ navigation }: any) {
         : "Discover Your Next Opportunity",
   };
 
+  // ─── Responsive layout (mobile / tablet / desktop) ──────────────────────
+  const isTablet = winW >= 768;
+  const isDesktop = winW >= 1100;
+  const contentW = Math.min(winW, CONTENT_MAX_WIDTH);
+  const pad = isDesktop ? 32 : isTablet ? 24 : 16;
+  const innerW = contentW - pad * 2;
+  const statCols = isTablet ? 4 : 2;
+  const statGap = 12;
+  const statW = Math.floor((innerW - statGap * (statCols - 1)) / statCols);
+  const shiftCols = isDesktop ? 3 : isTablet ? 2 : 1;
+  const shiftGap = 14;
+  const shiftW =
+    shiftCols === 1
+      ? innerW
+      : Math.floor((innerW - shiftGap * (shiftCols - 1)) / shiftCols);
+
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -1914,92 +621,128 @@ export default function HomeScreen({ navigation }: any) {
     );
   }
 
+  const heroMetrics =
+    userType === "customer"
+      ? [
+          { value: String(upcomingShiftsCount), label: "Shifts" },
+          { value: String(activeJobsCount), label: "Jobs" },
+        ]
+      : [
+          { value: thisWeekHours.toFixed(1), label: "Hours" },
+          { value: String(upcomingShiftsCount), label: "Shifts" },
+        ];
+
+  const renderStat = (
+    label: string,
+    value: string | number,
+    unit: string | null,
+    accent: { icon: string; tint: string },
+    Icon: any,
+  ) => (
+    <View style={[styles.statCard, { width: statW }]}>
+      <View style={[styles.statAccentLine, { backgroundColor: accent.icon }]} />
+      <View style={[styles.statIconBadge, { backgroundColor: accent.tint }]}>
+        <Icon size={18} color={accent.icon} />
+      </View>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text style={styles.statValue}>
+        {value}
+        {unit ? <Text style={styles.statUnit}> {unit}</Text> : null}
+      </Text>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
 
       {/* Fixed Header */}
-      <View style={styles.header}>
-        <CopilotStep name="home-profile" order={1} text="Tap your photo to open and edit your profile details." active={tourPhase === "main"}>
-<CopilotTouchable
-          style={styles.avatarBox}
-          onPress={() => navigation.navigate("ProfileSetup")}
-          activeOpacity={0.85}
-        >
-          <View style={styles.avatarRing}>
-            {profileImage ? (
-              <Image source={{ uri: profileImage }} style={styles.avatar} />
-            ) : (
-              <View style={styles.initialsAvatar}>
-                <Text style={styles.initialsText}>
-                  {getInitials(user?.name || "User")}
+      <View style={[styles.headerOuter, { maxWidth: CONTENT_MAX_WIDTH }]}>
+        <View style={[styles.header, { paddingHorizontal: pad }]}>
+          <CopilotStep
+            name="home-profile"
+            order={1}
+            text="Tap your photo to open and edit your profile details."
+            active={tourPhase === "main"}
+          >
+            <CopilotTouchable
+              style={styles.avatarBox}
+              onPress={() => navigation.navigate("ProfileSetup")}
+              activeOpacity={0.85}
+            >
+              <LinearGradient
+                colors={[COLORS.lime, COLORS.primary]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.avatarRing}
+              >
+                {profileImage ? (
+                  <Image source={{ uri: profileImage }} style={styles.avatar} />
+                ) : (
+                  <View style={styles.initialsAvatar}>
+                    <Text style={styles.initialsText}>
+                      {getInitials(user?.name || "User")}
+                    </Text>
+                  </View>
+                )}
+              </LinearGradient>
+              <View style={styles.welcomeContent}>
+                <Text style={styles.welcomeText}>Welcome back!</Text>
+                <Text
+                  style={[styles.name, { maxWidth: Math.max(winW - 170, 140) }]}
+                  numberOfLines={2}
+                  ellipsizeMode="tail"
+                >
+                  {capitalizeName(user?.name || "User Name")}
                 </Text>
               </View>
+            </CopilotTouchable>
+          </CopilotStep>
+
+          <View style={styles.headerRight}>
+            {isTablet && (
+              <Image
+                source={LOGO}
+                style={styles.headerLogo}
+                resizeMode="contain"
+              />
+            )}
+
+            {canSeeJobNotifications && (
+              <TouchableOpacity
+                style={[
+                  styles.bellButton,
+                  availableJobsCount > 0 && styles.bellButtonActive,
+                ]}
+                activeOpacity={0.7}
+                onPress={() => {
+                  if (availableJobsCount > 0) {
+                    navigation.navigate("StaffShifts");
+                  }
+                }}
+              >
+                <View style={styles.bellIconWrapper}>
+                  {availableJobsCount > 0 ? (
+                    <BellRing size={22} color={COLORS.lime} />
+                  ) : (
+                    <Bell size={22} color={COLORS.textSecondary} />
+                  )}
+
+                  {availableJobsCount > 0 && (
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>
+                        {availableJobsCount > 9 ? "9+" : availableJobsCount}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </TouchableOpacity>
             )}
           </View>
-          <View style={styles.welcomeContent}>
-            <Text style={styles.welcomeText}>Welcome back!</Text>
-            <View style={styles.nameRow}>
-              <Text style={styles.name} numberOfLines={2} ellipsizeMode="tail">
-                {capitalizeName(user?.name || "User Name")}
-              </Text>
-            </View>
-          </View>
-        </CopilotTouchable>
-</CopilotStep>
-
-        {canSeeJobNotifications && (
-          <TouchableOpacity
-            style={styles.bellButton}
-            activeOpacity={0.7}
-            onPress={() => {
-              if (availableJobsCount > 0) {
-                navigation.navigate("StaffShifts");
-              }
-            }}
-          >
-            <View style={styles.bellIconWrapper}>
-              {availableJobsCount > 0 ? (
-                <BellRing size={22} color={COLORS.primary} />
-              ) : (
-                <Bell size={22} color={COLORS.textSecondary} />
-              )}
-
-              {availableJobsCount > 0 && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>
-                    {availableJobsCount > 9 ? "9+" : availableJobsCount}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </TouchableOpacity>
-        )}
+        </View>
       </View>
-
-      {/* Hero Banner */}
-      <LinearGradient
-        colors={[COLORS.heroBg1, COLORS.heroBg2]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.heroCard}
-      >
-        <View style={styles.heroGlowDot} />
-        <Text style={styles.heroTitle}>{bannerContent.title}</Text>
-        <Text style={styles.heroSubtitle}>
-          {userType === "customer"
-            ? `This week · ${upcomingShiftsCount} shift${
-                upcomingShiftsCount === 1 ? "" : "s"
-              } across ${activeJobsCount} job${
-                activeJobsCount === 1 ? "" : "s"
-              }`
-            : `This week · ${thisWeekHours.toFixed(
-                1,
-              )} hours across ${upcomingShiftsCount} shift${
-                upcomingShiftsCount === 1 ? "" : "s"
-              }`}
-        </Text>
-      </LinearGradient>
 
       {/* Main Scroll */}
       <ScrollView
@@ -2012,167 +755,193 @@ export default function HomeScreen({ navigation }: any) {
             refreshing={refreshing}
             onRefresh={onRefresh}
             colors={[COLORS.primary]}
-            tintColor={COLORS.primary}
+            tintColor={COLORS.lime}
             progressBackgroundColor={COLORS.card}
           />
         }
       >
-        {/* Overview Section */}
-        <View style={styles.section}>
-          {userType !== "customer" && (
-            <View style={styles.sectionHeaderWrap}>
-              <View style={styles.sectionHeaderBar} />
-              <Text style={styles.overviewText}>Overview</Text>
-            </View>
-          )}
-          <CopilotStep name="home-stats" order={2} text="Your overview - jobs and shift numbers update here." active={tourPhase === "main"}>
-<CopilotView style={styles.statsGrid}>
-            {/* Show all 4 cards for Staffoo staff (user_id === 1) AND contractors */}
-            {(user?.user_id === 1 ||
-              user?.id === 1 ||
-              userType === "contractor") && (
-              <>
-                <View style={styles.statCard}>
-                  <View
-                    style={[
-                      styles.statIconBadge,
-                      { backgroundColor: ACCENTS.teal.tint },
-                    ]}
-                  >
-                    <Clock size={16} color={ACCENTS.teal.icon} />
-                  </View>
-                  <Text style={styles.statLabel}>This week</Text>
-                  <Text style={styles.statValue}>
-                    {thisWeekHours.toFixed(1)} hrs
-                  </Text>
-                </View>
-                <View style={styles.statCard}>
-                  <View
-                    style={[
-                      styles.statIconBadge,
-                      { backgroundColor: ACCENTS.blue.tint },
-                    ]}
-                  >
-                    <CalendarDays size={16} color={ACCENTS.blue.icon} />
-                  </View>
-                  <Text style={styles.statLabel}>Upcoming</Text>
-                  <Text style={styles.statValue}>
-                    {upcomingShiftsCount} shifts
-                  </Text>
-                </View>
-                <View style={styles.statCard}>
-                  <View
-                    style={[
-                      styles.statIconBadge,
-                      { backgroundColor: ACCENTS.purple.tint },
-                    ]}
-                  >
-                    <Briefcase size={16} color={ACCENTS.purple.icon} />
-                  </View>
-                  <Text style={styles.statLabel}>New offers</Text>
-                  <Text style={styles.statValue}>
-                    {statsLoading ? "—" : availableJobsCount}
-                  </Text>
-                </View>
-                <View style={styles.statCard}>
-                  <View
-                    style={[
-                      styles.statIconBadge,
-                      { backgroundColor: ACCENTS.amber.tint },
-                    ]}
-                  >
-                    <FileWarning size={16} color={ACCENTS.amber.icon} />
-                  </View>
-                  <Text style={styles.statLabel}>Documents Expiring</Text>
-                  <Text style={styles.statValue}>
-                    {statsLoading ? "—" : docsExpiringCount}
-                  </Text>
-                </View>
-              </>
-            )}
-          </CopilotView>
-</CopilotStep>
+        <View
+          style={[styles.column, { width: contentW, paddingHorizontal: pad }]}
+        >
+          {/* Hero Banner */}
+          <LinearGradient
+            colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.heroCard, isTablet && styles.heroCardWide]}
+          >
+            <View style={styles.heroGlowTeal} />
+            <View style={styles.heroGlowLime} />
 
-          {(userType === "staff" || userType === "contractor") && (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => navigation.navigate("Documents")}
-              style={[
-                styles.docsRow,
-                !statsLoading && docsExpiringCount > 0 && styles.docsRowAlert,
-              ]}
+            <View style={isTablet ? styles.heroTextWide : undefined}>
+              <View style={styles.heroPill}>
+                <View style={styles.heroPillDot} />
+                <Text style={styles.heroPillText}>THIS WEEK</Text>
+              </View>
+              <Text
+                style={[styles.heroTitle, isTablet && styles.heroTitleWide]}
+              >
+                {bannerContent.title}
+              </Text>
+              <Text style={styles.heroSubtitle}>
+                {userType === "customer"
+                  ? `This week · ${upcomingShiftsCount} shift${
+                      upcomingShiftsCount === 1 ? "" : "s"
+                    } across ${activeJobsCount} job${
+                      activeJobsCount === 1 ? "" : "s"
+                    }`
+                  : `This week · ${thisWeekHours.toFixed(
+                      1,
+                    )} hours across ${upcomingShiftsCount} shift${
+                      upcomingShiftsCount === 1 ? "" : "s"
+                    }`}
+              </Text>
+            </View>
+
+            {isTablet && (
+              <View style={styles.heroMetrics}>
+                {heroMetrics.map((m) => (
+                  <View key={m.label} style={styles.heroMetric}>
+                    <Text style={styles.heroMetricValue}>{m.value}</Text>
+                    <Text style={styles.heroMetricLabel}>{m.label}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </LinearGradient>
+
+          {/* Overview Section */}
+          <View style={styles.section}>
+            {userType !== "customer" && (
+              <View style={styles.sectionHeaderWrap}>
+                <View style={styles.sectionHeaderBar} />
+                <Text style={styles.overviewText}>Overview</Text>
+              </View>
+            )}
+            <CopilotStep
+              name="home-stats"
+              order={2}
+              text="Your overview - jobs and shift numbers update here."
+              active={tourPhase === "main"}
             >
-              <View
+              <CopilotView style={[styles.statsGrid, { gap: statGap }]}>
+                {/* Show all 4 cards for Staffoo staff (user_id === 1) AND contractors */}
+                {(user?.user_id === 1 ||
+                  user?.id === 1 ||
+                  userType === "contractor") && (
+                  <>
+                    {renderStat(
+                      "This week",
+                      thisWeekHours.toFixed(1),
+                      "hrs",
+                      ACCENTS.teal,
+                      Clock,
+                    )}
+                    {renderStat(
+                      "Upcoming",
+                      upcomingShiftsCount,
+                      "shifts",
+                      ACCENTS.blue,
+                      CalendarDays,
+                    )}
+                    {renderStat(
+                      "New offers",
+                      statsLoading ? "—" : availableJobsCount,
+                      null,
+                      ACCENTS.purple,
+                      Briefcase,
+                    )}
+                    {renderStat(
+                      "Documents Expiring",
+                      statsLoading ? "—" : docsExpiringCount,
+                      null,
+                      ACCENTS.amber,
+                      FileWarning,
+                    )}
+                  </>
+                )}
+              </CopilotView>
+            </CopilotStep>
+
+            {(userType === "staff" || userType === "contractor") && (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate("Documents")}
                 style={[
-                  styles.statIconBadge,
-                  {
-                    backgroundColor:
-                      !statsLoading && docsExpiringCount > 0
-                        ? ACCENTS.amber.tint
-                        : ACCENTS.teal.tint,
-                    marginBottom: 0,
-                  },
+                  styles.docsRow,
+                  !statsLoading && docsExpiringCount > 0 && styles.docsRowAlert,
                 ]}
               >
-                <FileText
-                  size={16}
-                  color={
-                    !statsLoading && docsExpiringCount > 0
-                      ? ACCENTS.amber.icon
-                      : ACCENTS.teal.icon
-                  }
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.docsRowLabel}>Documents</Text>
-                <Text style={styles.docsRowText}>
-                  {statsLoading
-                    ? "Checking your documents…"
-                    : docsExpiringCount > 0
-                    ? `${docsExpiringCount} document${
-                        docsExpiringCount === 1 ? "" : "s"
-                      } need attention`
-                    : "All documents up to date"}
-                </Text>
-              </View>
-              <ChevronRight size={18} color={COLORS.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionHeaderWrap}>
-              <View style={styles.sectionHeaderBar} />
-              <Text style={styles.sectionTitle}>Shifts This Week</Text>
-            </View>
-            {sites.length > 0 && (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => navigation.navigate("Applications")}
-              >
-                <Text style={styles.seeAll}>See All</Text>
+                <View
+                  style={[
+                    styles.docsIconBadge,
+                    {
+                      backgroundColor:
+                        !statsLoading && docsExpiringCount > 0
+                          ? ACCENTS.amber.tint
+                          : ACCENTS.teal.tint,
+                    },
+                  ]}
+                >
+                  <FileText
+                    size={20}
+                    color={
+                      !statsLoading && docsExpiringCount > 0
+                        ? ACCENTS.amber.icon
+                        : ACCENTS.teal.icon
+                    }
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.docsRowLabel}>Documents</Text>
+                  <Text style={styles.docsRowText}>
+                    {statsLoading
+                      ? "Checking your documents…"
+                      : docsExpiringCount > 0
+                      ? `${docsExpiringCount} document${
+                          docsExpiringCount === 1 ? "" : "s"
+                        } need attention`
+                      : "All documents up to date"}
+                  </Text>
+                </View>
+                <View style={styles.chevronCircle}>
+                  <ChevronRight size={18} color={COLORS.text} />
+                </View>
               </TouchableOpacity>
             )}
           </View>
 
-          <View
-            style={[
-              styles.shiftsWrapper,
-              userType === "customer" && styles.shiftsWrapperCustomer,
-            ]}
-          >
-            <ScrollView
-              nestedScrollEnabled={true}
-              showsVerticalScrollIndicator={true}
-              contentContainerStyle={styles.shiftsScrollContent}
-            >
-              {sites.length === 0 ? (
+          {/* Shifts */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionHeaderWrap}>
+                <View style={styles.sectionHeaderBar} />
+                <Text style={styles.sectionTitle}>Shifts This Week</Text>
+              </View>
+              {sites.length > 0 && (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  style={styles.seeAllBtn}
+                  onPress={() => navigation.navigate("Applications")}
+                >
+                  <Text style={styles.seeAll}>See All</Text>
+                  <ChevronRight size={14} color={COLORS.lime} />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {sites.length === 0 ? (
+              <View style={styles.emptyState}>
+                <View style={styles.emptyIcon}>
+                  <CalendarDays size={26} color={COLORS.primaryLight} />
+                </View>
                 <Text style={styles.noShiftText}>
                   No shifts found this week.
                 </Text>
-              ) : (
-                sites.map((job: any) => {
+              </View>
+            ) : (
+              <View style={[styles.shiftsGrid, { gap: shiftGap }]}>
+                {sites.map((job: any) => {
                   const statusInfo = getJobStatusInfo(job, userType);
                   const shiftDate = formatShiftDate(job.start);
                   const startTime =
@@ -2184,11 +953,22 @@ export default function HomeScreen({ navigation }: any) {
                   return (
                     <LinearGradient
                       key={job.id}
-                      colors={[COLORS.card, COLORS.surface]}
+                      colors={[COLORS.cardElevated, COLORS.card]}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
-                      style={styles.siteCard}
+                      style={[styles.siteCard, { width: shiftW }]}
                     >
+                      <View
+                        style={[
+                          styles.siteStripe,
+                          {
+                            backgroundColor:
+                              statusStyle.color === COLORS.textMuted
+                                ? COLORS.primary
+                                : statusStyle.color,
+                          },
+                        ]}
+                      />
                       <View style={styles.siteCardInner}>
                         {/* Site name + status */}
                         <View style={styles.siteNameRow}>
@@ -2223,8 +1003,8 @@ export default function HomeScreen({ navigation }: any) {
                         {/* Address */}
                         <View style={styles.addressRow}>
                           <MapPin
-                            size={13}
-                            color={COLORS.textMuted}
+                            size={14}
+                            color={COLORS.lime}
                             style={{ marginTop: 1 }}
                           />
 
@@ -2239,26 +1019,23 @@ export default function HomeScreen({ navigation }: any) {
 
                         {/* Date + Time + Hours */}
                         <View style={styles.metaChipsRow}>
-                          {/* Date */}
                           <View style={styles.metaChip}>
-                            <CalendarDays size={12} color={COLORS.primary} />
-
+                            <CalendarDays
+                              size={13}
+                              color={COLORS.primaryLight}
+                            />
                             <Text style={styles.metaChipText}>{shiftDate}</Text>
                           </View>
 
-                          {/* Time */}
                           <View style={styles.metaChip}>
-                            <Clock size={12} color={COLORS.primary} />
-
+                            <Clock size={13} color={COLORS.primaryLight} />
                             <Text style={styles.metaChipText}>
                               {startTime} - {endTime}
                             </Text>
                           </View>
 
-                          {/* Hours */}
                           <View style={styles.metaChip}>
-                            <Timer size={12} color={COLORS.primary} />
-
+                            <Timer size={13} color={COLORS.primaryLight} />
                             <Text style={styles.metaChipText}>
                               {job.hours || 0} hours
                             </Text>
@@ -2295,9 +1072,9 @@ export default function HomeScreen({ navigation }: any) {
                       </View>
                     </LinearGradient>
                   );
-                })
-              )}
-            </ScrollView>
+                })}
+              </View>
+            )}
           </View>
         </View>
       </ScrollView>
@@ -2319,7 +1096,7 @@ export default function HomeScreen({ navigation }: any) {
 
             <View style={styles.notificationContent}>
               <View style={styles.notificationIconBox}>
-                <BellRing size={22} color={COLORS.primary} />
+                <BellRing size={22} color={COLORS.lime} />
               </View>
 
               <View style={{ flex: 1 }}>
@@ -2355,7 +1132,7 @@ export default function HomeScreen({ navigation }: any) {
                 activeOpacity={0.85}
               >
                 <LinearGradient
-                  colors={[COLORS.primary, "#017F76"]}
+                  colors={[COLORS.primary, COLORS.primaryLight]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={styles.btnPrimary}
@@ -2379,208 +1156,375 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
     paddingTop: 25,
   },
+
+  // ─── Header ─────────────────────────────────────────────────────────────
+  headerOuter: {
+    width: "100%",
+    alignSelf: "center",
+  },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
-  avatarBox: { flexDirection: "row", alignItems: "center" },
+  avatarBox: { flexDirection: "row", alignItems: "center", flexShrink: 1 },
   avatarRing: {
-    padding: 3,
-    borderRadius: 27,
-    borderWidth: 1.5,
-    borderColor: COLORS.primaryBorder,
-    shadowColor: COLORS.primary,
+    padding: 2.5,
+    borderRadius: 30,
+    shadowColor: COLORS.lime,
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
     elevation: 6,
   },
   avatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 2,
+    borderColor: COLORS.background,
   },
   initialsAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: COLORS.surface,
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-  },
-  initialsText: { color: COLORS.text, fontWeight: "700" },
-  welcomeContent: { marginLeft: 12 },
-  welcomeText: { fontSize: 13, color: COLORS.textSecondary },
-  nameRow: { flexDirection: "row", alignItems: "center" },
-  name: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: COLORS.text,
-    maxWidth: width - 130,
-  },
-  bellButton: {
-    padding: 8,
-    backgroundColor: COLORS.card,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-  },
-  bellIconWrapper: { position: "relative" },
-  badge: {
-    position: "absolute",
-    top: -6,
-    right: -6,
-    backgroundColor: COLORS.danger,
-    borderRadius: 8,
-    minWidth: 16,
-    height: 16,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 3,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: COLORS.background,
   },
-  badgeText: { color: COLORS.text, fontSize: 9.5, fontWeight: "700" },
-
-  // ─── Hero ───────────────────────────────────────────────────────────────
-  heroCard: {
-    marginHorizontal: 15,
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  heroGlowDot: {
-    position: "absolute",
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: COLORS.primaryGlow,
-    top: -70,
-    right: -50,
-    opacity: 0.5,
-  },
-  heroTitle: { fontSize: 20, fontWeight: "800", color: COLORS.text },
-  heroSubtitle: { fontSize: 13, color: COLORS.textSecondary, marginTop: 6 },
-
-  mainScroll: { flex: 1 },
-  mainScrollContent: { paddingBottom: 100 },
-  section: { paddingHorizontal: 15, marginTop: 18 },
-
-  sectionHeaderWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 10,
-  },
-  sectionHeaderBar: {
-    width: 4,
-    height: 18,
-    borderRadius: 4,
-    backgroundColor: COLORS.primary,
-  },
-  overviewText: {
-    fontSize: 15,
+  initialsText: { color: COLORS.text, fontWeight: "800", fontSize: 10 },
+  welcomeContent: { marginLeft: 14, flexShrink: 1 },
+  welcomeText: {
+    fontSize: 10,
+    color: COLORS.lime,
     fontWeight: "700",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  name: {
+    fontSize: 16,
+    fontWeight: "800",
     color: COLORS.text,
+    letterSpacing: -0.3,
+    marginTop: 2,
   },
-  statsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-  },
-  statCard: {
-    width: "48.5%",
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 14 },
+  headerLogo: { width: 120, height: 34 },
+  bellButton: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: COLORS.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    padding: 12,
-    marginBottom: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 2,
   },
-  statIconBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  bellButtonActive: {
+    borderColor: COLORS.limeBorder,
+    backgroundColor: COLORS.limeGlow,
+  },
+  bellIconWrapper: { position: "relative" },
+  badge: {
+    position: "absolute",
+    top: -8,
+    right: -9,
+    backgroundColor: COLORS.danger,
+    borderRadius: 9,
+    minWidth: 18,
+    height: 18,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 8,
-    marginRight: 10,
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: COLORS.background,
   },
-  statLabel: { fontSize: 12, color: COLORS.textSecondary },
-  statValue: {
+  badgeText: { color: COLORS.text, fontSize: 10, fontWeight: "800" },
+
+  // ─── Layout ─────────────────────────────────────────────────────────────
+  mainScroll: { flex: 1 },
+  mainScrollContent: { paddingBottom: 120, alignItems: "center" },
+  column: { alignSelf: "center" },
+  section: { marginTop: 26 },
+
+  // ─── Hero ───────────────────────────────────────────────────────────────
+  heroCard: {
+    borderRadius: 24,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    overflow: "hidden",
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.28,
+    shadowRadius: 20,
+    elevation: 6,
+  },
+  heroCardWide: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 30,
+  },
+  heroTextWide: { flex: 1, paddingRight: 24 },
+  heroGlowTeal: {
+    position: "absolute",
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: COLORS.primaryGlow,
+    top: -110,
+    right: -60,
+  },
+  heroGlowLime: {
+    position: "absolute",
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: COLORS.limeGlow,
+    bottom: -80,
+    left: -40,
+  },
+  heroPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 7,
+    backgroundColor: COLORS.limeGlow,
+    borderWidth: 1,
+    borderColor: COLORS.limeBorder,
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 12,
+  },
+  heroPillDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.lime,
+  },
+  heroPillText: {
+    color: COLORS.lime,
+    fontSize: 10.5,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
+  heroTitle: {
     fontSize: 18,
-    fontWeight: "700",
+    fontWeight: "800",
     color: COLORS.text,
+    letterSpacing: -0.4,
+    lineHeight: 30,
+  },
+  heroTitleWide: { fontSize: 32, lineHeight: 38 },
+  heroSubtitle: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 8,
+    lineHeight: 20,
+  },
+  heroMetrics: { flexDirection: "row", gap: 12 },
+  heroMetric: {
+    minWidth: 110,
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.28)",
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 18,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+  },
+  heroMetricValue: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: COLORS.lime,
+    letterSpacing: -0.5,
+  },
+  heroMetricLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.textSecondary,
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
     marginTop: 2,
+  },
+
+  // ─── Section headers ────────────────────────────────────────────────────
+  sectionHeaderWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 14,
+  },
+  sectionHeaderBar: {
+    width: 5,
+    height: 22,
+    borderRadius: 4,
+    backgroundColor: COLORS.lime,
+  },
+  overviewText: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: COLORS.text,
+    letterSpacing: -0.2,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: COLORS.text,
+    letterSpacing: -0.2,
+  },
+  seeAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    backgroundColor: COLORS.limeGlow,
+    borderWidth: 1,
+    borderColor: COLORS.limeBorder,
+    borderRadius: 20,
+    paddingLeft: 8,
+    paddingRight: 5,
+    paddingVertical: 4,
+  },
+  seeAll: { fontSize: 11, color: COLORS.lime, fontWeight: "800" },
+
+  // ─── Stats ──────────────────────────────────────────────────────────────
+  statsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  statCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 10,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  statAccentLine: {
+    position: "absolute",
+    top: 0,
+    left: 12,
+    right: 12,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    opacity: 0.9,
+  },
+  statIconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 5,
+  },
+  statLabel: {
+    fontSize: 11.5,
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: COLORS.text,
+    // marginTop: 4,
+    letterSpacing: -0.5,
+  },
+  statUnit: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.textMuted,
+    letterSpacing: 0,
   },
 
   docsRow: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.card,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-    padding: 13,
-    marginTop: 5,
-    gap: 12,
+    borderColor: COLORS.primaryBorder,
+    padding: 14,
+    marginTop: 12,
+    gap: 14,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
   docsRowAlert: {
     borderColor: COLORS.warningBorder,
     backgroundColor: COLORS.warningBg,
   },
-  docsRowLabel: { fontSize: 13, fontWeight: "700", color: COLORS.text },
-  docsRowText: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
-
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+  docsIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    justifyContent: "center",
     alignItems: "center",
-    marginBottom: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: COLORS.text },
-  seeAll: { fontSize: 13, color: COLORS.primary, fontWeight: "700" },
+  docsRowLabel: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: COLORS.text,
+  },
+  docsRowText: { fontSize: 11, color: COLORS.textSecondary, marginTop: 3 },
+  chevronCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
-  shiftsWrapper: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 18,
+  // ─── Shifts ─────────────────────────────────────────────────────────────
+  shiftsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  emptyState: {
+    alignItems: "center",
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    maxHeight: 320, // Default for staff/contractor
+    borderStyle: "dashed",
+    paddingVertical: 36,
+    paddingHorizontal: 20,
   },
-  shiftsWrapperCustomer: {
-    maxHeight: 520, // Increased height specifically for customers
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: ACCENTS.teal.tint,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
   },
-  shiftsScrollContent: { padding: 10 },
   noShiftText: {
     color: COLORS.textSecondary,
     textAlign: "center",
-    padding: 24,
-    fontSize: 13,
+    fontSize: 14,
+    fontWeight: "600",
   },
 
   loadingContainer: {
@@ -2591,48 +1535,52 @@ const styles = StyleSheet.create({
   },
   loadingText: { marginTop: 15, fontSize: 16, color: COLORS.text },
 
+  // ─── Job alert modal ────────────────────────────────────────────────────
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.7)",
+    backgroundColor: "rgba(0, 0, 0, 0.72)",
     justifyContent: "flex-start",
     paddingTop: 50,
   },
   notificationCard: {
     marginHorizontal: 15,
+    width: "92%",
+    maxWidth: 520,
+    alignSelf: "center",
     backgroundColor: COLORS.card,
-    borderRadius: 18,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: COLORS.limeBorder,
     overflow: "hidden",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.45,
+    shadowRadius: 18,
+    elevation: 10,
   },
-  accentBar: { height: 4, backgroundColor: COLORS.primary },
+  accentBar: { height: 4, backgroundColor: COLORS.lime },
   notificationContent: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 16,
-    gap: 12,
+    padding: 18,
+    gap: 14,
   },
   notificationIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: COLORS.primaryGlow,
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: COLORS.limeGlow,
     borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
+    borderColor: COLORS.limeBorder,
     justifyContent: "center",
     alignItems: "center",
   },
-  notificationTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
+  notificationTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text },
   notificationMessage: {
-    fontSize: 12.5,
+    fontSize: 13,
     color: COLORS.textSecondary,
     marginTop: 3,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   notificationActions: {
     flexDirection: "row",
@@ -2641,115 +1589,130 @@ const styles = StyleSheet.create({
   },
   btnSecondary: {
     flex: 1,
-    paddingVertical: 14,
+    paddingVertical: 16,
     alignItems: "center",
     justifyContent: "center",
     borderRightWidth: 1,
     borderRightColor: COLORS.cardBorder,
   },
-  btnSecondaryText: { color: COLORS.textSecondary, fontWeight: "700" },
+  btnSecondaryText: {
+    color: COLORS.textSecondary,
+    fontWeight: "700",
+    fontSize: 15,
+  },
   btnPrimaryWrap: { flex: 1 },
   btnPrimary: {
-    paddingVertical: 14,
+    paddingVertical: 16,
     alignItems: "center",
     justifyContent: "center",
   },
-  btnPrimaryText: { color: COLORS.text, fontWeight: "700" },
+  btnPrimaryText: { color: COLORS.text, fontWeight: "800", fontSize: 15 },
 
   // ─── Shift / Site cards ─────────────────────────────────────────────────
   siteCard: {
-    borderRadius: 16,
-    marginBottom: 10,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     overflow: "hidden",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  siteStripe: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
   },
   siteCardInner: {
-    padding: 14,
+    paddingTop: 8,
+    paddingBottom: 10,
+    paddingLeft: 20,
+    paddingRight: 16,
   },
   siteNameRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     width: "100%",
-    marginBottom: 10,
+    marginBottom: 7,
   },
   siteName: {
     flex: 1,
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 12,
+    fontWeight: "800",
     color: COLORS.text,
     marginRight: 10,
+    letterSpacing: -0.2,
   },
   statusBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 14,
     borderWidth: 1,
     flexShrink: 0,
+    maxWidth: "55%",
     alignItems: "center",
     justifyContent: "center",
   },
   statusText: {
-    fontSize: 9,
-    fontWeight: "700",
+    fontSize: 10,
+    fontWeight: "800",
     textTransform: "capitalize",
   },
   addressRow: {
     flexDirection: "row",
     alignItems: "flex-start",
-    marginBottom: 12,
-    gap: 6,
+    marginBottom: 5,
+    gap: 7,
   },
   siteAddress: {
     flex: 1,
-    fontSize: 11,
+    fontSize: 10,
     color: COLORS.textSecondary,
-    lineHeight: 15,
+    lineHeight: 14,
   },
 
   /* Date + Time + Hours */
   metaChipsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    marginBottom: 2,
+    gap: 8,
   },
   metaChip: {
-    flex: 1,
-    minHeight: 32,
+    // flexGrow: 1,
+    minHeight: 30,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: COLORS.primaryGlow,
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
-    borderRadius: 9,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    marginHorizontal: 3,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    paddingVertical: 5,
   },
   metaChipText: {
     fontSize: 10,
-    fontWeight: "600",
+    fontWeight: "700",
     color: COLORS.text,
-    marginLeft: 5,
+    marginLeft: 6,
   },
 
   cardDivider: {
     height: 1,
     backgroundColor: COLORS.cardBorder,
-    marginHorizontal: 14,
+    marginLeft: 20,
+    marginRight: 16,
   },
   cardBottom: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingLeft: 20,
+    paddingRight: 16,
+    paddingVertical: 13,
   },
   guardWrap: {
     flexDirection: "row",
@@ -2757,20 +1720,20 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   guardAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: COLORS.primaryGlow,
+    width: 30,
+    height: 30,
+    borderRadius: 12,
+    backgroundColor: COLORS.limeGlow,
     borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
+    borderColor: COLORS.limeBorder,
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 10,
+    marginRight: 12,
   },
   guardAvatarText: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: "700",
+    color: COLORS.lime,
+    fontSize: 10,
+    fontWeight: "800",
   },
   guardInfo: {
     flex: 1,
@@ -2779,13 +1742,15 @@ const styles = StyleSheet.create({
   guardLabel: {
     fontSize: 10,
     color: COLORS.textMuted,
-    fontWeight: "600",
+    fontWeight: "700",
     marginBottom: 2,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
   },
   guardName: {
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.text,
-    fontWeight: "600",
+    fontWeight: "700",
     flexShrink: 1,
   },
 });

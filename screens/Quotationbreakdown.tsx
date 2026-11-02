@@ -75,7 +75,7 @@ export default function QuotationBreakdown({
             <View style={styles.headerRow}>
                 <View style={styles.headerLeft}>
                     <View style={styles.headerIconWrap}>
-                        <Receipt size={16} color="#0A7C6E" />
+                        <Receipt size={16} color="#087F72" />
                     </View>
                     <Text style={[styles.headerTitle, f.heading && { fontFamily: f.heading }]}>
                         {title}
@@ -225,10 +225,10 @@ const styles = StyleSheet.create({
         backgroundColor: '#FFFFFF',
         borderRadius: 24,
         borderWidth: 1,
-        borderColor: '#E2E8F0',
+        borderColor: '#E3EAE8',
         padding: 18,
         marginBottom: 18,
-        shadowColor: '#0F172A',
+        shadowColor: '#0A0F0E',
         shadowOffset: { width: 0, height: 10 },
         shadowOpacity: 0.06,
         shadowRadius: 18,
@@ -259,10 +259,10 @@ const styles = StyleSheet.create({
     headerTitle: {
         fontSize: 17,
         fontWeight: '800',
-        color: '#0F172A',
+        color: '#0A0F0E',
     },
     hoursBadge: {
-        backgroundColor: '#0A7C6E',
+        backgroundColor: '#087F72',
         paddingHorizontal: 14,
         paddingVertical: 8,
         borderRadius: 999,
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     colHeader: {
         fontSize: 10.5,
         fontWeight: '800',
-        color: '#94A3B8',
+        color: '#9AA9A6',
         letterSpacing: 0.6,
     },
 
@@ -302,43 +302,43 @@ const styles = StyleSheet.create({
     itemDescription: {
         fontSize: 13,
         fontWeight: '700',
-        color: '#0F172A',
+        color: '#0A0F0E',
         lineHeight: 18,
     },
     itemRateType: {
         fontSize: 11.5,
-        color: '#94A3B8',
+        color: '#9AA9A6',
         lineHeight: 16,
     },
     itemHours: {
         fontSize: 13.5,
         fontWeight: '700',
-        color: '#0F172A',
+        color: '#0A0F0E',
         textAlign: 'right',
     },
     itemPrice: {
         fontSize: 12.5,
-        color: '#94A3B8',
+        color: '#9AA9A6',
         textAlign: 'right',
     },
     itemSubtotal: {
         fontSize: 13.5,
         fontWeight: '800',
-        color: '#0A7C6E',
+        color: '#087F72',
         textAlign: 'right',
     },
 
     dashedDivider: {
         borderBottomWidth: 1,
         borderStyle: 'dashed',
-        borderBottomColor: '#E2E8F0',
+        borderBottomColor: '#E3EAE8',
     },
 
     emptyText: {
         textAlign: 'center',
         paddingVertical: 24,
         fontSize: 13,
-        color: '#94A3B8',
+        color: '#9AA9A6',
         fontStyle: 'italic',
     },
 
@@ -356,12 +356,12 @@ const styles = StyleSheet.create({
     },
     totalLabel: {
         fontSize: 13,
-        color: '#475569',
+        color: '#5E6F6C',
     },
     totalValue: {
         fontSize: 13,
         fontWeight: '700',
-        color: '#0F172A',
+        color: '#0A0F0E',
     },
     discountValue: {
         fontSize: 13,
@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
 
     solidDivider: {
         height: 1,
-        backgroundColor: '#0F172A',
+        backgroundColor: '#0A0F0E',
         opacity: 0.08,
         marginVertical: 8,
     },
@@ -379,12 +379,12 @@ const styles = StyleSheet.create({
     quoteTotalLabel: {
         fontSize: 14.5,
         fontWeight: '800',
-        color: '#0F172A',
+        color: '#0A0F0E',
     },
     quoteTotalValue: {
         fontSize: 14.5,
         fontWeight: '800',
-        color: '#0F172A',
+        color: '#0A0F0E',
     },
 
     payableRow: {
@@ -393,11 +393,11 @@ const styles = StyleSheet.create({
     payableLabel: {
         fontSize: 17,
         fontWeight: '900',
-        color: '#0F172A',
+        color: '#0A0F0E',
     },
     payableValue: {
         fontSize: 20,
         fontWeight: '900',
-        color: '#0A7C6E',
+        color: '#087F72',
     },
 });

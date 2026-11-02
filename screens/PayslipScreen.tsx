@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 15,
     paddingVertical: 14,
-    backgroundColor: '#0A7C6E',
+    backgroundColor: '#087F72',
     marginHorizontal: 16,
     borderRadius: 16,
     marginBottom: 10,
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   downloadButton: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0A0F0E',
     paddingVertical: 11,
     paddingHorizontal: 18,
     borderRadius: 12,

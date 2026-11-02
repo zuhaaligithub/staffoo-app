@@ -8,14 +8,14 @@ export const TOUR_CARD_COLOR = "#FFFFFF";
 
 const COLORS = {
   card: TOUR_CARD_COLOR,
-  primary: "#00A99D",
-  primaryDark: "#0A7C6E",
-  primarySoft: "rgba(0,169,157,0.12)",
-  text: "#0F172A",
-  textSecondary: "#475569",
-  textMuted: "#94A3B8",
-  track: "#E2E8F0",
-  border: "#E2E8F0",
+  primary: "#129082",
+  primaryDark: "#087F72",
+  primarySoft: "rgba(18,144,130,0.12)",
+  text: "#0A0F0E",
+  textSecondary: "#5E6F6C",
+  textMuted: "#9AA9A6",
+  track: "#E3EAE8",
+  border: "#E3EAE8",
 };
 
 export default function TourTooltip() {
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: COLORS.track,
   },
-  dotDone: { backgroundColor: "rgba(0,169,157,0.45)" },
+  dotDone: { backgroundColor: "rgba(18,144,130,0.45)" },
   dotActive: { width: 16, backgroundColor: COLORS.primary },
   text: {
     color: COLORS.text,
