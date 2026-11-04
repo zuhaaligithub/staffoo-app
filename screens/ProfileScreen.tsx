@@ -66,6 +66,7 @@ import { sendNotificationTokenToServer } from "../screens/LoginScreen";
 import { useFocusEffect } from "@react-navigation/native";
 import LinearGradient from "react-native-linear-gradient";
 import BrandLoader from "./BrandLoader";
+import ServiceAreaNotice from "./ServiceAreaNotice";
 
 const ONESIGNAL_APP_ID = "79041c59-5506-4e56-9de4-8a6619f85e1d";
 
@@ -1363,6 +1364,11 @@ export default function ProfileScreen({ navigation }: Props) {
         bounces={true}
       >
         <View style={{ width: contentW, paddingHorizontal: pad }}>
+          {/* ── Service Area Notice (staff in a state we don't operate in) ── */}
+          {user?.user_type === "staff" && (
+            <ServiceAreaNotice state={user?.state || user?.staff?.state} />
+          )}
+
           {/* ── Activation Banner ── */}
           {isOnlyBasicInfo() &&
             (user?.user_type === "contractor" ||

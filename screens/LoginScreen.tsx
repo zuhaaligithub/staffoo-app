@@ -464,23 +464,14 @@ export default function LoginScreen({ navigation }: Props) {
       const token = response.token;
       let user = response.user || response;
 
-      // Block admin
-      if (user.user_type?.toLowerCase() === "admin") {
-        Toast.show({
-          type: "error",
-          text1: "Admin Access Denied",
-          text2: "Please login through the Admin Portal",
-          position: "top",
-          visibilityTime: 5000,
-        });
-        return;
-      }
+      // Admin login is now allowed
       await AsyncStorage.multiSet([
         ["@auth_token", token],
         ["@user_id", String(user.id)],
         ["@user_type", user.user_type || "staff"],
         ["user", JSON.stringify(user)],
       ]);
+
       try {
         const profileRes = await getUserProfile(String(user.id));
         if (profileRes?.success && profileRes?.data) {
@@ -490,6 +481,7 @@ export default function LoginScreen({ navigation }: Props) {
       } catch (e) {
         console.log("Could not fetch full profile after login:", e);
       }
+
       try {
         const playerId = await OneSignal.User.pushSubscription.getIdAsync();
         if (playerId) {
@@ -499,6 +491,7 @@ export default function LoginScreen({ navigation }: Props) {
       } catch (e) {
         console.log("OneSignal error:", e);
       }
+
       (async () => {
         try {
           const userIdStr = String(user.id);

@@ -41,6 +41,7 @@ import {
   AlertTriangle,
   AlertCircle,
   Check,
+  Moon,
 } from "lucide-react-native";
 
 import BottomTab from "./BottomTab";
@@ -291,6 +292,9 @@ const getWaitingForPaymentJobs = (list: Shift[]): Shift[] =>
 const isWaitingForPaymentTag = (tag?: string | null): boolean =>
   (tag || "").toLowerCase().includes("waiting for payment");
 
+/** Maximum length of a job when editing its times */
+const MAX_JOB_HOURS = 12;
+
 export default function WeeklyRosterScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -341,6 +345,13 @@ export default function WeeklyRosterScreen({ navigation }: any) {
     null | "date" | "start" | "end"
   >(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  // 'edit' = pick times, 'confirm' = review current vs new time, then call the API
+  const [editStep, setEditStep] = useState<"edit" | "confirm">("edit");
+  const [editBreakdown, setEditBreakdown] = useState<any | null>(null);
+  const [editOriginal, setEditOriginal] = useState<{
+    start: Date;
+    end: Date;
+  } | null>(null);
   const [deleting, setDeleting] = useState(false);
   // Toast drawn INSIDE the modals (the global Toast renders behind a Modal)
   const [jobActionToast, setJobActionToast] = useState<{
@@ -1175,6 +1186,9 @@ export default function WeeklyRosterScreen({ navigation }: any) {
     );
     setEditStart(start);
     setEditEnd(end);
+    setEditOriginal({ start, end });
+    setEditBreakdown(null);
+    setEditStep("edit");
     setActivePicker(null);
     setShowEditModal(true);
   };
@@ -1182,6 +1196,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
   const closeEditModal = () => {
     if (savingEdit) return;
     setShowEditModal(false);
+    setEditStep("edit");
     setActivePicker(null);
     clearJobActionToast();
   };
@@ -1198,10 +1213,84 @@ export default function WeeklyRosterScreen({ navigation }: any) {
     return { s, e, endsNextDay, hours };
   };
 
+  /** Step 1 → validate (incl. max hours), call API (no confirm) for the breakdown, go to confirm step */
+  const handleReviewEdit = async () => {
+    if (!actionShift || savingEdit) return;
+
+    const { s, e, hours } = getEditRange();
+    if (
+      editStart.getHours() === editEnd.getHours() &&
+      editStart.getMinutes() === editEnd.getMinutes()
+    ) {
+      showJobActionToast(
+        "error",
+        "Invalid time",
+        "Start time and end time cannot be the same.",
+      );
+      return;
+    }
+    if (hours <= 0) {
+      showJobActionToast("error", "Invalid time", "Please check the times.");
+      return;
+    }
+    if (hours > MAX_JOB_HOURS) {
+      showJobActionToast(
+        "error",
+        "Time limit exceeded",
+        `You cannot update job hours > ${MAX_JOB_HOURS} hrs.`,
+      );
+      return;
+    }
+    clearJobActionToast();
+    setActivePicker(null);
+
+    // 1st call: same API WITHOUT `confirm` → returns the payment breakdown
+    try {
+      setSavingEdit(true);
+      const config = await getAuthConfig();
+      const adminId = await getLoggedInUserId();
+
+      const res = await axios.post(
+        `${BASE_URL}/update-roster-time`,
+        {
+          id: actionShift.id,
+          start: formatRosterDateTime(s),
+          end: formatRosterDateTime(e),
+          admin_id: adminId,
+        },
+        config,
+      );
+
+      if (res.data?.success === false) {
+        throw new Error(res.data?.message || "Failed to check job times");
+      }
+      setEditBreakdown(res.data?.data ?? res.data ?? null);
+      setEditStep("confirm");
+    } catch (err: any) {
+      showJobActionToast(
+        "error",
+        "Update failed",
+        apiErrorMessage(err, "Could not update job times. Please try again."),
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  /** Step 2 → "Confirm & Update" calls update-roster-time again with confirm: 1 */
   const handleSaveEdit = async () => {
     if (!actionShift || savingEdit) return;
 
     const { s, e, hours } = getEditRange();
+    if (hours > MAX_JOB_HOURS) {
+      showJobActionToast(
+        "error",
+        "Time limit exceeded",
+        `You cannot update job hours > ${MAX_JOB_HOURS} hrs.`,
+      );
+      setEditStep("edit");
+      return;
+    }
     if (
       editStart.getHours() === editEnd.getHours() &&
       editStart.getMinutes() === editEnd.getMinutes()
@@ -1228,6 +1317,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
         start: formatRosterDateTime(s),
         end: formatRosterDateTime(e),
         admin_id: adminId,
+        confirm: 1,
       };
 
       const res = await axios.post(
@@ -1241,6 +1331,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
       }
 
       setShowEditModal(false);
+      setEditStep("edit");
       setActivePicker(null);
       Toast.show({
         type: "success",
@@ -1760,6 +1851,17 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                       </View>
                     ) : null}
 
+                    {/* Customer: show which Resource Partner accepted the job */}
+                    {userType === "customer" && !!shift.assignedByName && (
+                      <View style={styles.acceptedByPill}>
+                        <Building2 size={13} color={COLORS.purple} />
+                        <Text style={styles.acceptedByLabel}>Accepted by:</Text>
+                        <Text style={styles.acceptedByName} numberOfLines={1}>
+                          {toTitleCase(shift.assignedByName)}
+                        </Text>
+                      </View>
+                    )}
+
                     <View style={styles.metaChipsRow}>
                       <View style={styles.metaChip}>
                         <CalendarDays size={11} color={COLORS.primary} />
@@ -2059,125 +2161,238 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                 </View>
               )}
 
-              <Text style={styles.jobFieldLabel}>SHIFT DATE</Text>
-              <TouchableOpacity
-                style={styles.jobFieldBtn}
-                onPress={() =>
-                  setActivePicker(activePicker === "date" ? null : "date")
-                }
-                activeOpacity={0.8}
-              >
-                <Calendar size={16} color={COLORS.primary} />
-                <Text style={styles.jobFieldText}>
-                  {formatDateDDMMYYYY(editDate)}
-                </Text>
-              </TouchableOpacity>
-
-              <View style={styles.jobTimeRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.jobFieldLabel}>START TIME (24H)</Text>
+              {editStep === "edit" ? (
+                <>
+                  <Text style={styles.jobFieldLabel}>SHIFT DATE</Text>
                   <TouchableOpacity
                     style={styles.jobFieldBtn}
                     onPress={() =>
-                      setActivePicker(activePicker === "start" ? null : "start")
+                      setActivePicker(activePicker === "date" ? null : "date")
                     }
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.jobFieldText, { flex: 1 }]}>
-                      {formatTime24(editStart)}
+                    <Calendar size={16} color={COLORS.primary} />
+                    <Text style={styles.jobFieldText}>
+                      {formatDateDDMMYYYY(editDate)}
                     </Text>
-                    <Clock size={16} color={COLORS.textSecondary} />
                   </TouchableOpacity>
-                </View>
-                <View style={{ width: 12 }} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.jobFieldLabel}>END TIME (24H)</Text>
-                  <TouchableOpacity
-                    style={styles.jobFieldBtn}
-                    onPress={() =>
-                      setActivePicker(activePicker === "end" ? null : "end")
-                    }
-                    activeOpacity={0.8}
-                  >
-                    <Text style={[styles.jobFieldText, { flex: 1 }]}>
-                      {formatTime24(editEnd)}
-                    </Text>
-                    <Clock size={16} color={COLORS.textSecondary} />
-                  </TouchableOpacity>
-                </View>
-              </View>
 
-              {activePicker && (
-                <View>
-                  <DateTimePicker
-                    value={
-                      activePicker === "date"
-                        ? editDate
-                        : activePicker === "start"
-                        ? editStart
-                        : editEnd
-                    }
-                    textColor="#FFFFFF"
-                    themeVariant="dark"
-                    mode={activePicker === "date" ? "date" : "time"}
-                    is24Hour
-                    display={Platform.OS === "ios" ? "spinner" : "default"}
-                    onChange={(e, d) => {
-                      if (Platform.OS !== "ios") setActivePicker(null);
-                      if (!d) return;
-                      if (activePicker === "date") setEditDate(d);
-                      else if (activePicker === "start") setEditStart(d);
-                      else setEditEnd(d);
-                    }}
-                  />
-                  {Platform.OS === "ios" && (
-                    <TouchableOpacity
-                      style={styles.pickerDoneBtn}
-                      onPress={() => setActivePicker(null)}
-                    >
-                      <Text style={styles.pickerDoneText}>Done</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )}
-
-              {(() => {
-                const { hours, endsNextDay } = getEditRange();
-                return (
-                  <View style={styles.durationBox}>
-                    <Clock size={18} color={COLORS.success} />
-                    <Text style={styles.durationText}>
-                      Duration: {hours.toFixed(2)} hrs
-                      {endsNextDay ? "  (ends next day)" : ""}
-                    </Text>
+                  <View style={styles.jobTimeRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.jobFieldLabel}>START TIME (24H)</Text>
+                      <TouchableOpacity
+                        style={styles.jobFieldBtn}
+                        onPress={() =>
+                          setActivePicker(
+                            activePicker === "start" ? null : "start",
+                          )
+                        }
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.jobFieldText, { flex: 1 }]}>
+                          {formatTime24(editStart)}
+                        </Text>
+                        <Clock size={16} color={COLORS.textSecondary} />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ width: 12 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.jobFieldLabel}>END TIME (24H)</Text>
+                      <TouchableOpacity
+                        style={styles.jobFieldBtn}
+                        onPress={() =>
+                          setActivePicker(activePicker === "end" ? null : "end")
+                        }
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.jobFieldText, { flex: 1 }]}>
+                          {formatTime24(editEnd)}
+                        </Text>
+                        <Clock size={16} color={COLORS.textSecondary} />
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                );
-              })()}
+
+                  {activePicker && (
+                    <View>
+                      <DateTimePicker
+                        value={
+                          activePicker === "date"
+                            ? editDate
+                            : activePicker === "start"
+                            ? editStart
+                            : editEnd
+                        }
+                        textColor="#FFFFFF"
+                        themeVariant="dark"
+                        mode={activePicker === "date" ? "date" : "time"}
+                        is24Hour
+                        display={Platform.OS === "ios" ? "spinner" : "default"}
+                        onChange={(e, d) => {
+                          if (Platform.OS !== "ios") setActivePicker(null);
+                          if (!d) return;
+                          if (activePicker === "date") setEditDate(d);
+                          else if (activePicker === "start") setEditStart(d);
+                          else setEditEnd(d);
+                        }}
+                      />
+                      {Platform.OS === "ios" && (
+                        <TouchableOpacity
+                          style={styles.pickerDoneBtn}
+                          onPress={() => setActivePicker(null)}
+                        >
+                          <Text style={styles.pickerDoneText}>Done</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
+
+                  {(() => {
+                    const { hours, endsNextDay } = getEditRange();
+                    const overLimit = hours > MAX_JOB_HOURS;
+                    return (
+                      <>
+                        <View
+                          style={[
+                            styles.durationBox,
+                            overLimit && styles.durationBoxError,
+                          ]}
+                        >
+                          <Moon
+                            size={18}
+                            color={overLimit ? COLORS.danger : COLORS.success}
+                          />
+                          <Text style={[styles.durationText, { flex: 1 }]}>
+                            Duration: {hours.toFixed(2)} hrs
+                            {endsNextDay ? " (Overnight Shift)" : ""}
+                          </Text>
+                          <View style={styles.maxHoursPill}>
+                            <Text style={styles.maxHoursPillText}>
+                              Max {MAX_JOB_HOURS} hrs allowed
+                            </Text>
+                          </View>
+                        </View>
+                        {overLimit && (
+                          <View style={styles.limitErrorRow}>
+                            <AlertTriangle size={14} color={COLORS.danger} />
+                            <Text style={styles.limitErrorText}>
+                              You cannot update job hours {">"} {MAX_JOB_HOURS}{" "}
+                              hrs.
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    );
+                  })()}
+                </>
+              ) : (
+                (() => {
+                  const { s: newS, e: newE } = getEditRange();
+                  const fmt = (d: Date) =>
+                    `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(
+                      d.getDate(),
+                    )} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+                  const oldS = editOriginal?.start ?? newS;
+                  const oldE = editOriginal?.end ?? newE;
+                  const bd = editBreakdown || {};
+                  const money = (...keys: string[]) => {
+                    for (const k of keys) {
+                      const v = bd?.[k];
+                      if (v !== undefined && v !== null && !isNaN(Number(v))) {
+                        return `$${Number(v).toFixed(2)}`;
+                      }
+                    }
+                    return "—";
+                  };
+                  const rows: [string, string][] = [
+                    ["Subtotal", money("subtotal", "sub_total")],
+                    ["Discount", money("discount", "discount_amount")],
+                    ["Net (ex. GST)", money("net", "net_amount", "net_ex_gst")],
+                    ["GST", money("gst", "gst_amount")],
+                    ["Total payable", money("total_payable", "total")],
+                  ];
+                  return (
+                    <View>
+                      <View style={styles.confirmTimesRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.confirmLabel}>Current time</Text>
+                          <Text style={styles.confirmValue}>
+                            {fmt(oldS)} – {fmt(oldE)}
+                          </Text>
+                        </View>
+                        <View style={{ width: 12 }} />
+                        <View style={{ flex: 1, alignItems: "flex-end" }}>
+                          <Text style={styles.confirmLabel}>New time</Text>
+                          <Text
+                            style={[
+                              styles.confirmValue,
+                              { color: COLORS.primary, textAlign: "right" },
+                            ]}
+                          >
+                            {fmt(newS)} – {fmt(newE)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.breakdownBox}>
+                        <Text style={styles.breakdownTitle}>
+                          Payment breakdown
+                        </Text>
+                        {rows.map(([label, value]) => (
+                          <View key={label} style={styles.breakdownRow}>
+                            <Text style={styles.breakdownLabel}>{label}</Text>
+                            <Text style={styles.breakdownValue}>{value}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  );
+                })()
+              )}
             </ScrollView>
 
             <View style={styles.jobModalFooter}>
               <TouchableOpacity
                 style={styles.jobCancelBtn}
-                onPress={closeEditModal}
+                onPress={
+                  editStep === "confirm"
+                    ? () => setEditStep("edit")
+                    : closeEditModal
+                }
                 disabled={savingEdit}
               >
-                <Text style={styles.jobCancelText}>Cancel</Text>
+                <Text style={styles.jobCancelText}>
+                  {editStep === "confirm" ? "Back" : "Cancel"}
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.jobSaveBtn, savingEdit && { opacity: 0.7 }]}
-                onPress={handleSaveEdit}
-                disabled={savingEdit}
-                activeOpacity={0.85}
-              >
-                {savingEdit ? (
-                  <ActivityIndicator color="#fff" size="small" />
-                ) : (
-                  <>
-                    <Check size={16} color="#fff" />
-                    <Text style={styles.jobSaveText}>Save Changes</Text>
-                  </>
-                )}
-              </TouchableOpacity>
+              {(() => {
+                const overLimit = getEditRange().hours > MAX_JOB_HOURS;
+                const disabled =
+                  savingEdit || (editStep === "edit" && overLimit);
+                return (
+                  <TouchableOpacity
+                    style={[styles.jobSaveBtn, disabled && { opacity: 0.5 }]}
+                    onPress={
+                      editStep === "confirm" ? handleSaveEdit : handleReviewEdit
+                    }
+                    disabled={disabled}
+                    activeOpacity={0.85}
+                  >
+                    {savingEdit ? (
+                      <ActivityIndicator color="#fff" size="small" />
+                    ) : (
+                      <>
+                        <Check size={16} color="#fff" />
+                        <Text style={styles.jobSaveText}>
+                          {editStep === "confirm"
+                            ? "Confirm & Update"
+                            : "Save Changes"}
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                );
+              })()}
             </View>
 
             {renderJobActionToast()}
@@ -2385,6 +2600,14 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                       showAssignedByForShift(selectedShift) && (
                         <DetailRow
                           label="Assigned By"
+                          value={toTitleCase(selectedShift.assignedByName)}
+                        />
+                      )}
+
+                    {userType === "customer" &&
+                      !!selectedShift.assignedByName && (
+                        <DetailRow
+                          label="Accepted By"
                           value={toTitleCase(selectedShift.assignedByName)}
                         />
                       )}
@@ -3146,6 +3369,31 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     flex: 1,
   },
+  acceptedByPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    gap: 6,
+    marginBottom: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(167,139,250,0.45)",
+    backgroundColor: "rgba(167,139,250,0.14)",
+  },
+  acceptedByLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.purple,
+  },
+  acceptedByName: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: "800",
+    color: COLORS.purple,
+  },
   metaChipsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -3386,6 +3634,78 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     fontSize: 15,
     fontWeight: "800",
+  },
+  durationBoxError: {
+    backgroundColor: "rgba(248,113,113,0.10)",
+    borderColor: "rgba(248,113,113,0.45)",
+  },
+  maxHoursPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(248,113,113,0.5)",
+    backgroundColor: "rgba(248,113,113,0.15)",
+  },
+  maxHoursPillText: {
+    color: COLORS.danger,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  limitErrorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+  },
+  limitErrorText: {
+    color: COLORS.danger,
+    fontSize: 13,
+    fontWeight: "600",
+    flex: 1,
+  },
+  confirmTimesRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginBottom: 14,
+  },
+  confirmLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    marginBottom: 2,
+  },
+  confirmValue: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  breakdownBox: {
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 14,
+    padding: 14,
+  },
+  breakdownTitle: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "800",
+    marginBottom: 8,
+  },
+  breakdownRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.cardBorder,
+  },
+  breakdownLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+  },
+  breakdownValue: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "700",
   },
   jobModalFooter: {
     flexDirection: "row",

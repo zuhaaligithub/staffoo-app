@@ -39,6 +39,7 @@ import { Image } from "react-native";
 import { launchImageLibrary } from "react-native-image-picker";
 import ImageResizer from "react-native-image-resizer";
 import LinearGradient from "react-native-linear-gradient";
+import ServiceAreaNotice from "./ServiceAreaNotice";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 
@@ -2134,6 +2135,9 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   )}
                 </View>
               )}
+
+            {/* Service Area Notice – staff in a state we don't operate in */}
+            {userType === "staff" && <ServiceAreaNotice state={stateValue} />}
           </View>
         </View>
 

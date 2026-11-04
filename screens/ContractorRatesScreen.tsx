@@ -52,7 +52,7 @@ import {
 import SignatureScreen from "react-native-signature-canvas";
 import { WebView } from "react-native-webview";
 // Resource Partner & Subcontractor Agreement – same text as the Policies screen
-import { POLICY_CONTENT } from "./PoliciesScreen";
+import { POLICY_CONTENT } from "./policyContent";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { BASE_URL } from "../services/authApi";
@@ -102,8 +102,18 @@ const SUMMARY_SLOTS: {
   metro: string;
   reg: string;
 }[] = [
-  { label: "Mon–Fri Day", time: "06:00–18:00", metro: "metro_mon_fri_day", reg: "reg_mon_fri_day" },
-  { label: "Mon–Fri Night", time: "18:00–06:00", metro: "metro_mon_fri_night", reg: "reg_mon_fri_night" },
+  {
+    label: "Mon–Fri Day",
+    time: "06:00–18:00",
+    metro: "metro_mon_fri_day",
+    reg: "reg_mon_fri_day",
+  },
+  {
+    label: "Mon–Fri Night",
+    time: "18:00–06:00",
+    metro: "metro_mon_fri_night",
+    reg: "reg_mon_fri_night",
+  },
   { label: "Saturday", time: "", metro: "metro_sat", reg: "reg_sat" },
   { label: "Sunday", time: "", metro: "metro_sun", reg: "reg_sun" },
   { label: "Public Holiday", time: "", metro: "metro_pub", reg: "reg_pub" },
@@ -188,7 +198,6 @@ const getMissingFields = (form: RateFormShape): RateFieldKey[] =>
 const isRateFormComplete = (form: RateFormShape) =>
   getMissingFields(form).length === 0;
 
-
 const cloneRatesMap = (
   map: Record<string, RateFormShape>,
 ): Record<string, RateFormShape> => {
@@ -198,7 +207,6 @@ const cloneRatesMap = (
   });
   return clone;
 };
-
 
 const areRatesEqual = (a: RateFormShape, b: RateFormShape) =>
   (Object.keys(a) as RateFieldKey[]).every((key) => {
@@ -240,7 +248,7 @@ export default function ContractorRatesScreen() {
   const [stateRates, setStateRates] = useState<Record<string, RateFormShape>>(
     {},
   );
-  
+
   const [originalStateRates, setOriginalStateRates] = useState<
     Record<string, RateFormShape>
   >({});
@@ -304,17 +312,12 @@ export default function ContractorRatesScreen() {
       const userStr = await AsyncStorage.getItem("user");
       const u = userStr ? JSON.parse(userStr) : null;
       const full =
-        u?.name ||
-        join(u) ||
-        userProfile?.name ||
-        join(userProfile) ||
-        "";
+        u?.name || join(u) || userProfile?.name || join(userProfile) || "";
       return String(full).trim();
     } catch {
       return String(userProfile?.name || join(userProfile) || "").trim();
     }
   };
-
 
   const fetchRates = useCallback(async () => {
     try {
@@ -364,7 +367,6 @@ export default function ContractorRatesScreen() {
       setLoading(false);
     }
   }, []);
-
 
   const fetchHistory = useCallback(
     async (overrideUid?: number | string, overrideToken?: string) => {
@@ -475,7 +477,6 @@ export default function ContractorRatesScreen() {
       setRefreshing(false);
     }
   }, [fetchRates, fetchHistory]);
-
 
   const formatMoney = (val: any) => {
     if (val === undefined || val === null || val === "") return "—";
@@ -596,7 +597,6 @@ export default function ContractorRatesScreen() {
 
   const getStateRateStatus = useCallback(
     (code: string): StateRateStatus => {
-    
       const activeRate = getActiveRateForState(code);
       if (!activeRate) {
         const latest = getLatestHistoryForState(code);
@@ -612,7 +612,6 @@ export default function ContractorRatesScreen() {
     [ratesList, getLatestHistoryForState, getActiveRateForState],
   );
   const allowedCodesForBadge = getAllowedStateCodes();
-
 
   const attentionStates = allowedCodesForBadge.filter(
     (c) => getStateRateStatus(c) !== "active",
@@ -703,7 +702,6 @@ export default function ContractorRatesScreen() {
     });
     return initial;
   };
-
 
   const openRequestModal = () => {
     const codes = getAllowedStateCodes();
@@ -882,7 +880,6 @@ export default function ContractorRatesScreen() {
     setModalMode("request");
   };
 
-
   const getChangedWizardStates = () =>
     wizardStates.filter((code) => {
       const wasApproved = originalStateStatuses[code] === "active";
@@ -891,7 +888,6 @@ export default function ContractorRatesScreen() {
       const current = stateRates[code] || emptyRateForm();
       return !areRatesEqual(original, current);
     });
-
 
   /** "Review & Sign" → validates the rates and opens step 2 */
   const handleReviewAndSign = async () => {
@@ -961,7 +957,6 @@ export default function ContractorRatesScreen() {
       return;
     }
 
- 
     const allComplete = changedStates.every((code) =>
       isRateFormComplete(stateRates[code] || emptyRateForm()),
     );
@@ -1164,7 +1159,6 @@ export default function ContractorRatesScreen() {
     );
   };
 
-
   const wasCompleteRef = useRef<boolean | null>(null);
 
   useEffect(() => {
@@ -1177,7 +1171,6 @@ export default function ContractorRatesScreen() {
     const hasRateRecords = ratesList.length > 0;
     const ratesFullyComplete =
       hasAllowedStates && hasRateRecords && allStatesComplete;
-
 
     if (!ratesFullyComplete) {
       setShowFinishCTA(false);
@@ -1363,7 +1356,6 @@ export default function ContractorRatesScreen() {
         </View>
       );
     }
-
 
     if (status === "draft" || status === "pending" || status === "rejected") {
       const record = getLatestHistoryForState(selectedStateTab);
@@ -2174,379 +2166,396 @@ export default function ContractorRatesScreen() {
               </LinearGradient>
 
               {modalStep === "rates" ? (
-              <ScrollView
-                style={styles.modalScroll}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-              >
-                <View style={styles.stateSelectCard}>
-                  <View style={styles.stateSelectHeader}>
-                    <View style={styles.stateSelectHeaderLeft}>
-                      <MapPin size={14} color={COLORS.primary} />
-                      <Text style={styles.stateSelectTitle}>SELECT STATE</Text>
+                <ScrollView
+                  style={styles.modalScroll}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                >
+                  <View style={styles.stateSelectCard}>
+                    <View style={styles.stateSelectHeader}>
+                      <View style={styles.stateSelectHeaderLeft}>
+                        <MapPin size={14} color={COLORS.primary} />
+                        <Text style={styles.stateSelectTitle}>
+                          SELECT STATE
+                        </Text>
+                      </View>
                     </View>
+
+                    {wizardStates.length > 0 && (
+                      <View style={styles.stateSegmentRow}>
+                        {wizardStates.map((code, i) => {
+                          const isActive = i === wizardIndex;
+                          const isReached = i <= wizardIndex;
+                          return (
+                            <TouchableOpacity
+                              key={code}
+                              style={[
+                                styles.stateSegment,
+                                isActive && styles.stateSegmentActive,
+                                !isReached && styles.stateSegmentDisabled,
+                              ]}
+                              disabled={!isReached}
+                              onPress={() => goToWizardState(i)}
+                              activeOpacity={0.85}
+                            >
+                              <MapPin
+                                size={13}
+                                color={isActive ? "#FFFFFF" : COLORS.textMuted}
+                                style={{ marginRight: 4 }}
+                              />
+                              <Text
+                                style={[
+                                  styles.stateSegmentText,
+                                  isActive && styles.stateSegmentTextActive,
+                                ]}
+                              >
+                                {getStateLabel(code)}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    <Text style={styles.editingStateNote}>
+                      {activeWizardState
+                        ? `You are currently editing rates for ${getStateLabel(
+                            activeWizardState,
+                          )}`
+                        : "Select a state to begin"}
+                    </Text>
                   </View>
 
-                  {wizardStates.length > 0 && (
-                    <View style={styles.stateSegmentRow}>
-                      {wizardStates.map((code, i) => {
-                        const isActive = i === wizardIndex;
-                        const isReached = i <= wizardIndex;
-                        return (
-                          <TouchableOpacity
-                            key={code}
-                            style={[
-                              styles.stateSegment,
-                              isActive && styles.stateSegmentActive,
-                              !isReached && styles.stateSegmentDisabled,
-                            ]}
-                            disabled={!isReached}
-                            onPress={() => goToWizardState(i)}
-                            activeOpacity={0.85}
-                          >
-                            <MapPin
-                              size={13}
-                              color={isActive ? "#FFFFFF" : COLORS.textMuted}
-                              style={{ marginRight: 4 }}
-                            />
+                  {activeWizardState ? (
+                    <View style={styles.formRatesContainer}>
+                      <RateInputCard
+                        title="Mon–Fri Day"
+                        time="06:00–18:00"
+                        metroValue={activeRates.metro_mon_fri_day}
+                        regValue={activeRates.reg_mon_fri_day}
+                        onMetroChange={(v) =>
+                          updateStateField("metro_mon_fri_day", v)
+                        }
+                        onRegChange={(v) =>
+                          updateStateField("reg_mon_fri_day", v)
+                        }
+                      />
+                      <RateInputCard
+                        title="Mon–Fri Night"
+                        time="18:00–06:00"
+                        metroValue={activeRates.metro_mon_fri_night}
+                        regValue={activeRates.reg_mon_fri_night}
+                        onMetroChange={(v) =>
+                          updateStateField("metro_mon_fri_night", v)
+                        }
+                        onRegChange={(v) =>
+                          updateStateField("reg_mon_fri_night", v)
+                        }
+                      />
+                      <RateInputCard
+                        title="Saturday"
+                        time="All day"
+                        metroValue={activeRates.metro_sat}
+                        regValue={activeRates.reg_sat}
+                        onMetroChange={(v) => updateStateField("metro_sat", v)}
+                        onRegChange={(v) => updateStateField("reg_sat", v)}
+                      />
+                      <RateInputCard
+                        title="Sunday"
+                        time="All day"
+                        metroValue={activeRates.metro_sun}
+                        regValue={activeRates.reg_sun}
+                        onMetroChange={(v) => updateStateField("metro_sun", v)}
+                        onRegChange={(v) => updateStateField("reg_sun", v)}
+                      />
+                      <RateInputCard
+                        title="Public Holiday"
+                        time="All day"
+                        metroValue={activeRates.metro_pub}
+                        regValue={activeRates.reg_pub}
+                        onMetroChange={(v) => updateStateField("metro_pub", v)}
+                        onRegChange={(v) => updateStateField("reg_pub", v)}
+                      />
+                    </View>
+                  ) : null}
+
+                  {isLastWizardState && (
+                    <View style={styles.formSection}>
+                      <Text style={styles.formSectionTitle}>
+                        Notes for Admin (Optional)
+                      </Text>
+                      <TextInput
+                        style={styles.textArea}
+                        placeholder="Tell the admin why you're requesting these rate changes..."
+                        placeholderTextColor={COLORS.textMuted}
+                        multiline
+                        numberOfLines={4}
+                        value={adminNotes}
+                        onChangeText={setAdminNotes}
+                      />
+                    </View>
+                  )}
+                </ScrollView>
+              ) : (
+                <ScrollView
+                  ref={modalScrollRef}
+                  style={styles.modalScroll}
+                  scrollEnabled={modalScrollEnabled}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                >
+                  {/* Declaration */}
+                  <View style={styles.declarationCard}>
+                    <View style={styles.declarationHeader}>
+                      <Shield size={16} color={COLORS.success} />
+                      <Text style={styles.declarationTitle}>
+                        Contractor Rate Acknowledgement & Declaration
+                      </Text>
+                    </View>
+                    <Text style={styles.declarationText}>
+                      I, the undersigned authorized representative, hereby
+                      submit and acknowledge the proposed charge rates detailed
+                      below. I understand and agree that upon review and
+                      approval by Staffoo Admin, these acknowledged rates will
+                      take effect on my account.
+                    </Text>
+                  </View>
+
+                  {/* Summary of proposed rates */}
+                  <View style={styles.summaryCard}>
+                    <View style={styles.summaryHeaderRow}>
+                      <View style={styles.summaryIconBox}>
+                        <ClipboardCheck size={18} color={COLORS.primary} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.summaryTitle}>
+                          Summary of Proposed Rates
+                        </Text>
+                        <Text style={styles.summarySub}>
+                          Review your requested hourly rates before
+                          acknowledging and signing
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.editRatesBtn}
+                        onPress={() => setModalStep("rates")}
+                        activeOpacity={0.85}
+                      >
+                        <Pencil size={12} color={COLORS.textSecondary} />
+                        <Text style={styles.editRatesBtnText}>Edit Rates</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {getChangedWizardStates().map((code) => {
+                      const r = stateRates[code] || emptyRateForm();
+                      return (
+                        <View key={code} style={styles.summaryStateBox}>
+                          <View style={styles.summaryStateHeader}>
+                            <View style={styles.summaryStateLeft}>
+                              <MapPin size={14} color={COLORS.text} />
+                              <Text style={styles.summaryStateName}>
+                                {getStateLabel(code)}
+                              </Text>
+                            </View>
+                            <View style={styles.summaryProposedPill}>
+                              <HistoryIcon size={11} color={COLORS.primary} />
+                              <Text style={styles.summaryProposedText}>
+                                Proposed
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View style={styles.summaryTableHead}>
+                            <Text
+                              style={[styles.summaryHeadText, { flex: 1.3 }]}
+                            >
+                              TIME SLOT
+                            </Text>
                             <Text
                               style={[
-                                styles.stateSegmentText,
-                                isActive && styles.stateSegmentTextActive,
+                                styles.summaryHeadText,
+                                styles.summaryCenter,
                               ]}
                             >
-                              {getStateLabel(code)}
+                              METRO
                             </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  )}
+                            <Text
+                              style={[
+                                styles.summaryHeadText,
+                                styles.summaryCenter,
+                              ]}
+                            >
+                              REGIONAL
+                            </Text>
+                          </View>
 
-                  <Text style={styles.editingStateNote}>
-                    {activeWizardState
-                      ? `You are currently editing rates for ${getStateLabel(
-                          activeWizardState,
-                        )}`
-                      : "Select a state to begin"}
-                  </Text>
-                </View>
+                          {SUMMARY_SLOTS.map((slot, idx) => (
+                            <View
+                              key={slot.label}
+                              style={[
+                                styles.summaryRow,
+                                idx === SUMMARY_SLOTS.length - 1 && {
+                                  borderBottomWidth: 0,
+                                },
+                              ]}
+                            >
+                              <View style={{ flex: 1.3 }}>
+                                <Text style={styles.summarySlotLabel}>
+                                  {slot.label}
+                                </Text>
+                                {!!slot.time && (
+                                  <Text style={styles.summarySlotTime}>
+                                    {slot.time}
+                                  </Text>
+                                )}
+                              </View>
+                              <View style={styles.summaryCenter}>
+                                <View style={styles.summaryMetroPill}>
+                                  <Text style={styles.summaryMetroText}>
+                                    {formatMoney((r as any)[slot.metro])}
+                                  </Text>
+                                </View>
+                              </View>
+                              <View style={styles.summaryCenter}>
+                                <View style={styles.summaryRegPill}>
+                                  <Text style={styles.summaryRegText}>
+                                    {formatMoney((r as any)[slot.reg])}
+                                  </Text>
+                                </View>
+                              </View>
+                            </View>
+                          ))}
+                        </View>
+                      );
+                    })}
 
-                {activeWizardState ? (
-                  <View style={styles.formRatesContainer}>
-                    <RateInputCard
-                      title="Mon–Fri Day"
-                      time="06:00–18:00"
-                      metroValue={activeRates.metro_mon_fri_day}
-                      regValue={activeRates.reg_mon_fri_day}
-                      onMetroChange={(v) =>
-                        updateStateField("metro_mon_fri_day", v)
-                      }
-                      onRegChange={(v) =>
-                        updateStateField("reg_mon_fri_day", v)
-                      }
-                    />
-                    <RateInputCard
-                      title="Mon–Fri Night"
-                      time="18:00–06:00"
-                      metroValue={activeRates.metro_mon_fri_night}
-                      regValue={activeRates.reg_mon_fri_night}
-                      onMetroChange={(v) =>
-                        updateStateField("metro_mon_fri_night", v)
-                      }
-                      onRegChange={(v) =>
-                        updateStateField("reg_mon_fri_night", v)
-                      }
-                    />
-                    <RateInputCard
-                      title="Saturday"
-                      time="All day"
-                      metroValue={activeRates.metro_sat}
-                      regValue={activeRates.reg_sat}
-                      onMetroChange={(v) => updateStateField("metro_sat", v)}
-                      onRegChange={(v) => updateStateField("reg_sat", v)}
-                    />
-                    <RateInputCard
-                      title="Sunday"
-                      time="All day"
-                      metroValue={activeRates.metro_sun}
-                      regValue={activeRates.reg_sun}
-                      onMetroChange={(v) => updateStateField("metro_sun", v)}
-                      onRegChange={(v) => updateStateField("reg_sun", v)}
-                    />
-                    <RateInputCard
-                      title="Public Holiday"
-                      time="All day"
-                      metroValue={activeRates.metro_pub}
-                      regValue={activeRates.reg_pub}
-                      onMetroChange={(v) => updateStateField("metro_pub", v)}
-                      onRegChange={(v) => updateStateField("reg_pub", v)}
-                    />
+                    {!!adminNotes.trim() && (
+                      <View style={styles.summaryNotesBox}>
+                        <Text style={styles.summaryNotesText}>
+                          <Text style={{ fontWeight: "800" }}>
+                            Notes for Admin:{" "}
+                          </Text>
+                          {adminNotes.trim()}
+                        </Text>
+                      </View>
+                    )}
                   </View>
-                ) : null}
 
-                {isLastWizardState && (
-                  <View style={styles.formSection}>
-                    <Text style={styles.formSectionTitle}>
-                      Notes for Admin (Optional)
+                  {/* Authorized digital signature */}
+                  <View style={styles.signCard}>
+                    <View style={styles.signTitleRow}>
+                      <FileSignature size={16} color={COLORS.text} />
+                      <Text style={styles.signTitle}>
+                        Authorized Digital Signature
+                      </Text>
+                      <Text style={styles.reqStar}> *</Text>
+                    </View>
+
+                    <Text style={styles.signLabel}>
+                      Full Legal Name (Signatory){" "}
+                      <Text style={styles.reqStar}>*</Text>
                     </Text>
                     <TextInput
-                      style={styles.textArea}
-                      placeholder="Tell the admin why you're requesting these rate changes..."
+                      style={styles.signNameInput}
+                      placeholder="Full legal name"
                       placeholderTextColor={COLORS.textMuted}
-                      multiline
-                      numberOfLines={4}
-                      value={adminNotes}
-                      onChangeText={setAdminNotes}
+                      value={signatoryName}
+                      onChangeText={setSignatoryName}
+                      autoCapitalize="words"
                     />
-                  </View>
-                )}
-              </ScrollView>
-              ) : (
-              <ScrollView
-                ref={modalScrollRef}
-                style={styles.modalScroll}
-                scrollEnabled={modalScrollEnabled}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-              >
-                {/* Declaration */}
-                <View style={styles.declarationCard}>
-                  <View style={styles.declarationHeader}>
-                    <Shield size={16} color={COLORS.success} />
-                    <Text style={styles.declarationTitle}>
-                      Contractor Rate Acknowledgement & Declaration
-                    </Text>
-                  </View>
-                  <Text style={styles.declarationText}>
-                    I, the undersigned authorized representative, hereby submit
-                    and acknowledge the proposed charge rates detailed below. I
-                    understand and agree that upon review and approval by
-                    Staffoo Admin, these acknowledged rates will take effect on
-                    my account.
-                  </Text>
-                </View>
 
-                {/* Summary of proposed rates */}
-                <View style={styles.summaryCard}>
-                  <View style={styles.summaryHeaderRow}>
-                    <View style={styles.summaryIconBox}>
-                      <ClipboardCheck size={18} color={COLORS.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.summaryTitle}>
-                        Summary of Proposed Rates
+                    <View style={styles.signModeRow}>
+                      <Text style={styles.signLabel}>
+                        Sign Here <Text style={styles.reqStar}>*</Text>
                       </Text>
-                      <Text style={styles.summarySub}>
-                        Review your requested hourly rates before
-                        acknowledging and signing
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.editRatesBtn}
-                      onPress={() => setModalStep("rates")}
-                      activeOpacity={0.85}
-                    >
-                      <Pencil size={12} color={COLORS.textSecondary} />
-                      <Text style={styles.editRatesBtnText}>Edit Rates</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {getChangedWizardStates().map((code) => {
-                    const r = stateRates[code] || emptyRateForm();
-                    return (
-                      <View key={code} style={styles.summaryStateBox}>
-                        <View style={styles.summaryStateHeader}>
-                          <View style={styles.summaryStateLeft}>
-                            <MapPin size={14} color={COLORS.text} />
-                            <Text style={styles.summaryStateName}>
-                              {getStateLabel(code)}
-                            </Text>
-                          </View>
-                          <View style={styles.summaryProposedPill}>
-                            <HistoryIcon size={11} color={COLORS.primary} />
-                            <Text style={styles.summaryProposedText}>
-                              Proposed
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.summaryTableHead}>
-                          <Text style={[styles.summaryHeadText, { flex: 1.3 }]}>
-                            TIME SLOT
-                          </Text>
-                          <Text style={[styles.summaryHeadText, styles.summaryCenter]}>
-                            METRO
-                          </Text>
-                          <Text style={[styles.summaryHeadText, styles.summaryCenter]}>
-                            REGIONAL
-                          </Text>
-                        </View>
-
-                        {SUMMARY_SLOTS.map((slot, idx) => (
-                          <View
-                            key={slot.label}
+                      <View style={styles.signToggle}>
+                        <TouchableOpacity
+                          style={[
+                            styles.signToggleBtn,
+                            signatureMode === "draw" &&
+                              styles.signToggleBtnActive,
+                          ]}
+                          onPress={() => setSignatureMode("draw")}
+                          activeOpacity={0.85}
+                        >
+                          <PenTool
+                            size={13}
+                            color={
+                              signatureMode === "draw"
+                                ? "#fff"
+                                : COLORS.textSecondary
+                            }
+                          />
+                          <Text
                             style={[
-                              styles.summaryRow,
-                              idx === SUMMARY_SLOTS.length - 1 && {
-                                borderBottomWidth: 0,
-                              },
+                              styles.signToggleText,
+                              signatureMode === "draw" &&
+                                styles.signToggleTextActive,
                             ]}
                           >
-                            <View style={{ flex: 1.3 }}>
-                              <Text style={styles.summarySlotLabel}>
-                                {slot.label}
-                              </Text>
-                              {!!slot.time && (
-                                <Text style={styles.summarySlotTime}>
-                                  {slot.time}
-                                </Text>
-                              )}
-                            </View>
-                            <View style={styles.summaryCenter}>
-                              <View style={styles.summaryMetroPill}>
-                                <Text style={styles.summaryMetroText}>
-                                  {formatMoney((r as any)[slot.metro])}
-                                </Text>
-                              </View>
-                            </View>
-                            <View style={styles.summaryCenter}>
-                              <View style={styles.summaryRegPill}>
-                                <Text style={styles.summaryRegText}>
-                                  {formatMoney((r as any)[slot.reg])}
-                                </Text>
-                              </View>
-                            </View>
-                          </View>
-                        ))}
-                      </View>
-                    );
-                  })}
-
-                  {!!adminNotes.trim() && (
-                    <View style={styles.summaryNotesBox}>
-                      <Text style={styles.summaryNotesText}>
-                        <Text style={{ fontWeight: "800" }}>
-                          Notes for Admin:{" "}
-                        </Text>
-                        {adminNotes.trim()}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                {/* Authorized digital signature */}
-                <View style={styles.signCard}>
-                  <View style={styles.signTitleRow}>
-                    <FileSignature size={16} color={COLORS.text} />
-                    <Text style={styles.signTitle}>
-                      Authorized Digital Signature
-                    </Text>
-                    <Text style={styles.reqStar}> *</Text>
-                  </View>
-
-                  <Text style={styles.signLabel}>
-                    Full Legal Name (Signatory) <Text style={styles.reqStar}>*</Text>
-                  </Text>
-                  <TextInput
-                    style={styles.signNameInput}
-                    placeholder="Full legal name"
-                    placeholderTextColor={COLORS.textMuted}
-                    value={signatoryName}
-                    onChangeText={setSignatoryName}
-                    autoCapitalize="words"
-                  />
-
-                  <View style={styles.signModeRow}>
-                    <Text style={styles.signLabel}>
-                      Sign Here <Text style={styles.reqStar}>*</Text>
-                    </Text>
-                    <View style={styles.signToggle}>
-                      <TouchableOpacity
-                        style={[
-                          styles.signToggleBtn,
-                          signatureMode === "draw" && styles.signToggleBtnActive,
-                        ]}
-                        onPress={() => setSignatureMode("draw")}
-                        activeOpacity={0.85}
-                      >
-                        <PenTool
-                          size={13}
-                          color={
-                            signatureMode === "draw"
-                              ? "#fff"
-                              : COLORS.textSecondary
-                          }
-                        />
-                        <Text
+                            Draw
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
                           style={[
-                            styles.signToggleText,
-                            signatureMode === "draw" &&
-                              styles.signToggleTextActive,
-                          ]}
-                        >
-                          Draw
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[
-                          styles.signToggleBtn,
-                          signatureMode === "auto" && styles.signToggleBtnActive,
-                        ]}
-                        onPress={() => setSignatureMode("auto")}
-                        activeOpacity={0.85}
-                      >
-                        <Sparkles
-                          size={13}
-                          color={
-                            signatureMode === "auto"
-                              ? "#fff"
-                              : COLORS.textSecondary
-                          }
-                        />
-                        <Text
-                          style={[
-                            styles.signToggleText,
+                            styles.signToggleBtn,
                             signatureMode === "auto" &&
-                              styles.signToggleTextActive,
+                              styles.signToggleBtnActive,
                           ]}
+                          onPress={() => setSignatureMode("auto")}
+                          activeOpacity={0.85}
                         >
-                          Auto-Generate
-                        </Text>
-                      </TouchableOpacity>
+                          <Sparkles
+                            size={13}
+                            color={
+                              signatureMode === "auto"
+                                ? "#fff"
+                                : COLORS.textSecondary
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.signToggleText,
+                              signatureMode === "auto" &&
+                                styles.signToggleTextActive,
+                            ]}
+                          >
+                            Auto-Generate
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                  </View>
 
-                  {/* Draw pad (stays mounted so the drawing is kept) */}
-                  <View
-                    style={[
-                      styles.signPad,
-                      signatureMode !== "draw" && { display: "none" },
-                    ]}
-                  >
-                    <SignatureScreen
-                      ref={signaturePadRef}
-                      onBegin={() => {
-                        setIsDrawing(true);
-                        setModalScrollEnabled(false);
-                      }}
-                      onEnd={() => {
-                        setModalScrollEnabled(true);
-                        signaturePadRef.current?.readSignature();
-                      }}
-                      onOK={(sig: string) => {
-                        setDrawnSignature(sig);
-                        setIsDrawing(false);
-                      }}
-                      onClear={() => {
-                        setDrawnSignature(null);
-                        setIsDrawing(false);
-                      }}
-                      autoClear={false}
-                      descriptionText=""
-                      clearText=" "
-                      confirmText=" "
-                      webStyle={`
+                    {/* Draw pad (stays mounted so the drawing is kept) */}
+                    <View
+                      style={[
+                        styles.signPad,
+                        signatureMode !== "draw" && { display: "none" },
+                      ]}
+                    >
+                      <SignatureScreen
+                        ref={signaturePadRef}
+                        onBegin={() => {
+                          setIsDrawing(true);
+                          setModalScrollEnabled(false);
+                        }}
+                        onEnd={() => {
+                          setModalScrollEnabled(true);
+                          signaturePadRef.current?.readSignature();
+                        }}
+                        onOK={(sig: string) => {
+                          setDrawnSignature(sig);
+                          setIsDrawing(false);
+                        }}
+                        onClear={() => {
+                          setDrawnSignature(null);
+                          setIsDrawing(false);
+                        }}
+                        autoClear={false}
+                        descriptionText=""
+                        clearText=" "
+                        confirmText=" "
+                        webStyle={`
                         * { box-sizing: border-box; }
                         html, body { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: transparent; }
                         .m-signature-pad { position: absolute; inset: 0; box-shadow: none; border: none; background: transparent; }
@@ -2554,237 +2563,246 @@ export default function ContractorRatesScreen() {
                         canvas { width: 100% !important; height: 100% !important; border-radius: 14px; }
                         .m-signature-pad--footer { display: none !important; }
                       `}
-                    />
-                    {!drawnSignature && !isDrawing && (
-                      <View style={styles.signPlaceholder} pointerEvents="none">
-                        <Text style={styles.signPlaceholderText}>
-                          Draw your signature here with your finger
-                        </Text>
-                      </View>
-                    )}
-                    {!!drawnSignature && (
-                      <TouchableOpacity
-                        style={styles.signClearBtn}
-                        onPress={() => signaturePadRef.current?.clearSignature()}
-                        activeOpacity={0.85}
-                      >
-                        <RotateCcw size={12} color={COLORS.danger} />
-                        <Text style={styles.signClearText}>Clear</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-
-                  {/* Auto-generated signature from the signatory's name */}
-                  {signatureMode === "auto" && (
-                    <View style={[styles.signPad, styles.signAutoPad]}>
-                      {autoSignature ? (
-                        <Image
-                          source={{ uri: autoSignature }}
-                          style={styles.signAutoImage}
-                          resizeMode="contain"
-                        />
-                      ) : autoName ? (
-                        <ActivityIndicator color={COLORS.primary} />
-                      ) : (
-                        <Text style={styles.signPlaceholderText}>
-                          Enter your full legal name to auto-generate your
-                          signature
-                        </Text>
+                      />
+                      {!drawnSignature && !isDrawing && (
+                        <View
+                          style={styles.signPlaceholder}
+                          pointerEvents="none"
+                        >
+                          <Text style={styles.signPlaceholderText}>
+                            Draw your signature here with your finger
+                          </Text>
+                        </View>
+                      )}
+                      {!!drawnSignature && (
+                        <TouchableOpacity
+                          style={styles.signClearBtn}
+                          onPress={() =>
+                            signaturePadRef.current?.clearSignature()
+                          }
+                          activeOpacity={0.85}
+                        >
+                          <RotateCcw size={12} color={COLORS.danger} />
+                          <Text style={styles.signClearText}>Clear</Text>
+                        </TouchableOpacity>
                       )}
                     </View>
-                  )}
 
-                  {!!autoName && (
-                    <AutoSignatureRenderer
-                      key={autoName}
-                      name={autoName}
-                      onGenerated={setAutoSignature}
-                    />
-                  )}
-
-                  <TouchableOpacity
-                    style={styles.termsRow}
-                    onPress={() => setAgreeTerms((v) => !v)}
-                    activeOpacity={0.85}
-                  >
-                    <View
-                      style={[
-                        styles.checkbox,
-                        agreeTerms && styles.checkboxChecked,
-                      ]}
-                    >
-                      {agreeTerms && <Check size={14} color="#fff" />}
-                    </View>
-                    <Text style={styles.termsText}>
-                      I have read, understood, and agree to the{" "}
-                      <Text
-                        style={styles.termsLink}
-                        onPress={() => setTermsModalVisible(true)}
-                      >
-                        Resource Partner Terms & Conditions
-                      </Text>{" "}
-                      <Text style={styles.reqStar}>*</Text>
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={{ height: 20 }} />
-              </ScrollView>
-              )}
-
-              {modalStep === "rates" ? (
-              <View style={styles.modalFooter}>
-                <View style={styles.modalFooterNoteRow}>
-                  <Shield
-                    size={14}
-                    color={COLORS.textMuted}
-                    style={{ marginRight: 6 }}
-                  />
-                  <Text style={styles.modalFooterNote}>
-                    Your request will be reviewed by the Staffoo admin team.
-                  </Text>
-                </View>
-
-                {isLastWizardState ? (
-                  <View style={styles.modalFooterButtonsRow}>
-                    {!isSubmitMode && (
-                      <TouchableOpacity
-                        style={styles.saveExitBtn}
-                        onPress={handleSaveAndExit}
-                        activeOpacity={0.85}
-                        disabled={savingExit || submitting}
-                      >
-                        {savingExit ? (
-                          <ActivityIndicator
-                            size="small"
-                            color={COLORS.textSecondary}
+                    {/* Auto-generated signature from the signatory's name */}
+                    {signatureMode === "auto" && (
+                      <View style={[styles.signPad, styles.signAutoPad]}>
+                        {autoSignature ? (
+                          <Image
+                            source={{ uri: autoSignature }}
+                            style={styles.signAutoImage}
+                            resizeMode="contain"
                           />
+                        ) : autoName ? (
+                          <ActivityIndicator color={COLORS.primary} />
                         ) : (
-                          <>
-                            <LogOut
-                              size={15}
-                              color={COLORS.textSecondary}
-                              style={{ marginRight: 6 }}
-                            />
-                            <Text style={styles.saveExitBtnText}>
-                              Save & Exit
-                            </Text>
-                          </>
+                          <Text style={styles.signPlaceholderText}>
+                            Enter your full legal name to auto-generate your
+                            signature
+                          </Text>
                         )}
-                      </TouchableOpacity>
+                      </View>
+                    )}
+
+                    {!!autoName && (
+                      <AutoSignatureRenderer
+                        key={autoName}
+                        name={autoName}
+                        onGenerated={setAutoSignature}
+                      />
                     )}
 
                     <TouchableOpacity
-                      style={[
-                        styles.submitBtnModal,
-                        (!activeStateComplete || reviewBlockedNoChange) && {
-                          opacity: 0.5,
-                        },
-                        isSubmitMode && styles.submitBtnModalFull,
-                      ]}
-                      onPress={handleReviewAndSign}
-                      disabled={
-                        submitting ||
-                        savingExit ||
-                        !activeStateComplete ||
-                        reviewBlockedNoChange
-                      }
+                      style={styles.termsRow}
+                      onPress={() => setAgreeTerms((v) => !v)}
                       activeOpacity={0.85}
                     >
-                      <Text style={styles.submitBtnText}>Review & Sign</Text>
-                      <FileSignature
-                        size={16}
-                        color="#fff"
-                        style={{ marginLeft: 8 }}
-                      />
+                      <View
+                        style={[
+                          styles.checkbox,
+                          agreeTerms && styles.checkboxChecked,
+                        ]}
+                      >
+                        {agreeTerms && <Check size={14} color="#fff" />}
+                      </View>
+                      <Text style={styles.termsText}>
+                        I have read, understood, and agree to the{" "}
+                        <Text
+                          style={styles.termsLink}
+                          onPress={() => setTermsModalVisible(true)}
+                        >
+                          Resource Partner Terms & Conditions
+                        </Text>{" "}
+                        <Text style={styles.reqStar}>*</Text>
+                      </Text>
                     </TouchableOpacity>
                   </View>
-                ) : (
-                  <TouchableOpacity
-                    style={[
-                      styles.nextStateBtn,
-                      !activeStateComplete && { opacity: 0.5 },
-                    ]}
-                    onPress={handleNextState}
-                    disabled={!activeStateComplete}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.nextStateBtnText}>Next State</Text>
-                    <ChevronRight
-                      size={17}
-                      color="#fff"
-                      style={{ marginLeft: 4 }}
-                    />
-                  </TouchableOpacity>
-                )}
+                  <View style={{ height: 20 }} />
+                </ScrollView>
+              )}
 
-                {!activeStateComplete ? (
-                  <Text style={styles.footerIncompleteHint}>
-                    Fill in every field above to continue.
-                  </Text>
-                ) : reviewBlockedNoChange && isLastWizardState ? (
-                  <Text style={styles.footerIncompleteHint}>
-                    Change at least one rate to enable Review & Sign.
-                  </Text>
-                ) : null}
-              </View>
-              ) : (
-              <View style={styles.modalFooter}>
-                <View style={styles.modalFooterNoteRow}>
-                  <Shield
-                    size={14}
-                    color={COLORS.textMuted}
-                    style={{ marginRight: 6 }}
-                  />
-                  <Text style={styles.modalFooterNote}>
-                    {!signatoryName.trim()
-                      ? "Enter your full legal name to enable submission."
-                      : !finalSignature
-                      ? "Please provide your signature above to enable submission."
-                      : !agreeTerms
-                      ? "Please accept the Terms & Conditions above to enable submission."
-                      : "Your request will be reviewed by the Staffoo admin team."}
-                  </Text>
-                </View>
-                <View style={styles.modalFooterButtonsRow}>
-                  <TouchableOpacity
-                    style={styles.saveExitBtn}
-                    onPress={() => setModalStep("rates")}
-                    activeOpacity={0.85}
-                    disabled={submitting}
-                  >
-                    <ArrowLeft
-                      size={15}
-                      color={COLORS.textSecondary}
+              {modalStep === "rates" ? (
+                <View style={styles.modalFooter}>
+                  <View style={styles.modalFooterNoteRow}>
+                    <Shield
+                      size={14}
+                      color={COLORS.textMuted}
                       style={{ marginRight: 6 }}
                     />
-                    <Text style={styles.saveExitBtnText}>Back to Edit Rates</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.submitBtnModal,
-                      (!canSubmitSigned || submitting) && { opacity: 0.5 },
-                    ]}
-                    onPress={handleRequestSubmit}
-                    disabled={!canSubmitSigned || submitting}
-                    activeOpacity={0.85}
-                  >
-                    {submitting ? (
-                      <ActivityIndicator size="small" color="#fff" />
-                    ) : (
-                      <>
+                    <Text style={styles.modalFooterNote}>
+                      Your request will be reviewed by the Staffoo admin team.
+                    </Text>
+                  </View>
+
+                  {isLastWizardState ? (
+                    <View style={styles.modalFooterButtonsRow}>
+                      {!isSubmitMode && (
+                        <TouchableOpacity
+                          style={styles.saveExitBtn}
+                          onPress={handleSaveAndExit}
+                          activeOpacity={0.85}
+                          disabled={savingExit || submitting}
+                        >
+                          {savingExit ? (
+                            <ActivityIndicator
+                              size="small"
+                              color={COLORS.textSecondary}
+                            />
+                          ) : (
+                            <>
+                              <LogOut
+                                size={15}
+                                color={COLORS.textSecondary}
+                                style={{ marginRight: 6 }}
+                              />
+                              <Text style={styles.saveExitBtnText}>
+                                Save & Exit
+                              </Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      )}
+
+                      <TouchableOpacity
+                        style={[
+                          styles.submitBtnModal,
+                          (!activeStateComplete || reviewBlockedNoChange) && {
+                            opacity: 0.5,
+                          },
+                          isSubmitMode && styles.submitBtnModalFull,
+                        ]}
+                        onPress={handleReviewAndSign}
+                        disabled={
+                          submitting ||
+                          savingExit ||
+                          !activeStateComplete ||
+                          reviewBlockedNoChange
+                        }
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.submitBtnText}>Review & Sign</Text>
                         <FileSignature
-                          size={15}
+                          size={16}
                           color="#fff"
-                          style={{ marginRight: 6 }}
+                          style={{ marginLeft: 8 }}
                         />
-                        <Text style={[styles.submitBtnText, { fontSize: 12.5 }]}>
-                          Acknowledge, Sign & Submit
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={[
+                        styles.nextStateBtn,
+                        !activeStateComplete && { opacity: 0.5 },
+                      ]}
+                      onPress={handleNextState}
+                      disabled={!activeStateComplete}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.nextStateBtnText}>Next State</Text>
+                      <ChevronRight
+                        size={17}
+                        color="#fff"
+                        style={{ marginLeft: 4 }}
+                      />
+                    </TouchableOpacity>
+                  )}
+
+                  {!activeStateComplete ? (
+                    <Text style={styles.footerIncompleteHint}>
+                      Fill in every field above to continue.
+                    </Text>
+                  ) : reviewBlockedNoChange && isLastWizardState ? (
+                    <Text style={styles.footerIncompleteHint}>
+                      Change at least one rate to enable Review & Sign.
+                    </Text>
+                  ) : null}
                 </View>
-              </View>
+              ) : (
+                <View style={styles.modalFooter}>
+                  <View style={styles.modalFooterNoteRow}>
+                    <Shield
+                      size={14}
+                      color={COLORS.textMuted}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.modalFooterNote}>
+                      {!signatoryName.trim()
+                        ? "Enter your full legal name to enable submission."
+                        : !finalSignature
+                        ? "Please provide your signature above to enable submission."
+                        : !agreeTerms
+                        ? "Please accept the Terms & Conditions above to enable submission."
+                        : "Your request will be reviewed by the Staffoo admin team."}
+                    </Text>
+                  </View>
+                  <View style={styles.modalFooterButtonsRow}>
+                    <TouchableOpacity
+                      style={styles.saveExitBtn}
+                      onPress={() => setModalStep("rates")}
+                      activeOpacity={0.85}
+                      disabled={submitting}
+                    >
+                      <ArrowLeft
+                        size={15}
+                        color={COLORS.textSecondary}
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text style={styles.saveExitBtnText}>
+                        Back to Edit Rates
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.submitBtnModal,
+                        (!canSubmitSigned || submitting) && { opacity: 0.5 },
+                      ]}
+                      onPress={handleRequestSubmit}
+                      disabled={!canSubmitSigned || submitting}
+                      activeOpacity={0.85}
+                    >
+                      {submitting ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <>
+                          <FileSignature
+                            size={15}
+                            color="#fff"
+                            style={{ marginRight: 6 }}
+                          />
+                          <Text
+                            style={[styles.submitBtnText, { fontSize: 12.5 }]}
+                          >
+                            Acknowledge, Sign & Submit
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
               )}
 
               {/* Resource Partner Terms & Conditions */}
@@ -2831,34 +2849,38 @@ export default function ContractorRatesScreen() {
                         {POLICY_CONTENT.contractor.intro}
                       </Text>
 
-                      {POLICY_CONTENT.contractor.sections.map((section, sIdx) => (
-                        <View key={sIdx} style={styles.tcSection}>
-                          <View style={styles.tcSectionHeader}>
-                            <View style={styles.tcSectionAccent} />
-                            <Text style={styles.tcSectionHeading}>
-                              {section.heading}
-                            </Text>
-                          </View>
-                          {section.items.map((item, iIdx) => (
-                            <View key={iIdx} style={styles.tcItem}>
-                              {item.title ? (
-                                <Text style={styles.tcItemTitle}>
-                                  {item.title}
-                                </Text>
-                              ) : null}
-                              <Text style={styles.tcItemBody}>{item.body}</Text>
-                              {item.bullets?.map((bullet, bIdx) => (
-                                <View key={bIdx} style={styles.tcBulletRow}>
-                                  <Text style={styles.tcBulletDot}>•</Text>
-                                  <Text style={styles.tcBulletText}>
-                                    {bullet}
-                                  </Text>
-                                </View>
-                              ))}
+                      {POLICY_CONTENT.contractor.sections.map(
+                        (section, sIdx) => (
+                          <View key={sIdx} style={styles.tcSection}>
+                            <View style={styles.tcSectionHeader}>
+                              <View style={styles.tcSectionAccent} />
+                              <Text style={styles.tcSectionHeading}>
+                                {section.heading}
+                              </Text>
                             </View>
-                          ))}
-                        </View>
-                      ))}
+                            {section.items.map((item, iIdx) => (
+                              <View key={iIdx} style={styles.tcItem}>
+                                {item.title ? (
+                                  <Text style={styles.tcItemTitle}>
+                                    {item.title}
+                                  </Text>
+                                ) : null}
+                                <Text style={styles.tcItemBody}>
+                                  {item.body}
+                                </Text>
+                                {item.bullets?.map((bullet, bIdx) => (
+                                  <View key={bIdx} style={styles.tcBulletRow}>
+                                    <Text style={styles.tcBulletDot}>•</Text>
+                                    <Text style={styles.tcBulletText}>
+                                      {bullet}
+                                    </Text>
+                                  </View>
+                                ))}
+                              </View>
+                            ))}
+                          </View>
+                        ),
+                      )}
 
                       <Text style={styles.tcFooterText}>
                         Staffoo • Capital Services Pty Ltd (ABN 48 613 317 838)

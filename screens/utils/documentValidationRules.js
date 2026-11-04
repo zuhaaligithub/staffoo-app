@@ -213,6 +213,10 @@ export const DEFAULT_DOCUMENT_RULES = {
       "security and investigation agent",
       "security & investigation agent",
       "security agent and inquiry agent",
+      // QLD Office of Fair Trading licence: "LICENCE FUNCTION: SECURITY FIRM
+      // (CLASS 1)" under "SECURITY PROVIDERS ACT 1993" (never says "master")
+      "security firm",
+      "security providers act",
     ],
     supportingKeywords: [
       "licence number",
