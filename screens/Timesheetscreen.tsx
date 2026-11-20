@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,8 @@ import {
   Platform,
   ActivityIndicator,
   Share,
+  TextInput,
+  Switch,
 } from "react-native";
 
 import LinearGradient from "react-native-linear-gradient";
@@ -22,6 +24,9 @@ import {
   Info,
   ChevronRight,
   ArrowLeft,
+  ChevronDown,
+  Check,
+  X,
 } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getAuthToken } from "../services/authApi";
@@ -32,6 +37,8 @@ const API_BASE = "https://apis-staging.staffoo.com.au/api";
 // const API_BASE = "https://apis.staffoo.com.au/api";
 const GET_TIMESHEET_URL = `${API_BASE}/getTimesheet`;
 const GET_TIMESHEET_DETAILS_URL = `${API_BASE}/get-timesheet-details`;
+const GET_CUSTOMERS_URL = `${API_BASE}/admin/get-customers`;
+const MANUAL_APPROVE_PATH = "job-status-manual-approved";
 const COLORS = {
   background: "#050807",
   surface: "#0A0F0E",
@@ -74,6 +81,8 @@ type TimesheetRow = {
 
 type ShiftDetail = {
   shiftId: number;
+  rosterId: number;
+  manualApproved: boolean;
   site: string;
   customer: string;
   guard: string;
@@ -86,6 +95,8 @@ type ShiftDetail = {
   signIn: string;
   signOut: string;
 };
+
+type ClientOption = { id: number; name: string };
 
 type LoggedInUser = {
   id: number;
@@ -248,7 +259,132 @@ export default function TimesheetScreen({ navigation }: Props) {
   const [staffDetailError, setStaffDetailError] = useState<string | null>(null);
   const [staffDetailShifts, setStaffDetailShifts] = useState<ShiftDetail[]>([]);
 
+  // ── Admin: client multi-select ──
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [clients, setClients] = useState<ClientOption[]>([]);
+  const [clientsLoading, setClientsLoading] = useState(false);
+  const [selectedClientIds, setSelectedClientIds] = useState<number[]>([]);
+  const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
+  const [clientSearch, setClientSearch] = useState("");
+  const [togglingRosterIds, setTogglingRosterIds] = useState<number[]>([]);
+
   const isRangeInvalid = tempTo.getTime() < tempFrom.getTime();
+
+  const loadClients = useCallback(async () => {
+    setClientsLoading(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const res = await fetch(GET_CUSTOMERS_URL, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+      });
+      const json = await res.json();
+      const list: any[] = Array.isArray(json?.data?.data)
+        ? json.data.data
+        : Array.isArray(json?.data)
+        ? json.data
+        : [];
+      setClients(
+        list
+          .filter((c) => c?.id != null)
+          .map((c) => ({ id: Number(c.id), name: c.name || `Client ${c.id}` })),
+      );
+    } catch (e) {
+      console.warn("Failed to load clients", e);
+      setClients([]);
+    } finally {
+      setClientsLoading(false);
+    }
+  }, []);
+
+  // Detect admin once; only admins get the client dropdown + customers call
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const user = await getLoggedInUser();
+      if (cancelled) return;
+      const admin = (user?.user_type || "").toLowerCase().includes("admin");
+      setIsAdmin(admin);
+      if (admin) loadClients();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadClients]);
+
+  // Admin only: same endpoint is called for both ON and OFF (server flips it)
+  const handleToggleManualApproved = async (shift: ShiftDetail) => {
+    if (togglingRosterIds.includes(shift.rosterId)) return;
+
+    const next = !shift.manualApproved;
+    const setApproved = (value: boolean) =>
+      setStaffDetailShifts((prev) =>
+        prev.map((x) =>
+          x.rosterId === shift.rosterId ? { ...x, manualApproved: value } : x,
+        ),
+      );
+
+    setApproved(next); // optimistic
+    setTogglingRosterIds((prev) => [...prev, shift.rosterId]);
+
+    try {
+      const token = await getAuthToken();
+      if (!token) throw new Error("No authentication token");
+
+      const init = {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ roster_id: shift.rosterId }),
+      };
+
+      // try the plain path first, fall back to /admin on a 404
+      let res = await fetch(`${API_BASE}/${MANUAL_APPROVE_PATH}`, init);
+      if (res.status === 404) {
+        res = await fetch(`${API_BASE}/admin/${MANUAL_APPROVE_PATH}`, init);
+      }
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok || json?.success === false) {
+        throw new Error(json?.message || "Failed to update approval.");
+      }
+    } catch (err: any) {
+      setApproved(!next); // revert
+      console.warn("Manual approve error:", err?.message || err);
+    } finally {
+      setTogglingRosterIds((prev) =>
+        prev.filter((id) => id !== shift.rosterId),
+      );
+    }
+  };
+
+  const toggleClient = (id: number) =>
+    setSelectedClientIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+
+  const visibleClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    return q
+      ? clients.filter((c) => c.name.toLowerCase().includes(q))
+      : clients;
+  }, [clients, clientSearch]);
+
+  const clientLabel = useMemo(() => {
+    if (selectedClientIds.length === 0) return "All Clients";
+    const names = selectedClientIds
+      .map((id) => clients.find((c) => c.id === id)?.name)
+      .filter(Boolean) as string[];
+    if (names.length === 1) return names[0];
+    return `${names.length} clients selected`;
+  }, [selectedClientIds, clients]);
 
   // ── Date pickers ──
   const onChangeFrom = (event: any, date?: Date) => {
@@ -272,6 +408,7 @@ export default function TimesheetScreen({ navigation }: Props) {
     setAppliedFrom(tempFrom);
     setAppliedTo(tempTo);
     setHasSearched(true);
+    setClientDropdownOpen(false);
     setSelectedStaffId(null);
     setStaffDetailShifts([]);
     setTimesheetError(null);
@@ -289,9 +426,11 @@ export default function TimesheetScreen({ navigation }: Props) {
         throw new Error("Could not resolve logged-in user id");
       }
 
-      const isContractor =
-        (user.user_type || "").toLowerCase() === "contractor";
+      const userType = (user.user_type || "").toLowerCase();
+      const isContractor = userType === "contractor";
+      const isAdminUser = userType.includes("admin");
 
+      // admin → customer_ids: [selected clients] (omitted = all clients)
       // contractor → contractor_ids: [loginId]
       // staff / guard → guard_ids: [loginId]
       const payload: Record<string, any> = {
@@ -303,7 +442,11 @@ export default function TimesheetScreen({ navigation }: Props) {
         end: formatAPIDate(tempTo),
       };
 
-      if (isContractor) {
+      if (isAdminUser) {
+        if (selectedClientIds.length > 0) {
+          payload.customer_ids = selectedClientIds;
+        }
+      } else if (isContractor) {
         payload.contractor_ids = [user.id];
       } else {
         payload.guard_ids = [user.id];
@@ -404,8 +547,22 @@ export default function TimesheetScreen({ navigation }: Props) {
           const end = parseAPIDateTime(s.end);
           const activity = s.roster_activity || {};
 
+          const rawApproved =
+            s.manual_approved ??
+            s.is_manual_approved ??
+            s.job_status_manual_approved ??
+            activity.manual_approved ??
+            activity.is_manual_approved ??
+            0;
+
           return {
             shiftId: s.id,
+            rosterId: Number(activity.roster_id ?? s.roster_id ?? s.id),
+            manualApproved:
+              rawApproved === true ||
+              rawApproved === 1 ||
+              rawApproved === "1" ||
+              rawApproved === "true",
             site: s.site?.site_name || "—",
             customer: s.customer?.name || "—",
             guard: s.guards?.name || row.name,
@@ -581,6 +738,116 @@ export default function TimesheetScreen({ navigation }: Props) {
       >
         {/* FILTER CARD */}
         <View style={styles.filterCard}>
+          {/* Admin only: client multi-select */}
+          {isAdmin && (
+            <View style={styles.clientWrap}>
+              <Text style={styles.filterLabel}>CLIENT</Text>
+              <TouchableOpacity
+                style={[
+                  styles.dateInput,
+                  clientDropdownOpen && { borderColor: COLORS.primary },
+                ]}
+                activeOpacity={0.8}
+                onPress={() => setClientDropdownOpen((o) => !o)}
+              >
+                <Text
+                  style={[
+                    styles.dateInputText,
+                    selectedClientIds.length === 0 && {
+                      color: COLORS.textSecondary,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {clientLabel}
+                </Text>
+                {selectedClientIds.length > 0 && (
+                  <TouchableOpacity
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={() => setSelectedClientIds([])}
+                    style={{ marginRight: 8 }}
+                  >
+                    <X size={16} color={COLORS.textSecondary} />
+                  </TouchableOpacity>
+                )}
+                <ChevronDown size={16} color={COLORS.primary} />
+              </TouchableOpacity>
+
+              {clientDropdownOpen && (
+                <View style={styles.clientDropdown}>
+                  <View style={styles.clientSearchRow}>
+                    <Search size={14} color={COLORS.textMuted} />
+                    <TextInput
+                      value={clientSearch}
+                      onChangeText={setClientSearch}
+                      placeholder="Search client..."
+                      placeholderTextColor={COLORS.textMuted}
+                      style={styles.clientSearchInput}
+                    />
+                  </View>
+                  {clientsLoading ? (
+                    <ActivityIndicator
+                      color={COLORS.primary}
+                      style={{ paddingVertical: 18 }}
+                    />
+                  ) : (
+                    <ScrollView
+                      nestedScrollEnabled
+                      keyboardShouldPersistTaps="handled"
+                      style={{ maxHeight: 220 }}
+                    >
+                      <TouchableOpacity
+                        style={styles.clientOption}
+                        onPress={() => setSelectedClientIds([])}
+                      >
+                        <Text style={styles.clientOptionText}>All Clients</Text>
+                        {selectedClientIds.length === 0 && (
+                          <Check size={15} color={COLORS.primary} />
+                        )}
+                      </TouchableOpacity>
+                      {visibleClients.map((c) => {
+                        const checked = selectedClientIds.includes(c.id);
+                        return (
+                          <TouchableOpacity
+                            key={c.id}
+                            style={styles.clientOption}
+                            onPress={() => toggleClient(c.id)}
+                          >
+                            <View
+                              style={[
+                                styles.checkbox,
+                                checked && styles.checkboxChecked,
+                              ]}
+                            >
+                              {checked && <Check size={12} color="#fff" />}
+                            </View>
+                            <Text
+                              style={[
+                                styles.clientOptionText,
+                                checked && {
+                                  color: COLORS.primary,
+                                  fontWeight: "700",
+                                },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {c.name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                      {visibleClients.length === 0 && (
+                        <Text style={styles.clientEmpty}>
+                          No clients found.
+                        </Text>
+                      )}
+                    </ScrollView>
+                  )}
+                </View>
+              )}
+            </View>
+          )}
+
           <View style={styles.filterRow}>
             <View style={styles.filterField}>
               <Text style={styles.filterLabel}>FROM</Text>
@@ -689,7 +956,9 @@ export default function TimesheetScreen({ navigation }: Props) {
             <Info size={22} color={COLORS.textMuted} />
             <Text style={styles.emptyTitle}>No results yet</Text>
             <Text style={styles.emptyText}>
-              Select a date range above, then tap Search to view your timesheet.
+              {isAdmin
+                ? "Select client(s) and a date range above, then tap Search to view the timesheet."
+                : "Select a date range above, then tap Search to view your timesheet."}
             </Text>
           </View>
         ) : (
@@ -920,6 +1189,44 @@ export default function TimesheetScreen({ navigation }: Props) {
                             </Text>
                           </View>
                         </View>
+
+                        {/* Admin only: manual sign-in approval toggle */}
+                        {isAdmin && (
+                          <View style={styles.approveRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.fieldLabel}>
+                                MANUAL SIGN IN
+                              </Text>
+                              <Text style={styles.approveHint}>
+                                {row.manualApproved
+                                  ? "Approved"
+                                  : "Not approved"}
+                              </Text>
+                            </View>
+                            {togglingRosterIds.includes(row.rosterId) && (
+                              <ActivityIndicator
+                                size="small"
+                                color={COLORS.primary}
+                                style={{ marginRight: 8 }}
+                              />
+                            )}
+                            <Switch
+                              value={row.manualApproved}
+                              onValueChange={() =>
+                                handleToggleManualApproved(row)
+                              }
+                              disabled={togglingRosterIds.includes(
+                                row.rosterId,
+                              )}
+                              trackColor={{
+                                false: "rgba(255,255,255,0.15)",
+                                true: COLORS.primary,
+                              }}
+                              thumbColor="#FFFFFF"
+                              ios_backgroundColor="rgba(255,255,255,0.15)"
+                            />
+                          </View>
+                        )}
                       </View>
                     );
                   })
@@ -1142,6 +1449,81 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     opacity: 0.4,
+  },
+
+  // Admin manual-approve toggle
+  approveRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(98,97,97,0.3)",
+  },
+  approveHint: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+
+  // Admin client multi-select
+  clientWrap: {
+    marginBottom: 12,
+  },
+  clientDropdown: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 10,
+    marginTop: 6,
+    overflow: "hidden",
+  },
+  clientSearchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.cardBorder,
+  },
+  clientSearchInput: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 13,
+    paddingVertical: 10,
+  },
+  clientOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(98,97,97,0.2)",
+  },
+  clientOptionText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 13,
+  },
+  clientEmpty: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    textAlign: "center",
+    paddingVertical: 16,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.textMuted,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxChecked: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
 
   // Section headers

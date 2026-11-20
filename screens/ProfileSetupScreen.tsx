@@ -34,6 +34,7 @@ import {
   ChevronDown,
   Calendar,
   CheckCircle,
+  Info,
 } from "lucide-react-native";
 import { Image } from "react-native";
 import { launchImageLibrary } from "react-native-image-picker";
@@ -533,6 +534,11 @@ export default function ProfileSetupScreen({ navigation }: Props) {
 
         const profileResponse = await getUserProfile(uid);
         const profile = profileResponse?.data || {};
+        // Admin: the company / business record comes back next to `data`
+        const adminBusiness =
+          profile?.user_type === "admin"
+            ? profileResponse?.business ?? null
+            : null;
         setIsStaffooStaff(profile?.user_id === 1);
         // const BASE_IMAGE_URL = "https://apis.staffoo.com.au/storage/";
         const BASE_IMAGE_URL = "https://apis-staging.staffoo.com.au/storage/";
@@ -557,21 +563,24 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         setPhoneVerified(isPhoneVerified);
 
         setAddress(
-          profile?.address ||
+          adminBusiness?.address ||
+            profile?.address ||
             profile?.staff?.address ||
             profile?.customer?.address ||
             profile?.contractor?.address ||
             "",
         );
         setCity(
-          profile?.city ||
+          adminBusiness?.city ||
+            profile?.city ||
             profile?.staff?.city ||
             profile?.customer?.city ||
             profile?.contractor?.city ||
             "",
         );
         setStateValue(
-          profile?.state ||
+          adminBusiness?.state ||
+            profile?.state ||
             profile?.staff?.state ||
             profile?.customer?.state ||
             profile?.contractor?.state ||
@@ -579,6 +588,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         );
 
         const residentialCountryRaw =
+          adminBusiness?.country ||
           profile?.country ||
           profile?.customer?.country ||
           profile?.contractor?.country ||
@@ -603,6 +613,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         }
 
         const currentCoordinates =
+          adminBusiness?.coordinates ||
           profile?.coordinates ||
           profile?.staff?.coordinates ||
           profile?.customer?.coordinates ||
@@ -660,6 +671,45 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                 .filter(Boolean);
               setSelectedStates(mapped);
             }
+          }
+        } else if (profile?.user_type === "admin") {
+          // Admin – Business Information (company, ABN, ACN, operating states)
+          const biz =
+            adminBusiness?.contractor ??
+            profile?.contractor ??
+            profile?.admin ??
+            {};
+          setPhoneNumber(profile?.phone ?? "");
+          setCompanyName(
+            biz?.company_name ??
+              adminBusiness?.name ??
+              profile?.company_name ??
+              "",
+          );
+          setAcn(formatACN(biz?.acn ?? adminBusiness?.acn ?? profile?.acn ?? ""));
+          setAbn(formatABN(biz?.abn ?? adminBusiness?.abn ?? profile?.abn ?? ""));
+
+          // e.g. "[\"vic\"]" (JSON string) or ["vic"]
+          let existingStates: any =
+            adminBusiness?.states_allowed ??
+            biz?.states_allowed ??
+            profile?.states_allowed ??
+            [];
+          if (typeof existingStates === "string") {
+            try {
+              existingStates = JSON.parse(existingStates);
+            } catch {
+              existingStates = existingStates.split(",");
+            }
+          }
+          if (Array.isArray(existingStates) && existingStates.length > 0) {
+            const mapped = existingStates
+              .map((code: string) => {
+                const c = String(code ?? "").trim();
+                return stateAbbrToFull[c] || stateAbbrToFull[c.toUpperCase()] || c;
+              })
+              .filter(Boolean);
+            setSelectedStates(mapped);
           }
         } else if (profile?.user_type === "staff") {
           setPhoneNumber(profile?.phone ?? "");
@@ -796,11 +846,11 @@ export default function ProfileSetupScreen({ navigation }: Props) {
   };
 
   const validateForm = () => {
-    if (!fullName.trim()) {
+    if (userType !== "admin" && !fullName.trim()) {
       Toast.show({ type: "error", text1: "Full Name is required" });
       return false;
     }
-    if (!gmail.trim()) {
+    if (userType !== "admin" && !gmail.trim()) {
       Toast.show({ type: "error", text1: "Email is required" });
       return false;
     }
@@ -808,7 +858,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
       Toast.show({ type: "error", text1: "Address is required" });
       return false;
     }
-    if (!phoneNumber) {
+    if (userType !== "admin" && !phoneNumber) {
       Toast.show({ type: "error", text1: "Phone Number is required" });
       return false;
     }
@@ -828,7 +878,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
     //   return false;
     // }
 
-    if (userType === "contractor") {
+    if (userType === "contractor" || userType === "admin") {
       if (!companyName.trim()) {
         Toast.show({ type: "error", text1: "Company Name is required" });
         return false;
@@ -1207,6 +1257,16 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         );
       }
 
+      if (userType === "admin") {
+        payload.company_name = companyName.trim();
+        payload.acn = acn?.trim() || null;
+        payload.abn = abn?.trim() || null;
+        // Short-form codes, e.g. ["vic", "nsw"]
+        payload.states_allowed = selectedStates.map((s) =>
+          getStateAbbr(s).toLowerCase(),
+        );
+      }
+
       if (imageFile) {
         payload.profile_image = imageFile;
       }
@@ -1230,6 +1290,13 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         } else {
           // Return to the main tabbed layout's Home screen
           navigation.navigate("MainTabs", { screen: "Profile" });
+        }
+      } else if (userType === "admin") {
+        if (hasStateChanges) {
+          // New / changed states → go upload the required documents
+          navigation.navigate("Documents");
+        } else {
+          navigation.goBack();
         }
       } else if (userType === "staff") {
         if (hasVisaStatusChanges) {
@@ -1299,7 +1366,31 @@ export default function ProfileSetupScreen({ navigation }: Props) {
     }
   };
 
-  const isContractorFlow = userType === "contractor";
+  const acnField = (
+    <InputField
+      icon={FileText}
+      label="ACN (Australian Company Number)"
+      value={acn}
+      onChange={(text: string) => setAcn(formatACN(text))}
+      placeholder="123-456-789"
+      keyboardType="numeric"
+      maxLength={11}
+    />
+  );
+  const abnField = (
+    <InputField
+      icon={FileText}
+      label="ABN (Australian Business Number)"
+      value={abn}
+      onChange={(text: string) => setAbn(formatABN(text))}
+      placeholder="12-345-678-901"
+      keyboardType="numeric"
+      maxLength={14}
+    />
+  );
+
+  // Admin edits the business → same "Next" (to Documents) flow as a contractor
+  const isContractorFlow = userType === "contractor" || userType === "admin";
   const isStaffFlow = userType === "staff";
   const continueButtonLabel = isContractorFlow
     ? hasStateChanges
@@ -1380,6 +1471,8 @@ export default function ProfileSetupScreen({ navigation }: Props) {
           </View>
         </TouchableOpacity>
 
+        {userType !== "admin" && (
+          <>
         <SectionHeader
           title="Personal Details"
           subtitle="Your basic account information"
@@ -1476,12 +1569,20 @@ export default function ProfileSetupScreen({ navigation }: Props) {
             </LinearGradient>
           </View>
         </View>
+          </>
+        )}
 
-        {userType === "contractor" && (
+        {(userType === "contractor" || userType === "admin") && (
           <>
             <SectionHeader
-              title="Company Details"
-              subtitle="Business & licensing information"
+              title={
+                userType === "admin" ? "Business Information" : "Company Details"
+              }
+              subtitle={
+                userType === "admin"
+                  ? "Manage your business details and operating states."
+                  : "Business & licensing information"
+              }
             />
             <View style={styles.card}>
               <InputField
@@ -1496,24 +1597,18 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                 onChange={setCompanyName}
                 placeholder="Enter company name"
               />
-              <InputField
-                icon={FileText}
-                label="ACN (Australian Company Number)"
-                value={acn}
-                onChange={(text: string) => setAcn(formatACN(text))}
-                placeholder="123-456-789"
-                keyboardType="numeric"
-                maxLength={11}
-              />
-              <InputField
-                icon={FileText}
-                label="ABN (Australian Business Number)"
-                value={abn}
-                onChange={(text: string) => setAbn(formatABN(text))}
-                placeholder="12-345-678-901"
-                keyboardType="numeric"
-                maxLength={14}
-              />
+              {userType === "admin" ? (
+                <>
+                  {abnField}
+                  {acnField}
+                </>
+              ) : (
+                <>
+                  {acnField}
+                  {abnField}
+                </>
+              )}
+              {userType === "contractor" && (
               <View style={styles.field}>
                 <Text style={styles.label}>Security Master License</Text>
                 <LinearGradient
@@ -1535,6 +1630,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   />
                 </LinearGradient>
               </View>
+              )}
               <View style={[styles.field, { marginBottom: 0 }]}>
                 <Text style={styles.label}>
                   Select States <Text style={styles.required}>*</Text>
@@ -1577,6 +1673,17 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                         </TouchableOpacity>
                       </View>
                     ))}
+                  </View>
+                )}
+
+                {userType === "admin" && (
+                  <View style={styles.infoNote}>
+                    <Info size={15} color={COLORS.primary} />
+                    <Text style={styles.infoNoteText}>
+                      Select the states where you operate. Your charge rates and
+                      required documents will be managed according to these
+                      selected states.
+                    </Text>
                   </View>
                 )}
               </View>
@@ -2036,7 +2143,8 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         >
           <View style={[styles.field, { marginBottom: 0 }]}>
             <Text style={styles.label}>
-              Business Address <Text style={styles.required}>*</Text>
+              {userType === "admin" ? "Residential Address" : "Business Address"}{" "}
+              <Text style={styles.required}>*</Text>
             </Text>
             <LinearGradient
               colors={[COLORS.card, COLORS.surface]}
@@ -2109,7 +2217,8 @@ export default function ProfileSetupScreen({ navigation }: Props) {
             {/* City / State / Country chips */}
             {(userType === "staff" ||
               userType === "customer" ||
-              userType === "contractor") &&
+              userType === "contractor" ||
+              userType === "admin") &&
               (city || stateValue || country) && (
                 <View style={styles.addressChipsRow}>
                   {!!city && (
@@ -2916,6 +3025,23 @@ const styles = StyleSheet.create({
     marginRight: 6,
     marginBottom: 6,
     gap: 6,
+  },
+  infoNote: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.primary,
+    backgroundColor: "rgba(18,144,130,0.10)",
+  },
+  infoNoteText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
   },
   stateChipText: {
     color: COLORS.primary,

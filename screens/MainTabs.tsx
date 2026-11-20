@@ -21,6 +21,9 @@ import {
   Calendar,
   CheckCircle,
   Lock,
+  LayoutDashboard,
+  ListChecks,
+  Headphones,
 } from "lucide-react-native";
 import HomeScreen from "./HomeScreen";
 import ApplicationsScreen from "./ApplicationsScreen";
@@ -216,8 +219,19 @@ function CustomTabBar({
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
+  // Admin: same routes as the customer bar, admin wording
+  const adminTabs = [
+    { name: "Home", label: "Dashboard", Icon: LayoutDashboard },
+    { name: "Applications", label: "All Jobs", Icon: ListChecks },
+    { name: "CreateJob", label: "", Icon: Plus, isAdd: true },
+    { name: "Messages", label: "Support & Chat", Icon: Headphones },
+    { name: "Profile", label: "Profile", Icon: User },
+  ];
+
   const visibleTabs =
-    userType === "customer"
+    userType === "admin"
+      ? adminTabs
+      : userType === "customer"
       ? customerTabs
       : userType === "contractor"
       ? contractorTabs

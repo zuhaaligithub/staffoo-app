@@ -1797,8 +1797,11 @@ export default function WeeklyRosterScreen({ navigation }: any) {
               const isCancelled =
                 statusLower === "cancelled" || statusLower === "canceled";
               // Edit / Delete: only customers, and not for completed or cancelled jobs
+              // Edit / Delete: customers and admins, and not for completed or cancelled jobs
               const canManage =
-                userType === "customer" && !isCompleted && !isCancelled;
+                (userType === "customer" || userType === "admin") &&
+                !isCompleted &&
+                !isCancelled;
               const isRpAssignment = showAssignedByForShift(shift);
               const isWaitingForPayment =
                 (shift.tag || "")

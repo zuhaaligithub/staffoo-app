@@ -19,6 +19,9 @@ import {
   Calendar,
   CheckCircle,
   Lock,
+  LayoutDashboard,
+  ListChecks,
+  Headphones,
 } from "lucide-react-native";
 import { getUserProfile, BASE_URL } from "../services/authApi";
 
@@ -260,8 +263,19 @@ export default function BottomTab({ navigation, activeTab = "Home" }: Props) {
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
+  // Admin: same routes as the customer bar, admin wording
+  const adminTabs: TabConfig[] = [
+    { name: "Home", label: "Dashboard", Icon: LayoutDashboard },
+    { name: "Applications", label: "All Jobs", Icon: ListChecks },
+    { name: "CreateJob", label: "", Icon: Plus, isAdd: true },
+    { name: "Messages", label: "Support & Chat", Icon: Headphones },
+    { name: "Profile", label: "Profile", Icon: User },
+  ];
+
   const tabs =
-    userType === "customer"
+    userType === "admin"
+      ? adminTabs
+      : userType === "customer"
       ? customerTabs
       : userType === "contractor"
       ? contractorTabs

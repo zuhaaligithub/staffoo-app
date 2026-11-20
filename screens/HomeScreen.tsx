@@ -37,6 +37,7 @@ import {
   Timer,
 } from "lucide-react-native";
 import BrandLoader from "./BrandLoader";
+import AdminDashboard from "./AdminDashboard";
 import { CopilotStep, walkthroughable } from "react-native-copilot";
 import { useTourPhase } from "./tour";
 
@@ -163,6 +164,7 @@ export default function HomeScreen({ navigation }: any) {
   const { width: winW } = useWindowDimensions();
   const [sites, setSites] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [userLoaded, setUserLoaded] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [userType, setUserType] = useState<"customer" | "contractor" | "staff">(
     "staff",
@@ -224,6 +226,11 @@ export default function HomeScreen({ navigation }: any) {
     userData: any,
   ) => {
     if (!userData?.id) return;
+    // Admin has its own dashboard (AdminDashboard) - skip staff/contractor stats
+    if (userData?.user_type === "admin") {
+      setStatsLoading(false);
+      return;
+    }
     setStatsLoading(true);
     try {
       const token = await AsyncStorage.getItem("@auth_token");
@@ -369,6 +376,8 @@ export default function HomeScreen({ navigation }: any) {
       if (!token || !userStr) return;
 
       const userData = JSON.parse(userStr);
+      // Admin does not use the weekly shifts list
+      if (userData?.user_type === "admin") return;
       const start = formatDateMMDDYYYY(weekStart);
       const end = formatDateMMDDYYYY(
         new Date(weekStart.getTime() + 6 * 86400000),
@@ -519,6 +528,8 @@ export default function HomeScreen({ navigation }: any) {
         }
       } catch (e) {
         console.log("loadProfileAndLocation error:", e);
+      } finally {
+        setUserLoaded(true);
       }
     };
 
@@ -612,13 +623,18 @@ export default function HomeScreen({ navigation }: any) {
       ? innerW
       : Math.floor((innerW - shiftGap * (shiftCols - 1)) / shiftCols);
 
-  if (loading) {
+  if (loading || !userLoaded) {
     return (
       <View style={styles.loadingContainer}>
         <BrandLoader size={60} />
         <Text style={styles.loadingText}>Loading profile...</Text>
       </View>
     );
+  }
+
+  // Admin: show the admin dashboard instead of the home page
+  if (user?.user_type === "admin") {
+    return <AdminDashboard navigation={navigation} user={user} />;
   }
 
   const heroMetrics =

@@ -128,9 +128,20 @@ export const DEFAULT_DOCUMENT_RULES = {
       "current company extract",
       "company extract",
       "historical extract",
+      // Security Agent Licence (e.g. SA "Security and Investigation Industry
+      // Act 1995", Commissioner for Consumer Affairs) – accepted for this slot
+      "security and investigation industry act",
+      "agents licence",
+      "agents license",
+      "security agent",
+      "commissioner for consumer affairs",
+      "licensed/registered to carry on the business",
     ],
     supportingKeywords: [
       "acn",
+      "lic/reg number",
+      "licence number",
+      "license number",
       "australian company number",
       "registered office",
       "principal place of business",

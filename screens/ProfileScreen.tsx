@@ -34,6 +34,17 @@ import {
   Info,
   AlertCircle,
   Compass,
+  LayoutDashboard,
+  CalendarDays,
+  FilePlus,
+  PieChart,
+  Landmark,
+  FileSignature,
+  ListChecks,
+  FolderOpen,
+  ClipboardCheck,
+  Settings as SettingsIcon,
+  FileCheck,
 } from "lucide-react-native";
 import { CopilotStep, walkthroughable, useCopilot } from "react-native-copilot";
 import { tourStore, useTourPhase, PROFILE_CARD_TOUR_TEXT } from "./tour";
@@ -63,6 +74,7 @@ import { BASE_URL, getUserProfile, logoutUser } from "../services/authApi";
 import BottomTab from "./BottomTab";
 import { LogLevel, OneSignal } from "react-native-onesignal";
 import { sendNotificationTokenToServer } from "../screens/LoginScreen";
+import AdminHeaderActions from "../screens/AdminHeaderActions";
 import { useFocusEffect } from "@react-navigation/native";
 import LinearGradient from "react-native-linear-gradient";
 import BrandLoader from "./BrandLoader";
@@ -875,6 +887,7 @@ export default function ProfileScreen({ navigation }: Props) {
     };
 
     const isLocked = (title: string): boolean => {
+      if (type === "admin") return false;
       if (isActive) return false;
 
       if (
@@ -961,6 +974,99 @@ export default function ProfileScreen({ navigation }: Props) {
           "Log Out",
         ].includes(s.title),
       );
+    } else if (type === "admin") {
+      // Same tabs as the web admin sidebar. Items without a native screen
+      // use route "WebOnly" (shows an info toast instead of navigating).
+      const adminTabs: any[] = [
+        {
+          title: "Roster",
+          icon: <CalendarDays size={20} color="#786BD8" />,
+          iconBg: "rgba(120,107,216,0.15)",
+          route: "Applications",
+        },
+        // {
+        //   title: "Post a Job",
+        //   icon: <FilePlus size={20} color="#6AA957" />,
+        //   iconBg: "rgba(106,169,87,0.15)",
+        //   route: "CreateJob",
+        // },
+        {
+          title: "User Management",
+          icon: <Users size={20} color="#4FD1C5" />,
+          iconBg: "rgba(79,209,197,0.15)",
+          route: "UserManagement",
+        },
+        {
+          title: "WFM Tools",
+          icon: <Briefcase size={20} color="#F5A623" />,
+          iconBg: "rgba(245,166,35,0.15)",
+          route: "WFMTools",
+        },
+        {
+          title: "Reports Management",
+          icon: <PieChart size={20} color="#A78BFA" />,
+          iconBg: "rgba(167,139,250,0.15)",
+          route: "ReportsManagement",
+        },
+        {
+          title: "Accounts",
+          icon: <Landmark size={20} color="#786BD8" />,
+          iconBg: "rgba(120,107,216,0.15)",
+          route: "AccountsManagement",
+        },
+        {
+          title: "Partner Contracts",
+          icon: <FileSignature size={20} color="#6AA957" />,
+          iconBg: "rgba(106,169,87,0.15)",
+          route: "PartnerContracts",
+        },
+        {
+          title: "Financials",
+          icon: <Wallet size={20} color="#F5A623" />,
+          iconBg: "rgba(245,166,35,0.15)",
+          route: "Financials",
+        },
+        {
+          title: "Company Documents",
+          icon: <FolderOpen size={20} color="#A78BFA" />,
+          iconBg: "rgba(167,139,250,0.15)",
+          route: "CompanyDocuments",
+        },
+        {
+          title: "Induction",
+          icon: <ClipboardCheck size={20} color="#6590D9" />,
+          iconBg: "rgba(101,144,217,0.15)",
+          route: "Induction",
+        },
+        {
+          title: "Admin Tasks",
+          icon: <ListChecks size={20} color="#34C88A" />,
+          iconBg: "rgba(52,200,138,0.15)",
+          route: "AdminTasks",
+        },
+        {
+          title: "Employment Agreements",
+          icon: <FileCheck size={20} color="#38BDF8" />,
+          iconBg: "rgba(56,189,248,0.15)",
+          route: "EmploymentAgreements",
+        },
+        // {
+        //   title: "Settings",
+        //   icon: <SettingsIcon size={20} color={COLORS.primary} />,
+        //   iconBg: "rgba(18,144,130,0.18)",
+        //   route: "ProfileSetup",
+        // },
+      ];
+      // Personal Information + Documents always come first
+      const firstTabs = ["Personal Information", "Documents"]
+        .map((t) => allSections.find((s) => s.title === t))
+        .filter(Boolean) as any[];
+      const logoutItem = allSections.find((s) => s.title === "Log Out");
+      filtered = [
+        ...firstTabs,
+        ...adminTabs,
+        ...(logoutItem ? [logoutItem] : []),
+      ];
     } else {
       filtered = allSections;
     }
@@ -1009,6 +1115,17 @@ export default function ProfileScreen({ navigation }: Props) {
 
     if (route === "Logout") {
       setLogoutModalVisible(true); // ← open custom modal
+      return;
+    }
+
+    // Admin tabs that only exist on the web dashboard
+    if (route === "WebOnly") {
+      Toast.show({
+        type: "info",
+        text1: title || "Admin",
+        text2: "This section is available on the web dashboard.",
+        position: "bottom",
+      });
       return;
     }
 
@@ -1178,7 +1295,8 @@ export default function ProfileScreen({ navigation }: Props) {
   const gridGap = isTabletView ? 14 : 10;
   const cardW = Math.floor((innerW - gridGap * (gridCols - 1)) / gridCols);
   const cardH = isTabletView ? 108 : winW < 360 ? 88 : 96;
-  const showProgress = user?.user_type !== "customer";
+  const showProgress =
+    user?.user_type !== "customer" && user?.user_type !== "admin";
 
   const progressBlock = showProgress ? (
     <View
@@ -1229,13 +1347,23 @@ export default function ProfileScreen({ navigation }: Props) {
         >
           <View style={styles.heroTopRow}>
             <Text style={styles.heroTitle}>My Profile</Text>
-            {isTabletView && (
-              <Image
-                source={LOGO}
-                style={styles.heroLogo}
-                resizeMode="contain"
-              />
-            )}
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 14 }}
+            >
+              {user?.user_type === "admin" && (
+                <AdminHeaderActions
+                  userId={user?.id ?? userId ?? undefined}
+                  navigation={navigation}
+                />
+              )}
+              {isTabletView && (
+                <Image
+                  source={LOGO}
+                  style={styles.heroLogo}
+                  resizeMode="contain"
+                />
+              )}
+            </View>
           </View>
 
           <View style={isTabletView ? styles.heroRowWide : undefined}>
@@ -1285,44 +1413,45 @@ export default function ProfileScreen({ navigation }: Props) {
                 )}
 
                 <View style={styles.statusRow}>
-                  {user?.user_type !== "customer" && (
-                    <View
-                      style={[
-                        styles.statusChip,
-                        {
-                          borderColor: isActive
-                            ? "rgba(52,200,138,0.40)"
-                            : "rgba(248,113,113,0.40)",
-                          backgroundColor: isActive
-                            ? "rgba(52,200,138,0.10)"
-                            : "rgba(248,113,113,0.10)",
-                        },
-                      ]}
-                    >
+                  {user?.user_type !== "customer" &&
+                    user?.user_type !== "admin" && (
                       <View
                         style={[
-                          styles.statusDot,
+                          styles.statusChip,
                           {
+                            borderColor: isActive
+                              ? "rgba(52,200,138,0.40)"
+                              : "rgba(248,113,113,0.40)",
                             backgroundColor: isActive
-                              ? COLORS.success
-                              : COLORS.danger,
-                          },
-                        ]}
-                      />
-
-                      <Text
-                        style={[
-                          styles.statusChipText,
-                          {
-                            color: isActive ? COLORS.success : COLORS.danger,
-                            marginLeft: 6,
+                              ? "rgba(52,200,138,0.10)"
+                              : "rgba(248,113,113,0.10)",
                           },
                         ]}
                       >
-                        {isActive ? "Active" : "Inactive"}
-                      </Text>
-                    </View>
-                  )}
+                        <View
+                          style={[
+                            styles.statusDot,
+                            {
+                              backgroundColor: isActive
+                                ? COLORS.success
+                                : COLORS.danger,
+                            },
+                          ]}
+                        />
+
+                        <Text
+                          style={[
+                            styles.statusChipText,
+                            {
+                              color: isActive ? COLORS.success : COLORS.danger,
+                              marginLeft: 6,
+                            },
+                          ]}
+                        >
+                          {isActive ? "Active" : "Inactive"}
+                        </Text>
+                      </View>
+                    )}
 
                   {user?.address ? (
                     <View style={styles.addressChip}>
@@ -1852,9 +1981,9 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   emailText: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     color: COLORS.textSecondary,
-    marginTop: 0,
+    marginTop: 2,
     marginBottom: 8,
   },
   infoTextBottom: {

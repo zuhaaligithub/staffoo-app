@@ -41,7 +41,19 @@ import {
   DocumentPickerResponse,
 } from "@react-native-documents/picker";
 import ImageResizer from "react-native-image-resizer";
-import { BASE_URL, getAuthToken, uploadFile } from "../services/authApi";
+import {
+  BASE_URL,
+  getAuthToken,
+  uploadFile,
+  postJob,
+} from "../services/authApi";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { calcAdminFinancials } from "../screens/adminJobPricing";
+import {
+  AdminClientSection,
+  AdminPostSection,
+  PostingMethod,
+} from "../screens/AdminJobSections";
 import Toast from "react-native-toast-message";
 import axios, { isCancel } from "axios";
 
@@ -446,6 +458,54 @@ export default function CreateJobScreen() {
     description: "",
   });
 
+  // ── Admin only (customer flow is untouched) ──────────────────────────────
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminUserId, setAdminUserId] = useState<number | null>(null);
+  const [adminClient, setAdminClient] = useState<any | null>(null);
+  const [postingMethod, setPostingMethod] =
+    useState<PostingMethod>("broadcast");
+  const [assignStaffId, setAssignStaffId] = useState<number | null>(null);
+  const [adminPosting, setAdminPosting] = useState(false);
+  const [adminManual, setAdminManual] = useState(false);
+  // Admin with a client selected uses the client's response site, so the
+  // Job Location card is only shown for "enter manually" (or no client).
+  const showJobLocation = !isAdmin || !adminClient || adminManual;
+
+  const clearJobLocation = () => {
+    suppressAutocompleteRef.current = false;
+    setAutocompleteQuery("");
+    setSuggestions([]);
+    setForm((prev) => ({ ...prev, location: "" }));
+    setLocationStateCode("");
+    setStateMatch(null);
+    setUserAllowedStates([]);
+  };
+
+  const handleAdminClientChange = (c: any | null) => {
+    setAdminClient(c);
+    setAdminManual(false);
+    clearJobLocation();
+  };
+
+  const handleAdminManualChange = (manual: boolean) => {
+    setAdminManual(manual);
+    if (manual) clearJobLocation();
+  };
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem("user");
+        if (!raw) return;
+        const u = JSON.parse(raw);
+        setIsAdmin(u?.user_type === "admin");
+        setAdminUserId(u?.id ?? null);
+      } catch (e) {
+        console.log("CreateJob: read user error", e);
+      }
+    })();
+  }, []);
+
   const [stateMatch, setStateMatch] = useState<boolean | null>(null);
   const [userAllowedStates, setUserAllowedStates] = useState<string[]>([]);
   const [calculatingQuote, setCalculatingQuote] = useState(false);
@@ -458,6 +518,18 @@ export default function CreateJobScreen() {
   const [locationStateCode, setLocationStateCode] = useState<string>("");
   const stateNotSupported =
     !!locationStateCode && !isSupportedState(locationStateCode);
+
+  // Admin: outside Victoria the job uses the price-range flow, which can only
+  // be broadcast (no direct staff assignment).
+  const adminPriceRange =
+    isAdmin && !!locationStateCode && locationStateCode !== "vic";
+
+  useEffect(() => {
+    if (adminPriceRange) {
+      setPostingMethod("broadcast");
+      setAssignStaffId(null);
+    }
+  }, [adminPriceRange]);
 
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>("single");
   const [multiDayMode, setMultiDayMode] = useState<MultiDayMode>("individual");
@@ -706,6 +778,10 @@ export default function CreateJobScreen() {
     setLocationStateCode("");
     setStateMatch(null);
     setUserAllowedStates([]);
+    setAdminClient(null);
+    setAdminManual(false);
+    setPostingMethod("broadcast");
+    setAssignStaffId(null);
   }, []);
 
   useFocusEffect(
@@ -1643,6 +1719,354 @@ export default function CreateJobScreen() {
     }
   };
 
+  // ── Admin: apply a client's saved site to the job location ───────────────
+  const handleAdminSelectSite = async (site: any) => {
+    const address: string =
+      site?.address ||
+      site?.site_address ||
+      site?.location ||
+      site?.site_name ||
+      "";
+
+    let lat = NaN;
+    let lng = NaN;
+    if (
+      typeof site?.coordinates === "string" &&
+      site.coordinates.includes(",")
+    ) {
+      const [a, b] = site.coordinates.split(",").map((v: string) => Number(v));
+      lat = a;
+      lng = b;
+    }
+    if (!Number.isFinite(lat)) lat = Number(site?.latitude ?? site?.lat);
+    if (!Number.isFinite(lng)) lng = Number(site?.longitude ?? site?.lng);
+
+    // Site has no usable coordinates -> look the address up (same Places
+    // lookup the search box uses) so the job does not keep the default pin.
+    if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && address) {
+      try {
+        const acRes = await fetch(
+          `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(
+            address,
+          )}&components=country:au&language=en&key=${GOOGLE_PLACES_KEY}`,
+        );
+        const acJson = await acRes.json();
+        const placeId = acJson?.predictions?.[0]?.place_id;
+        if (placeId) {
+          const dRes = await fetch(
+            `https://maps.googleapis.com/maps/api/place/details/json?place_id=${placeId}&fields=geometry&key=${GOOGLE_PLACES_KEY}`,
+          );
+          const dJson = await dRes.json();
+          const loc = dJson?.result?.geometry?.location;
+          if (loc) {
+            lat = Number(loc.lat);
+            lng = Number(loc.lng);
+          }
+        }
+      } catch (e) {
+        console.log("Admin site geocode failed", e);
+      }
+    }
+
+    setErrors((prev) => ({ ...prev, location: undefined }));
+    suppressAutocompleteRef.current = true;
+    setAutocompleteQuery(address);
+    setSuggestions([]);
+    setForm((prev) => ({
+      ...prev,
+      location: address,
+      lat: Number.isFinite(lat) ? lat : prev.lat,
+      lng: Number.isFinite(lng) ? lng : prev.lng,
+    }));
+
+    const m = address.toUpperCase().match(/\b(VIC|NSW|QLD|SA|WA|TAS|ACT|NT)\b/);
+    const code =
+      typeof site?.state === "string" && site.state.length <= 3
+        ? site.state.toLowerCase()
+        : m
+        ? m[1].toLowerCase()
+        : "";
+    setLocationStateCode(code);
+    if (code && !isSupportedState(code)) {
+      setStateMatch(null);
+      setUserAllowedStates([]);
+    } else if (code) {
+      await callCheckState(code);
+    } else {
+      setStateMatch(null);
+      setUserAllowedStates([]);
+    }
+  };
+
+  // ── Admin: validate + post the job directly from this page ───────────────
+  const handleAdminPostJob = async () => {
+    if (adminPosting) return;
+
+    if (!showJobLocation && !form.location?.trim()) {
+      Alert.alert(
+        "Select Response Site",
+        "Please select a response site, or choose to enter a location manually.",
+      );
+      return;
+    }
+
+    const newErrors: FormErrors = {};
+    if (!form.category) {
+      newErrors.category = "Please select a job category";
+    } else if (form.category === "others" && !otherCategory.trim()) {
+      newErrors.category = "Please enter job category";
+    }
+    if (!form.description?.trim()) {
+      newErrors.description = "Description is required";
+    }
+    if (!form.location?.trim()) {
+      newErrors.location = "Location is required";
+    }
+    setErrors(newErrors);
+    if (Object.keys(newErrors).length > 0) {
+      setShowIncompleteModal(true);
+      return;
+    }
+
+    if (stateNotSupported) {
+      Alert.alert("Location Not Supported", UNSUPPORTED_STATE_MESSAGE, [
+        { text: "OK" },
+      ]);
+      return;
+    }
+
+    if (postingMethod === "assign" && !adminPriceRange && !assignStaffId) {
+      Alert.alert("Select Staff", "Please select a staff member to assign.");
+      return;
+    }
+
+    const activeSchedules =
+      scheduleMode === "single"
+        ? [singleDaySchedule]
+        : multiDayMode === "individual"
+        ? individualSchedules
+        : rangeSchedules;
+
+    if (canSplitShifts()) {
+      let hasInvalidShift = false;
+      activeSchedules.forEach((day) => {
+        (day?.shifts || []).forEach((shift) => {
+          const hours = shiftDurationHours(
+            safeDate(shift.startTime),
+            safeDate(shift.endTime),
+          );
+          if (hours < 4) hasInvalidShift = true;
+        });
+      });
+      if (hasInvalidShift) {
+        Alert.alert(
+          "Minimum 4 Hours Required",
+          "Each shift must be at least 4 hours long.",
+          [{ text: "OK" }],
+        );
+        return;
+      }
+    }
+
+    const normalizedShifts = activeSchedules.flatMap((day) =>
+      (day?.shifts || []).map((s) => ({
+        date: day.date,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        guardsCount: Number(s.guardsCount || 1),
+      })),
+    );
+    if (normalizedShifts.length === 0) {
+      Alert.alert("Schedule Required", "Please add at least one shift.");
+      return;
+    }
+
+    const targetUserId = adminClient?.id ?? adminUserId;
+    if (!targetUserId) {
+      Alert.alert("Error", "User not found. Please log in again.");
+      return;
+    }
+
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    const toApiDateTime = (d: Date) =>
+      `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(
+        d.getHours(),
+      )}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+    const toLocalIso = (d: Date) =>
+      `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(
+        d.getHours(),
+      )}:${p2(d.getMinutes())}`;
+    const toHHmm = (v: any) => {
+      const d = safeDate(v);
+      return `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    };
+
+    const JOB_REGION = "metro";
+    const stateValue = locationStateCode || "";
+
+    setAdminPosting(true);
+    try {
+      const filteredDocuments = documentTypes.filter(
+        (doc) =>
+          doc.toLowerCase().replace(/[_-]/g, " ").trim() !== "security license",
+      );
+
+      const shiftsForApi = normalizedShifts.map((s) => {
+        const st = safeDate(s.startTime);
+        let en = safeDate(s.endTime);
+        if (en <= st) en = new Date(en.getTime() + 24 * 60 * 60 * 1000);
+        return {
+          start: toLocalIso(st),
+          end: toLocalIso(en),
+          numberOfGuards: Number(s.guardsCount || 1),
+          region: JOB_REGION,
+        };
+      });
+
+      const jobTypeValue =
+        form.category === "others" ? otherCategory.trim() : form.category;
+      const jobLevelValue = Number(selectedJobLevel || currentJobLevel || 1);
+
+      // Financials
+      let financials: any = null;
+      let contractorInvoice = 1;
+      let paymentOption: string | null = "full";
+      let estimatedLow = 0;
+      let estimatedHigh = 0;
+
+      const fetchEstimate = async () => {
+        let min = 0;
+        let max = 0;
+        let segmented = false;
+        try {
+          const token = await getAuthToken();
+          const calc = await axios.post(
+            `${BASE_URL}/calculate-job-amount`,
+            {
+              region: JOB_REGION,
+              shifts: normalizedShifts.map((s) => ({
+                start_time: toApiDateTime(safeDate(s.startTime)),
+                end_time: toApiDateTime(safeDate(s.endTime)),
+                number_of_guards: Number(s.guardsCount || 1),
+                region: JOB_REGION,
+              })),
+              state: stateValue,
+            },
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+            },
+          );
+          const r = calc.data?.data || calc.data || {};
+          min = Number(r.min_amount ?? r.min_price ?? r.min ?? 0);
+          max = Number(r.max_amount ?? r.max_price ?? r.max ?? 0);
+          segmented = !!(r.is_segmented ?? r.segmented ?? false);
+        } catch (e) {
+          console.log("Admin post: estimate failed, continuing", e);
+        }
+        return { min, max, segmented };
+      };
+
+      if (adminPriceRange) {
+        // Price-range flow (location outside Victoria): broadcast only,
+        // no financials / payment option, estimated range instead.
+        const est = await fetchEstimate();
+        estimatedLow = parseFloat(est.min.toFixed(2));
+        estimatedHigh = parseFloat(est.max.toFixed(2));
+        paymentOption = null;
+        financials = null;
+      } else {
+        // Same full-payment calculation as the review screen. Falls back to
+        // the estimate shape if charge rates cannot be loaded.
+        try {
+          financials = await calcAdminFinancials(
+            normalizedShifts,
+            jobLevelValue,
+          );
+        } catch (e) {
+          console.log("Admin post: rates failed, using estimate", e);
+          contractorInvoice = 0;
+          const est = await fetchEstimate();
+          financials = {
+            estimated_min: parseFloat(est.min.toFixed(2)),
+            estimated_max: parseFloat(est.max.toFixed(2)),
+            is_segmented: est.segmented,
+          };
+        }
+      }
+
+      const taskList = tasks.map((t) => ({
+        task: t.title || "Untitled Task",
+        task_start: toHHmm(t.startTime),
+        task_end: toHHmm(t.endTime),
+      }));
+
+      const payload: any = {
+        region: JOB_REGION,
+        user_id: String(targetUserId),
+        title: jobTypeValue,
+        job_type: jobTypeValue,
+        description: form.description || "No description provided",
+        address: form.location || "Not specified",
+        coordinates: `${form.lat},${form.lng}`,
+        state: stateValue || "open",
+        posting_type: adminPriceRange ? "broadcast" : postingMethod,
+        assigned_staff_id:
+          !adminPriceRange && postingMethod === "assign" ? assignStaffId : null,
+        shifts: shiftsForApi,
+        job_level: jobLevelValue,
+        payment_option: paymentOption,
+        job_location_state: stateValue,
+        is_document: filteredDocuments.length > 0,
+        document_list: uploadedFilePaths || [],
+        document_types: filteredDocuments,
+        job_instruction: form.description || "",
+        ...(taskList.length > 0 ? { tasks: taskList } : {}),
+        ...(adminPriceRange
+          ? {
+              estimated_price_low: estimatedLow,
+              estimated_price_high: estimatedHigh,
+            }
+          : {}),
+        payment_intent_id: "admin_override_no_payment",
+        contractor_invoice: contractorInvoice,
+        financials,
+      };
+
+      const response = await postJob(payload);
+      Toast.show({
+        type: "success",
+        text1: "Job Posted!",
+        text2: response?.message || "Job posted successfully.",
+        position: "bottom",
+      });
+
+      (navigation as any).reset({
+        index: 0,
+        routes: [
+          {
+            name: "MainTabs",
+            state: { routes: [{ name: "Applications" }] },
+          },
+        ],
+      });
+    } catch (err: any) {
+      Toast.show({
+        type: "error",
+        text1: "Post Failed",
+        text2:
+          err?.response?.data?.message ||
+          err?.message ||
+          "Something went wrong.",
+        position: "bottom",
+      });
+    } finally {
+      setAdminPosting(false);
+    }
+  };
+
   const formatManHoursLabel = (hours: number): string => {
     if (!hours || hours <= 0) return "0h";
     const totalMinutes = Math.round(hours * 60);
@@ -1833,116 +2257,135 @@ export default function CreateJobScreen() {
           }}
           contentContainerStyle={{ paddingBottom: 120 }}
         >
-          {/* Job Location Card */}
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionCardHeader}>
-              <MapPin size={18} color={ACCENT_TEAL} />
-              <Text style={styles.inputLabel}>
-                Job Location <Text style={styles.required}>*</Text>
-              </Text>
-            </View>
+          {/* Admin only: client / site picker */}
+          {isAdmin && (
+            <AdminClientSection
+              client={adminClient}
+              onClientChange={handleAdminClientChange}
+              onSiteSelect={handleAdminSelectSite}
+              onManualChange={handleAdminManualChange}
+            />
+          )}
 
-            <View
-              style={[
-                styles.searchBarContainer,
-                errors.location && styles.inputErrorBorder,
-              ]}
-            >
-              <Search size={16} color={TEXT_MUTED} style={{ marginRight: 8 }} />
-              <TextInput
-                style={styles.searchBarInput}
-                placeholder="Search job site address..."
-                placeholderTextColor={TEXT_MUTED}
-                value={autocompleteQuery}
-                onChangeText={(text) => {
-                  setAutocompleteQuery(text);
-                  if (form.location) {
-                    setForm((prev) => ({
-                      ...prev,
-                      location: "",
-                      lat: DEFAULT_LOCATION.lat,
-                      lng: DEFAULT_LOCATION.lng,
-                    }));
-                    setLocationStateCode("");
-                    setStateMatch(null);
-                    setUserAllowedStates([]);
-                  }
-                }}
-              />
-              {!!autocompleteQuery && (
-                <TouchableOpacity
-                  onPress={() => {
-                    setAutocompleteQuery("");
-                    setForm((prev) => ({
-                      ...prev,
-                      location: "",
-                      lat: DEFAULT_LOCATION.lat,
-                      lng: DEFAULT_LOCATION.lng,
-                    }));
-                    setSuggestions([]);
-                    setLocationStateCode("");
-                    setStateMatch(null);
-                    setUserAllowedStates([]);
-                  }}
-                  style={{ padding: 4 }}
-                >
-                  <X size={18} color={TEXT_MUTED} />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {errors.location && (
-              <Text style={styles.errorText}>{errors.location}</Text>
-            )}
-
-            {stateNotSupported && (
-              <View style={styles.stateWarningBox}>
-                <AlertCircle size={16} color={ERROR_RED} />
-                <Text style={styles.stateWarningText}>
-                  {UNSUPPORTED_STATE_MESSAGE}
+          {/* Job Location Card (hidden for admin when a response site is used) */}
+          {showJobLocation && (
+            <View style={styles.sectionCard}>
+              <View style={styles.sectionCardHeader}>
+                <MapPin size={18} color={ACCENT_TEAL} />
+                <Text style={styles.inputLabel}>
+                  Job Location <Text style={styles.required}>*</Text>
                 </Text>
               </View>
-            )}
 
-            {loadingSuggestions && (
-              <ActivityIndicator color={ACCENT_TEAL} style={{ marginTop: 8 }} />
-            )}
-
-            {suggestions.map((item) => (
-              <TouchableOpacity
-                key={item.place_id}
-                style={styles.suggestionRow}
-                onPressIn={() => selectSuggestion(item)}
+              <View
+                style={[
+                  styles.searchBarContainer,
+                  errors.location && styles.inputErrorBorder,
+                ]}
               >
-                <MapPin
+                <Search
                   size={16}
-                  color={ACCENT_TEAL}
+                  color={TEXT_MUTED}
                   style={{ marginRight: 8 }}
                 />
-                <Text style={{ color: COLORS.text, flex: 1, fontSize: 13 }}>
-                  {item.description}
-                </Text>
-              </TouchableOpacity>
-            ))}
-
-            <View style={styles.mapFrame}>
-              <MapView
-                ref={mapRef}
-                style={StyleSheet.absoluteFillObject}
-                initialRegion={{
-                  latitude: form.lat,
-                  longitude: form.lng,
-                  latitudeDelta: 0.0922,
-                  longitudeDelta: 0.0421,
-                }}
-                onMapReady={() => setMapReady(true)}
-              >
-                <Marker
-                  coordinate={{ latitude: form.lat, longitude: form.lng }}
+                <TextInput
+                  style={styles.searchBarInput}
+                  placeholder="Search job site address..."
+                  placeholderTextColor={TEXT_MUTED}
+                  value={autocompleteQuery}
+                  onChangeText={(text) => {
+                    setAutocompleteQuery(text);
+                    if (form.location) {
+                      setForm((prev) => ({
+                        ...prev,
+                        location: "",
+                        lat: DEFAULT_LOCATION.lat,
+                        lng: DEFAULT_LOCATION.lng,
+                      }));
+                      setLocationStateCode("");
+                      setStateMatch(null);
+                      setUserAllowedStates([]);
+                    }
+                  }}
                 />
-              </MapView>
+                {!!autocompleteQuery && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setAutocompleteQuery("");
+                      setForm((prev) => ({
+                        ...prev,
+                        location: "",
+                        lat: DEFAULT_LOCATION.lat,
+                        lng: DEFAULT_LOCATION.lng,
+                      }));
+                      setSuggestions([]);
+                      setLocationStateCode("");
+                      setStateMatch(null);
+                      setUserAllowedStates([]);
+                    }}
+                    style={{ padding: 4 }}
+                  >
+                    <X size={18} color={TEXT_MUTED} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {errors.location && (
+                <Text style={styles.errorText}>{errors.location}</Text>
+              )}
+
+              {stateNotSupported && (
+                <View style={styles.stateWarningBox}>
+                  <AlertCircle size={16} color={ERROR_RED} />
+                  <Text style={styles.stateWarningText}>
+                    {UNSUPPORTED_STATE_MESSAGE}
+                  </Text>
+                </View>
+              )}
+
+              {loadingSuggestions && (
+                <ActivityIndicator
+                  color={ACCENT_TEAL}
+                  style={{ marginTop: 8 }}
+                />
+              )}
+
+              {suggestions.map((item) => (
+                <TouchableOpacity
+                  key={item.place_id}
+                  style={styles.suggestionRow}
+                  onPressIn={() => selectSuggestion(item)}
+                >
+                  <MapPin
+                    size={16}
+                    color={ACCENT_TEAL}
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text style={{ color: COLORS.text, flex: 1, fontSize: 13 }}>
+                    {item.description}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+              <View style={styles.mapFrame}>
+                <MapView
+                  ref={mapRef}
+                  style={StyleSheet.absoluteFillObject}
+                  initialRegion={{
+                    latitude: form.lat,
+                    longitude: form.lng,
+                    latitudeDelta: 0.0922,
+                    longitudeDelta: 0.0421,
+                  }}
+                  onMapReady={() => setMapReady(true)}
+                >
+                  <Marker
+                    coordinate={{ latitude: form.lat, longitude: form.lng }}
+                  />
+                </MapView>
+              </View>
             </View>
-          </View>
+          )}
 
           {/* Shift Schedule Card */}
           <ScheduleErrorBoundary onReset={resetSchedule}>
@@ -2449,33 +2892,52 @@ export default function CreateJobScreen() {
             ))}
           </View>
 
-          {/* Primary Action Call to Action */}
-          <TouchableOpacity
-            style={[
-              styles.primaryActionButton,
-              calculatingQuote && { opacity: 0.7 },
-            ]}
-            onPress={validateAndNext}
-            disabled={calculatingQuote}
-          >
-            <LinearGradient
-              colors={[COLORS.teal, COLORS.tealDark]}
-              style={styles.gradientButtonWrapper}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
+          {/* Admin only: posting method + Post Job (no review step) */}
+          {isAdmin && (
+            <AdminPostSection
+              method={postingMethod}
+              assignDisabled={adminPriceRange}
+              onMethodChange={(m) => {
+                setPostingMethod(m);
+                if (m === "broadcast") setAssignStaffId(null);
+              }}
+              staffId={assignStaffId}
+              onStaffChange={setAssignStaffId}
+              posting={adminPosting}
+              onPost={handleAdminPostJob}
+              onBack={handleGoBack}
+            />
+          )}
+
+          {/* Primary Action Call to Action (customer / others) */}
+          {!isAdmin && (
+            <TouchableOpacity
+              style={[
+                styles.primaryActionButton,
+                calculatingQuote && { opacity: 0.7 },
+              ]}
+              onPress={validateAndNext}
+              disabled={calculatingQuote}
             >
-              {calculatingQuote ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <>
-                  <Text style={styles.primaryActionText}>
-                    Proceed to Quotation Review
-                  </Text>
-                  <ArrowRight size={18} color="#fff" />
-                </>
-              )}
-            </LinearGradient>
-          </TouchableOpacity>
+              <LinearGradient
+                colors={[COLORS.teal, COLORS.tealDark]}
+                style={styles.gradientButtonWrapper}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+              >
+                {calculatingQuote ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <>
+                    <Text style={styles.primaryActionText}>
+                      Proceed to Quotation Review
+                    </Text>
+                    <ArrowRight size={18} color="#fff" />
+                  </>
+                )}
+              </LinearGradient>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
 
