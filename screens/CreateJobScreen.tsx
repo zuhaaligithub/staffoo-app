@@ -159,7 +159,7 @@ interface JobFormData {
 // Jobs can only be posted in these states (short codes from Google Places, lowercase)
 const SUPPORTED_STATE_CODES = ["vic", "sa", "qld"];
 const UNSUPPORTED_STATE_MESSAGE =
-  "We currently operate in Victoria, South Australia, and Queensland. We're working to expand our services and will be active in all other states as soon as possible. We apologise for any inconvenience this may cause.";
+  "Currently servicing Victoria, South Australia, and Queensland, with more states coming soon.";
 const isSupportedState = (code: string) =>
   SUPPORTED_STATE_CODES.includes((code || "").trim().toLowerCase());
 
@@ -2265,6 +2265,17 @@ export default function CreateJobScreen() {
               onSiteSelect={handleAdminSelectSite}
               onManualChange={handleAdminManualChange}
             />
+          )}
+
+          {/* Admin: warn when the selected client's response site is in a state we don't operate in
+              (the Job Location card, which has its own warning, is hidden in this case) */}
+          {isAdmin && !showJobLocation && stateNotSupported && (
+            <View style={[styles.stateWarningBox, { marginBottom: 12 }]}>
+              <AlertCircle size={16} color={ERROR_RED} />
+              <Text style={styles.stateWarningText}>
+                {UNSUPPORTED_STATE_MESSAGE}
+              </Text>
+            </View>
           )}
 
           {/* Job Location Card (hidden for admin when a response site is used) */}

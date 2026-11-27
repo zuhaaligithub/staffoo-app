@@ -475,9 +475,9 @@ export default function AdminHeaderActions({ userId, navigation }: Props) {
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
@@ -488,15 +488,15 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -6,
     right: -6,
-    minWidth: 18,
-    height: 18,
+    minWidth: 14,
+    height: 14,
     borderRadius: 9,
     paddingHorizontal: 4,
     backgroundColor: COLORS.danger,
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  badgeText: { color: "#fff", fontSize: 8, fontWeight: "800" },
 
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
   panel: {

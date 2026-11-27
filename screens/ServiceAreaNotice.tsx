@@ -32,9 +32,13 @@ export const toStateAbbr = (state?: string | null): string => {
 };
 
 export const isServiceState = (state?: string | null): boolean => {
-  const abbr = toStateAbbr(state);
-  // unknown / empty state → don't warn
-  return !abbr || SERVICE_STATES.includes(abbr);
+  const raw = String(state || "").trim();
+  // empty state → don't warn
+  if (!raw) return true;
+  const abbr = toStateAbbr(raw);
+  // a state we don't recognise (e.g. "Punjab") is outside the service area
+  if (!abbr) return false;
+  return SERVICE_STATES.includes(abbr);
 };
 
 const joinNames = (names: string[]) =>
@@ -50,10 +54,12 @@ type Props = {
 
 /** Orange "Service Area Notice" – renders nothing for supported/empty states */
 export default function ServiceAreaNotice({ state, style }: Props) {
-  const abbr = toStateAbbr(state);
-  if (!abbr || isServiceState(abbr)) return null;
+  const raw = String(state || "").trim();
+  if (!raw || isServiceState(raw)) return null;
 
-  const stateName = STATE_FULL_NAMES[abbr];
+  const abbr = toStateAbbr(raw);
+  // known AU state -> full name, otherwise show the state as saved (e.g. Punjab)
+  const stateName = abbr ? STATE_FULL_NAMES[abbr] : raw;
   const operating = joinNames(SERVICE_STATES.map((a) => STATE_FULL_NAMES[a]));
 
   return (

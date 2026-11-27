@@ -8,6 +8,7 @@ import {
   Dimensions,
   Modal,
   Platform,
+  Image,
   ActivityIndicator,
   Alert,
   TextInput,
@@ -42,6 +43,13 @@ import {
   AlertCircle,
   Check,
   Moon,
+  Mail,
+  Phone,
+  Info,
+  Hourglass,
+  DollarSign,
+  AlignLeft,
+  FileCheck,
 } from "lucide-react-native";
 
 import BottomTab from "./BottomTab";
@@ -87,6 +95,7 @@ interface Customer {
   email: string;
   phone: string;
   user_type: string;
+  profile_image?: string | null;
 }
 
 interface Guard {
@@ -124,6 +133,7 @@ interface Shift {
   cardBackground: string;
   jobType?: string;
   jobAmount?: string;
+  jobAmountRaw?: string | number | null; // job.job_amount (shown to admin)
   isAsap?: boolean;
   inPaysheet?: number;
   paymentStatus?: string;
@@ -723,6 +733,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
             email: job.customer.email,
             phone: job.customer.phone,
             user_type: job.customer.user_type,
+            profile_image: job.customer.profile_image || null,
           }
         : undefined,
 
@@ -779,6 +790,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
         // total_payable missing/null → do not show amount
         return undefined;
       })(),
+      jobAmountRaw: job.job_amount ?? null,
       isAsap: job.asap === 1,
       inPaysheet: job.in_paysheet,
       paymentStatus: job.payment_status,
@@ -1454,6 +1466,40 @@ export default function WeeklyRosterScreen({ navigation }: any) {
       return dateStr;
     }
   };
+
+  // Admin details modal helpers
+  const MONTH_NAMES = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const formatLongDateTime = (raw?: string) => {
+    if (!raw) return "N/A";
+    // API sends "YYYY-MM-DD HH:mm" — parse manually to avoid timezone shifts
+    const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (!m) return String(raw);
+    return `${parseInt(m[3], 10)} ${MONTH_NAMES[parseInt(m[2], 10) - 1]} ${
+      m[1]
+    }, ${m[4]}:${m[5]}`;
+  };
+  const formatMoney = (v?: string | number | null) => {
+    if (v === null || v === undefined || v === "" || isNaN(Number(v)))
+      return "N/A";
+    return `$${Number(v).toFixed(2)}`;
+  };
+  const formatDocName = (doc: string) =>
+    String(doc)
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
 
   const handlePayNow = async (job: Shift) => {
     // Safety: never allow pay flow when contractor_invoice === 1
@@ -2558,6 +2604,51 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                 showsVerticalScrollIndicator={false}
               >
                 <View style={detailStyles.cardsContainer}>
+                  {/* Admin: summary tiles */}
+                  {userType === "admin" && (
+                    <View style={detailStyles.tileGrid}>
+                      {[
+                        {
+                          label: "STATUS",
+                          value: toTitleCase(
+                            getStatusDisplayLabel(selectedShift.tag),
+                          ),
+                          icon: <Info size={16} color={COLORS.primary} />,
+                        },
+                        {
+                          label: "TOTAL HOURS",
+                          value: formatHoursToHHMM(selectedShift.hours),
+                          icon: <Hourglass size={16} color={COLORS.primary} />,
+                        },
+                        {
+                          label: "CREATED",
+                          value: formatCreatedAt(selectedShift.createdAt),
+                          icon: <Calendar size={16} color={COLORS.primary} />,
+                        },
+                        {
+                          label: "JOB AMOUNT",
+                          value: formatMoney(selectedShift.jobAmountRaw),
+                          icon: <DollarSign size={16} color={COLORS.primary} />,
+                        },
+                      ].map((t) => (
+                        <View key={t.label} style={detailStyles.tile}>
+                          <View style={detailStyles.tileIcon}>{t.icon}</View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={detailStyles.tileLabel}>
+                              {t.label}
+                            </Text>
+                            <Text
+                              style={detailStyles.tileValue}
+                              numberOfLines={1}
+                            >
+                              {t.value}
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
                   {/* Site Information */}
                   <DetailCard
                     icon={<Building2 size={20} color="#4B9EF5" />}
@@ -2615,10 +2706,23 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                         />
                       )}
 
-                    <DetailRow
-                      label="Shift Time"
-                      value={`${selectedShift.startTime} - ${selectedShift.endTime}`}
-                    />
+                    {userType === "admin" ? (
+                      <>
+                        <DetailRow
+                          label="Start Time"
+                          value={formatLongDateTime(selectedShift.rawStart)}
+                        />
+                        <DetailRow
+                          label="End Time"
+                          value={formatLongDateTime(selectedShift.rawEnd)}
+                        />
+                      </>
+                    ) : (
+                      <DetailRow
+                        label="Shift Time"
+                        value={`${selectedShift.startTime} - ${selectedShift.endTime}`}
+                      />
+                    )}
 
                     <DetailRow
                       label="Total Hours"
@@ -2629,37 +2733,159 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                       label="Created At"
                       value={formatCreatedAt(selectedShift.createdAt)}
                     />
-                    <DetailRow
-                      label="Description"
-                      value={
-                        selectedShift.description || "No description available"
-                      }
-                    />
+                    {userType !== "admin" && (
+                      <DetailRow
+                        label="Description"
+                        value={
+                          selectedShift.description ||
+                          "No description available"
+                        }
+                      />
+                    )}
 
-                    <DetailRow
-                      label="Required Documents"
-                      value={
-                        selectedShift.documents?.length
-                          ? selectedShift.documents
-                              .map((doc: string) => {
-                                const formatted = doc
-                                  .replace(/_/g, " ")
-                                  .replace(/\b\w/g, (c) => c.toUpperCase());
+                    {userType !== "admin" && (
+                      <DetailRow
+                        label="Required Documents"
+                        value={
+                          selectedShift.documents?.length
+                            ? selectedShift.documents
+                                .map((doc: string) => {
+                                  const formatted = doc
+                                    .replace(/_/g, " ")
+                                    .replace(/\b\w/g, (c) => c.toUpperCase());
 
-                                switch (formatted) {
-                                  case "White Card":
-                                    return "White Card Required";
-                                  case "Working With Children":
-                                    return "Working With Children Check Required";
-                                  default:
-                                    return formatted;
-                                }
-                              })
-                              .join(", ")
-                          : "No documents required"
-                      }
-                    />
+                                  switch (formatted) {
+                                    case "White Card":
+                                      return "White Card Required";
+                                    case "Working With Children":
+                                      return "Working With Children Check Required";
+                                    default:
+                                      return formatted;
+                                  }
+                                })
+                                .join(", ")
+                            : "No documents required"
+                        }
+                      />
+                    )}
                   </DetailCard>
+
+                  {/* ───────── Admin-only sections ───────── */}
+                  {userType === "admin" && (
+                    <>
+                      {/* Client Details */}
+                      <DetailCard
+                        icon={<User size={20} color="#A855F7" />}
+                        title="Client Details"
+                        iconBg="rgba(168,85,247,0.22)"
+                      >
+                        <View style={detailStyles.personRow}>
+                          {selectedShift.customer?.profile_image ? (
+                            <Image
+                              source={{
+                                uri: selectedShift.customer.profile_image,
+                              }}
+                              style={detailStyles.avatar}
+                            />
+                          ) : (
+                            <View style={detailStyles.avatarFallback}>
+                              <Text style={detailStyles.avatarText}>
+                                {getInitials(selectedShift.customer?.name)}
+                              </Text>
+                            </View>
+                          )}
+                          <Text
+                            style={detailStyles.personName}
+                            numberOfLines={2}
+                          >
+                            {selectedShift.customer?.name || "N/A"}
+                          </Text>
+                        </View>
+                        <View style={detailStyles.iconRow}>
+                          <Mail size={14} color={COLORS.primary} />
+                          <Text style={detailStyles.rowLabel}>Email</Text>
+                          <Text style={detailStyles.rowValue}>
+                            {selectedShift.customer?.email || "N/A"}
+                          </Text>
+                        </View>
+                        <View style={detailStyles.iconRow}>
+                          <Phone size={14} color={COLORS.primary} />
+                          <Text style={detailStyles.rowLabel}>Phone</Text>
+                          <Text style={detailStyles.rowValue}>
+                            {selectedShift.customer?.phone || "N/A"}
+                          </Text>
+                        </View>
+                      </DetailCard>
+
+                      {/* Assignment Details */}
+                      <DetailCard
+                        icon={<ShieldCheck size={20} color="#34C88A" />}
+                        title="Assignment Details"
+                        iconBg="rgba(52,200,138,0.22)"
+                      >
+                        <View style={detailStyles.personRow}>
+                          <View style={detailStyles.avatarFallback}>
+                            <Text style={detailStyles.avatarText}>
+                              {getInitials(selectedShift.guardData?.name)}
+                            </Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={detailStyles.rowLabel}>
+                              Assigned Staff
+                            </Text>
+                            <Text
+                              style={detailStyles.personName}
+                              numberOfLines={2}
+                            >
+                              {selectedShift.guardData?.name || "Unassigned"}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={detailStyles.iconRow}>
+                          <DollarSign size={14} color={COLORS.primary} />
+                          <Text style={detailStyles.rowLabel}>Job Amount</Text>
+                          <Text style={detailStyles.rowValue}>
+                            {formatMoney(selectedShift.jobAmountRaw)}
+                          </Text>
+                        </View>
+                      </DetailCard>
+
+                      {/* Description */}
+                      <DetailCard
+                        icon={<AlignLeft size={20} color={COLORS.primary} />}
+                        title="Description"
+                        iconBg="rgba(18,144,130,0.22)"
+                      >
+                        <Text style={detailStyles.bodyText}>
+                          {selectedShift.description ||
+                            "No description available"}
+                        </Text>
+                      </DetailCard>
+
+                      {/* Required Documents */}
+                      <DetailCard
+                        icon={<FileCheck size={20} color={COLORS.primary} />}
+                        title="Required Documents"
+                        iconBg="rgba(18,144,130,0.22)"
+                      >
+                        {selectedShift.documents?.length ? (
+                          <View style={detailStyles.chipWrap}>
+                            {selectedShift.documents.map((doc: string) => (
+                              <View key={doc} style={detailStyles.chip}>
+                                <Text style={detailStyles.chipText}>
+                                  {formatDocName(doc)}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : (
+                          <Text style={detailStyles.bodyText}>
+                            No documents required
+                          </Text>
+                        )}
+                      </DetailCard>
+                    </>
+                  )}
                 </View>
 
                 {/* Show Payment History only for customers, and only when payment is NOT pending */}
@@ -2718,15 +2944,73 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                     </TouchableOpacity>
                   )}
 
-                <TouchableOpacity
+                {userType === "admin" &&
+                  !["completed", "complete", "cancelled", "canceled"].includes(
+                    String(selectedShift.jobStatus || "")
+                      .trim()
+                      .toLowerCase(),
+                  ) && (
+                    <View style={detailStyles.adminActions}>
+                      <TouchableOpacity
+                        style={[
+                          styles.actionBtn,
+                          styles.actionBtnEdit,
+                          { flex: 1 },
+                        ]}
+                        onPress={() => {
+                          const s = selectedShift;
+                          setShowShiftModal(false);
+                          openEditModal(s);
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Pencil size={14} color={COLORS.primary} />
+                        <Text
+                          style={[
+                            styles.actionBtnText,
+                            { color: COLORS.primary },
+                          ]}
+                        >
+                          Edit Times
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.actionBtn,
+                          styles.actionBtnDelete,
+                          { flex: 1 },
+                        ]}
+                        onPress={() => {
+                          const s = selectedShift;
+                          setShowShiftModal(false);
+                          openDeleteModal(s);
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Trash2 size={14} color={COLORS.danger} />
+                        <Text
+                          style={[
+                            styles.actionBtnText,
+                            { color: COLORS.danger },
+                          ]}
+                        >
+                          Delete Job
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                {/* <TouchableOpacity
                   style={[
                     styles.closeBtn,
                     { marginHorizontal: 16, marginTop: 12, marginBottom: 30 },
                   ]}
                   onPress={() => setShowShiftModal(false)}
                 >
-                  <Text style={styles.closeText}>Close</Text>
-                </TouchableOpacity>
+                  <Text style={styles.closeText}>
+                    {userType === "admin" ? "Close Window" : "Close"}
+                  </Text>
+                </TouchableOpacity> */}
               </ScrollView>
             )}
           </View>
@@ -3089,6 +3373,92 @@ const detailStyles = StyleSheet.create({
     color: "#F1F5F9",
     textAlign: "right",
     flex: 1,
+  },
+  // ── admin-only ──
+  tileGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  tile: {
+    width: "48%",
+    flexGrow: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#1E2937",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#2A3836",
+    padding: 10,
+  },
+  tileIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "rgba(18,144,130,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tileLabel: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    color: "#9AA9A6",
+  },
+  tileValue: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: "#F1F5F9",
+    marginTop: 2,
+  },
+  personRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 8,
+  },
+  avatar: { width: 44, height: 44, borderRadius: 22 },
+  avatarFallback: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#2A3544",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { color: "#9AA9A6", fontWeight: "800", fontSize: 14 },
+  personName: { flex: 1, fontSize: 15, fontWeight: "800", color: "#F1F5F9" },
+  iconRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: "#2A3836",
+  },
+  bodyText: {
+    fontSize: 13,
+    color: "#E3EAE8",
+    lineHeight: 19,
+    paddingVertical: 6,
+  },
+  chipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingVertical: 6,
+  },
+  chip: {
+    backgroundColor: "rgba(18,144,130,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(18,144,130,0.45)",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  chipText: { color: "#4FD1C5", fontSize: 12, fontWeight: "700" },
+  adminActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginHorizontal: 16,
+    marginTop: 14,
   },
 });
 

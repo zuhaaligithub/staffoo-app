@@ -155,7 +155,7 @@ export default function ReportsManagementScreen({ navigation }: Props) {
                 <View
                   style={[styles.iconWrap, { backgroundColor: `${accent}22` }]}
                 >
-                  <Icon size={22} color={accent} strokeWidth={2.2} />
+                  <Icon size={14} color={accent} strokeWidth={2.2} />
                 </View>
                 <View style={[styles.tag, { borderColor: accent }]}>
                   <Text style={[styles.tagText, { color: accent }]}>{tag}</Text>
@@ -169,8 +169,12 @@ export default function ReportsManagementScreen({ navigation }: Props) {
                 {description}
               </Text>
 
-              <View style={styles.accessRow}>
-                <Text style={styles.accessText}>Access Now</Text>
+              <View
+                style={[styles.accessRow, { backgroundColor: `${accent}18` }]}
+              >
+                <Text style={[styles.accessText, { color: accent }]}>
+                  Access Now
+                </Text>
                 <View style={[styles.arrowBtn, { backgroundColor: accent }]}>
                   <ArrowRight size={14} color="#050807" />
                 </View>
@@ -179,7 +183,6 @@ export default function ReportsManagementScreen({ navigation }: Props) {
           ))}
         </View>
       </ScrollView>
-     
     </SafeAreaView>
   );
 }
@@ -244,12 +247,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -258,31 +261,36 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingVertical: 2,
   },
   tagText: { fontSize: 8, fontWeight: "800", letterSpacing: 0.8 },
   cardTitle: {
     fontSize: 14,
     fontWeight: "800",
     color: COLORS.text,
-    lineHeight: 18,
+    lineHeight: 15,
   },
   cardDesc: {
-    fontSize: 11,
+    fontSize: 10,
     color: COLORS.textSecondary,
     marginTop: 4,
-    lineHeight: 15,
+    lineHeight: 14,
   },
   accessRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 12,
+    marginTop: 10,
     justifyContent: "space-between",
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
   },
   accessText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "800",
-    color: COLORS.text,
+    // color comes from accent inline
   },
   arrowBtn: {
     width: 26,

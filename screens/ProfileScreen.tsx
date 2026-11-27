@@ -207,6 +207,8 @@ export default function ProfileScreen({ navigation }: Props) {
 
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [user, setUser] = useState<any>(null);
+  // Admin: number of pending tasks assigned to me (badge on the Admin Tasks card)
+  const [adminTaskCount, setAdminTaskCount] = useState(0);
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [completionPercentage, setCompletionPercentage] = useState<number>(0);
@@ -384,6 +386,45 @@ export default function ProfileScreen({ navigation }: Props) {
         mounted = false;
       };
     }, [navigation, applyProfileData]), // Important: stable dependencies
+  );
+
+  // Admin: refresh the Admin Tasks count every time the Profile page is focused
+  useFocusEffect(
+    useCallback(() => {
+      if (user?.user_type !== "admin") return;
+      let mounted = true;
+
+      (async () => {
+        try {
+          const token = await AsyncStorage.getItem("@auth_token");
+          if (!token) return;
+          const init = {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: "application/json",
+            },
+          };
+          const q = "admin-tasks?box=assigned_to_me";
+          let res = await fetch(`${BASE_URL}/admin/${q}`, init);
+          if (res.status === 404) res = await fetch(`${BASE_URL}/${q}`, init);
+          const json = await res.json().catch(() => null);
+          if (!res.ok || json?.success === false) return;
+
+          const list = Array.isArray(json?.data) ? json.data : [];
+          const pending = list.filter(
+            (t: any) => String(t?.status || "").toLowerCase() === "pending",
+          ).length;
+          if (mounted) setAdminTaskCount(pending);
+        } catch (e) {
+          console.log("PROFILE ADMIN TASK COUNT ERROR:", e);
+        }
+      })();
+
+      return () => {
+        mounted = false;
+      };
+    }, [user?.user_type]),
   );
 
   useEffect(() => {
@@ -657,85 +698,92 @@ export default function ProfileScreen({ navigation }: Props) {
       {
         title: "Personal Information",
         icon: <User size={20} color="#6590D9" />,
-        iconBg: "rgba(101,144,217,0.15)",
+        iconBg: "rgba(101,144,217,0.16)",
         route: "ProfileSetup",
       },
       {
         title: "Documents",
-        icon: <FileText size={20} color="#786BD8" />,
-        iconBg: "rgba(120,107,216,0.15)",
+        icon: <FileText size={20} color="#34C88A" />,
+        iconBg: "rgba(52,200,138,0.16)",
         route: "Documents",
+      },
+
+      {
+        title: "Employment Agreement",
+        icon: <FileCheck size={20} color="#38BDF8" />,
+        iconBg: "rgba(56,189,248,0.16)",
+        route: "EmploymentAgreements",
       },
       {
         title: "Verification Forms",
         icon: <FileText size={20} color="#6AA957" />,
-        iconBg: "rgba(106,169,87,0.15)",
+        iconBg: "rgba(106,169,87,0.16)",
         route: "StaffForms",
       },
       {
         title: "Privacy Policy",
         icon: <Shield size={20} color="#10B981" />,
-        iconBg: "rgba(16,185,129,0.15)",
+        iconBg: "rgba(16,185,129,0.16)",
         route: "Policies",
       },
       {
         title: "Support",
-        icon: <Headphones size={20} color="#38BDF8" />,
-        iconBg: "rgba(56,189,248,0.15)",
+        icon: <Headphones size={20} color="#22D3EE" />,
+        iconBg: "rgba(34,211,238,0.16)",
         route: "Support",
       },
       {
         title: "How to Use",
         icon: <Compass size={20} color="#FACC15" />,
-        iconBg: "rgba(250,204,21,0.15)",
+        iconBg: "rgba(250,204,21,0.16)",
         route: "HowToUse",
       },
       {
         title: "Induction",
-        icon: <BookOpen size={20} color="#63B6DD" />,
-        iconBg: "rgba(99,182,221,0.15)",
+        icon: <BookOpen size={20} color="#F472B6" />,
+        iconBg: "rgba(244,114,182,0.16)",
         route: "Induction",
       },
       {
         title: "Payslip",
         icon: <Wallet size={20} color="#F59E0B" />,
-        iconBg: "rgba(245,158,11,0.15)",
+        iconBg: "rgba(245,158,11,0.16)",
         route: "Payslip",
       },
       {
         title: "Job History",
-        icon: <Briefcase size={20} color={COLORS.primary} />,
-        iconBg: "rgba(8,127,114,0.15)",
+        icon: <Briefcase size={20} color="#A6BE4E" />,
+        iconBg: "rgba(166,190,78,0.16)",
         route: "Applications",
       },
       {
         title: "Staff Management",
-        icon: <Users size={20} color="#F59E0B" />,
-        iconBg: "rgba(245,158,11,0.15)",
+        icon: <Users size={20} color="#FB923C" />,
+        iconBg: "rgba(251,146,60,0.16)",
         route: "StaffManagement",
       },
       {
         title: "Payment History",
-        icon: <Clock size={20} color="#26C6DA" />,
-        iconBg: "rgba(38,198,218,0.15)",
+        icon: <Clock size={20} color="#2DD4BF" />,
+        iconBg: "rgba(45,212,191,0.16)",
         route: "JobPayment",
       },
       {
         title: "Manage Cards",
-        icon: <CreditCard size={20} color="#A78BFA" />,
-        iconBg: "rgba(167,139,250,0.15)",
+        icon: <CreditCard size={20} color="#C084FC" />,
+        iconBg: "rgba(192,132,252,0.16)",
         route: "PaymentMethod",
       },
       {
         title: "Timesheet",
-        icon: <ClipboardList size={20} color="#3B82F6" />,
-        iconBg: "rgba(59,130,246,0.15)",
+        icon: <ClipboardList size={20} color="#60A5FA" />,
+        iconBg: "rgba(96,165,250,0.16)",
         route: "Timesheet",
       },
       {
         title: "My Rates",
-        icon: <DollarSign size={20} color="#10B981" />,
-        iconBg: "rgba(16,185,129,0.15)",
+        icon: <DollarSign size={20} color="#34C88A" />,
+        iconBg: "rgba(52,200,138,0.16)",
         route: "ContractorRates",
       },
       {
@@ -810,7 +858,6 @@ export default function ProfileScreen({ navigation }: Props) {
       const type = (user.user_type || "").toLowerCase().trim();
       const staff = user.staff || {};
 
-      // ── Common fields ──
       const hasName = !!(user.name && String(user.name).trim());
       const hasPhone = !!(user.phone || staff.phone);
       const hasEmail = !!(user.email && String(user.email).trim());
@@ -818,30 +865,21 @@ export default function ProfileScreen({ navigation }: Props) {
       const hasState = !!(user.state && String(user.state).trim());
 
       if (type === "staff") {
-        // Country of birth
         const hasCountryOfBirth = !!(
           staff.origin_country || user.origin_country
         );
-
-        // Gender
         const hasGender = !!(staff.gender || user.gender);
-
-        // Date of birth
         const hasDob = !!(
           staff.date_of_birth ||
           staff.dob ||
           user.date_of_birth
         );
-
-        // Security licence number  ← correct key from your payload
         const hasSecurityLicense = !!(
           staff.security_license_no ||
           staff.security_license_number ||
           staff.license_number ||
           user.security_license_no
         );
-
-        // Visa  ← correct key from your payload
         const hasVisa = !!(
           staff.staff_document_type ||
           staff.visa ||
@@ -861,7 +899,6 @@ export default function ProfileScreen({ navigation }: Props) {
           hasSecurityLicense &&
           hasVisa;
 
-        // Keep this log until everything is green
         if (!isComplete) {
           console.log("🔒 Missing fields for unlock:", {
             hasName,
@@ -881,7 +918,6 @@ export default function ProfileScreen({ navigation }: Props) {
         return isComplete;
       }
 
-      // Contractor / customer
       const hasCity = !!(user.city && String(user.city).trim());
       return hasName && hasPhone && hasEmail && hasAddress && hasCity;
     };
@@ -894,6 +930,7 @@ export default function ProfileScreen({ navigation }: Props) {
         title === "Personal Information" ||
         title === "Support" ||
         title === "How to Use" ||
+        title === "Employment Agreement" ||
         title === "Log Out"
       ) {
         return false;
@@ -903,7 +940,6 @@ export default function ProfileScreen({ navigation }: Props) {
         return !hasCompletedPersonalInfo();
       }
 
-      // Verification Forms → only when document points ≥ 100
       if (title === "Verification Forms") {
         return !hasCompletedPersonalInfo() || !hasEnoughDocumentPoints();
       }
@@ -922,16 +958,15 @@ export default function ProfileScreen({ navigation }: Props) {
       return true;
     };
 
-    // ── Filter sections by user type ──
     let filtered: typeof allSections = [];
 
     if (type === "staff") {
       const staffTabs = [
         "Personal Information",
         "Documents",
+        "Employment Agreement",
         "Timesheet",
         "Privacy Policy",
-
         "Job History",
         "Support",
         "How to Use",
@@ -975,89 +1010,74 @@ export default function ProfileScreen({ navigation }: Props) {
         ].includes(s.title),
       );
     } else if (type === "admin") {
-      // Same tabs as the web admin sidebar. Items without a native screen
-      // use route "WebOnly" (shows an info toast instead of navigating).
       const adminTabs: any[] = [
         {
           title: "Roster",
-          icon: <CalendarDays size={20} color="#786BD8" />,
-          iconBg: "rgba(120,107,216,0.15)",
-          route: "Applications",
+          icon: <CalendarDays size={20} color="#E879F9" />,
+          iconBg: "rgba(232,121,249,0.16)",
+          route: "RosterOperations",
         },
-        // {
-        //   title: "Post a Job",
-        //   icon: <FilePlus size={20} color="#6AA957" />,
-        //   iconBg: "rgba(106,169,87,0.15)",
-        //   route: "CreateJob",
-        // },
         {
           title: "User Management",
           icon: <Users size={20} color="#4FD1C5" />,
-          iconBg: "rgba(79,209,197,0.15)",
+          iconBg: "rgba(79,209,197,0.16)",
           route: "UserManagement",
         },
         {
           title: "WFM Tools",
-          icon: <Briefcase size={20} color="#F5A623" />,
-          iconBg: "rgba(245,166,35,0.15)",
+          icon: <Briefcase size={20} color="#FBBF24" />,
+          iconBg: "rgba(251,191,36,0.16)",
           route: "WFMTools",
         },
         {
           title: "Reports Management",
           icon: <PieChart size={20} color="#A78BFA" />,
-          iconBg: "rgba(167,139,250,0.15)",
+          iconBg: "rgba(167,139,250,0.16)",
           route: "ReportsManagement",
         },
         {
           title: "Accounts",
-          icon: <Landmark size={20} color="#786BD8" />,
-          iconBg: "rgba(120,107,216,0.15)",
+          icon: <Landmark size={20} color="#F87171" />,
+          iconBg: "rgba(248,113,113,0.16)",
           route: "AccountsManagement",
         },
         {
           title: "Partner Contracts",
-          icon: <FileSignature size={20} color="#6AA957" />,
-          iconBg: "rgba(106,169,87,0.15)",
+          icon: <FileSignature size={20} color="#84CC16" />,
+          iconBg: "rgba(132,204,22,0.16)",
           route: "PartnerContracts",
         },
         {
           title: "Financials",
-          icon: <Wallet size={20} color="#F5A623" />,
-          iconBg: "rgba(245,166,35,0.15)",
+          icon: <Wallet size={20} color="#D9792B" />,
+          iconBg: "rgba(217,121,43,0.16)",
           route: "Financials",
         },
         {
           title: "Company Documents",
-          icon: <FolderOpen size={20} color="#A78BFA" />,
-          iconBg: "rgba(167,139,250,0.15)",
+          icon: <FolderOpen size={20} color="#38BDF8" />,
+          iconBg: "rgba(56,189,248,0.16)",
           route: "CompanyDocuments",
         },
         {
           title: "Induction",
-          icon: <ClipboardCheck size={20} color="#6590D9" />,
-          iconBg: "rgba(101,144,217,0.15)",
+          icon: <ClipboardCheck size={20} color="#F472B6" />,
+          iconBg: "rgba(244,114,182,0.16)",
           route: "Induction",
         },
         {
           title: "Admin Tasks",
           icon: <ListChecks size={20} color="#34C88A" />,
-          iconBg: "rgba(52,200,138,0.15)",
+          iconBg: "rgba(52,200,138,0.16)",
           route: "AdminTasks",
         },
         {
           title: "Employment Agreements",
-          icon: <FileCheck size={20} color="#38BDF8" />,
-          iconBg: "rgba(56,189,248,0.15)",
+          icon: <FileCheck size={20} color="#60A5FA" />,
+          iconBg: "rgba(96,165,250,0.16)",
           route: "EmploymentAgreements",
         },
-        // {
-        //   title: "Settings",
-        //   icon: <SettingsIcon size={20} color={COLORS.primary} />,
-        //   iconBg: "rgba(18,144,130,0.18)",
-        //   route: "ProfileSetup",
-        // },
       ];
-      // Personal Information + Documents always come first
       const firstTabs = ["Personal Information", "Documents"]
         .map((t) => allSections.find((s) => s.title === t))
         .filter(Boolean) as any[];
@@ -1606,6 +1626,14 @@ export default function ProfileScreen({ navigation }: Props) {
                           <Lock size={11} color="#fff" />
                         </View>
                       )}
+                      {section.title === "Admin Tasks" &&
+                        adminTaskCount > 0 && (
+                          <View style={styles.countBadge}>
+                            <Text style={styles.countBadgeText}>
+                              {adminTaskCount > 99 ? "99+" : adminTaskCount}
+                            </Text>
+                          </View>
+                        )}
                     </View>
 
                     <Text
@@ -2180,6 +2208,26 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1.5,
     borderColor: COLORS.card,
+  },
+
+  countBadge: {
+    position: "absolute",
+    top: -7,
+    right: -9,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    backgroundColor: "#EF4444",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: COLORS.card,
+  },
+  countBadgeText: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "800",
   },
 
   // ── Requirements popup (dark) ──

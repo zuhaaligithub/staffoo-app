@@ -11,7 +11,7 @@ import {
 import SoundPlayer from "react-native-sound-player";
 import { navigationRef } from "./App";
 import { getAuthToken } from "./services/authApi";
-
+import { handleTypingEvent } from "./screens/utils/chatRealtime";
 // ---------------------------------------------------------------------------
 // Sound helper
 // ---------------------------------------------------------------------------
@@ -107,6 +107,20 @@ const AGORA_APP_ID = "4c98656fc9a34bdb8ad5e34c1b356ef2";
 // Event handler
 // ---------------------------------------------------------------------------
 function handleEchoEvent(data: any, userId: string) {
+  // [TYPING-DBG] remove these logs once typing works
+  console.log(
+    "[TYPING-DBG] 1. push.notification received:",
+    JSON.stringify(data),
+  );
+  const consumed = handleTypingEvent(data);
+  console.log(
+    "[TYPING-DBG] 2. handleTypingEvent consumed =",
+    consumed,
+    "| my userId =",
+    userId,
+  );
+  if (consumed) return;
+
   console.log("[EchoRN] 🔔 Event:", JSON.stringify(data, null, 2));
 
   const callStatus = data.call?.status || data.status;
@@ -192,7 +206,7 @@ function handleEchoEvent(data: any, userId: string) {
       ? navigationRef.getCurrentRoute()?.name
       : null;
 
-    if (currentRoute === "Messages") {
+    if (currentRoute === "Messages" || currentRoute === "MessageDetail") {
       console.log("[EchoRN] 💬 In chat screen — skipping toast");
       return;
     }
@@ -239,6 +253,9 @@ function echoUnsubscribe() {
   try {
     if (_echo && _subscribedUserId) {
       _echo.private(`notifications.${_subscribedUserId}`).stopListening(EVENT);
+      _echo
+        .private(`notifications.${_subscribedUserId}`)
+        .stopListening(".typing");
       _echo.private(`user.${_subscribedUserId}`).stopListening(".call.ended");
       _echo
         .private(`user.${_subscribedUserId}`)
@@ -315,15 +332,33 @@ async function echoSubscribe(): Promise<boolean> {
     console.log("[EchoRN] ✅ Connected — subscribing to channels");
     _subscribedUserId = userId;
 
-    _echo
+    const notifChannel = _echo
       .private(`notifications.${userId}`)
       .listen(EVENT, (data: any) => handleEchoEvent(data, userId!))
+      // server broadcasts typing as a bare "typing" event (not .push.notification)
+      .listen(".typing", (data: any) => handleTypingEvent(data))
       .error((err: any) => {
         console.error("[EchoRN] ❌ Notification channel error:", err);
         if (err?.status === 401 || String(err?.error || "").includes("401")) {
           _subscribedUserId = null;
         }
       });
+
+    // [TYPING-DBG] catch-all: shows EVERY event name the server sends on this
+    // channel, even ones that are not ".push.notification". Remove when done.
+    try {
+      notifChannel?.subscription?.bind_global?.(
+        (eventName: string, payload: any) => {
+          console.log(
+            "[TYPING-DBG] GLOBAL event:",
+            eventName,
+            JSON.stringify(payload),
+          );
+        },
+      );
+    } catch (e) {
+      console.warn("[TYPING-DBG] bind_global failed:", e);
+    }
 
     _echo
       .private(`user.${userId}`)
@@ -341,6 +376,7 @@ async function echoSubscribe(): Promise<boolean> {
       });
 
     console.log(`[EchoRN] ✅ Subscribed — userId: ${userId}`);
+    console.log("[TYPING-DBG] subscribed to notifications." + userId);
     return true;
   } catch (err: any) {
     console.error("[EchoRN] ❌ Subscribe failed:", err);

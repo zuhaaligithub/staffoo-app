@@ -44,6 +44,7 @@ import {
   walkthroughable,
   useCopilot,
 } from "react-native-copilot";
+import useUnreadMessagesCount from "./utils/useUnreadMessagesCount";
 import TourTooltip, { TOUR_CARD_COLOR } from "./TourTooltip";
 import { tourStore, useTourPhase, TAB_TOUR_TEXT } from "./tour";
 
@@ -88,6 +89,8 @@ function CustomTabBar({
   const translateY = React.useRef(new Animated.Value(0)).current;
   const opacity = React.useRef(new Animated.Value(1)).current;
   const [hidden, setHidden] = useState(false);
+  // unread chat count for the "Support & Chat" tab badge (all roles)
+  const unreadMessages = useUnreadMessagesCount(state.index);
 
   // Custom locked modal state
   const [lockedModalVisible, setLockedModalVisible] = useState(false);
@@ -182,7 +185,12 @@ function CustomTabBar({
     { name: "Home", label: "Home", Icon: Home },
     { name: "Applications", label: "My Jobs", Icon: FileText },
     { name: "CreateJob", label: "", Icon: Plus, isAdd: true },
-    { name: "Messages", label: "Messages", Icon: MessageCircle },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
@@ -195,7 +203,12 @@ function CustomTabBar({
       badge: availableJobsCount,
       Icon: Calendar,
     },
-    { name: "Messages", label: "Messages", Icon: MessageCircle },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
@@ -208,14 +221,24 @@ function CustomTabBar({
       badge: availableJobsCount,
       Icon: Calendar,
     },
-    { name: "Messages", label: "Messages", Icon: MessageCircle },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
   const contractorGuardTabs = [
     { name: "Home", label: "Home", Icon: Home },
     { name: "AcceptedJobs", label: "Assigned Job", Icon: CheckCircle },
-    { name: "Messages", label: "Messages", Icon: MessageCircle },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
@@ -224,7 +247,12 @@ function CustomTabBar({
     { name: "Home", label: "Dashboard", Icon: LayoutDashboard },
     { name: "Applications", label: "All Jobs", Icon: ListChecks },
     { name: "CreateJob", label: "", Icon: Plus, isAdd: true },
-    { name: "Messages", label: "Support & Chat", Icon: Headphones },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 

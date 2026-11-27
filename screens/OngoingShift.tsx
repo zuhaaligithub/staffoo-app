@@ -972,7 +972,6 @@ export default function OngoingShift({
                 </Text>
               </View>
             </View>
-          
 
             <View style={[styles.halfCard, { marginTop: 12 }]}>
               <View style={styles.iconCircleBlue}>
@@ -987,7 +986,7 @@ export default function OngoingShift({
                   value={signoutNotes}
                   onChangeText={setSignoutNotes}
                   multiline
-                  numberOfLines={5} 
+                  numberOfLines={5}
                   textAlignVertical="top"
                 />
               </View>

@@ -29,6 +29,7 @@ import {
   FileText,
   FileImage,
   Plus,
+  FileUp,
 } from "lucide-react-native";
 import LinearGradient from "react-native-linear-gradient";
 import Toast from "react-native-toast-message";
@@ -39,22 +40,25 @@ const FILE_BASE_URL = `${String(BASE_URL).replace(/\/api\/?$/, "")}/storage`;
 
 const COLORS = {
   background: "#050807",
+  surface: "#0A0F0E",
   card: "#0F1514",
   cardElevated: "#131D1B",
   cardBorder: "rgba(255,255,255,0.09)",
   primary: "#087F72",
   primaryLight: "#0A9A8A",
-  primaryGlow: "rgba(8,127,114,0.22)",
   primaryBorder: "rgba(8,127,114,0.40)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166,190,78,0.16)",
   text: "#FFFFFF",
   textSecondary: "#B4C3BF",
   textMuted: "#7E8F8B",
+  success: "#34C88A",
   danger: "#F87171",
-  dangerBg: "rgba(248,113,113,0.12)",
-  folder: "#F2D66B",
-  edit: "#6590D9",
-  editBg: "rgba(101,144,217,0.15)",
-  fileIcon: "#94A3C0",
+  warning: "#F5A623",
+  blue: "#4B9EF5",
+  purple: "#A78BFA",
+  slate: "#8C9BB5",
+  amber: "#D9792B",
   heroBg1: "#0B4A43",
   heroBg2: "#07201D",
   heroBg3: "#050807",
@@ -88,15 +92,15 @@ const iconFor = (f: { name: string; file?: string | null }) => {
   if (/\.pdf\b/i.test(s))
     return (
       <View style={styles.pdfIcon}>
-        <FileText size={40} color={COLORS.fileIcon} />
+        <FileText size={26} color={COLORS.danger} />
         <View style={styles.pdfBadge}>
           <Text style={styles.pdfBadgeText}>PDF</Text>
         </View>
       </View>
     );
   if (/\.(jpe?g|png|gif|webp|heic)\b/i.test(s))
-    return <FileImage size={40} color={COLORS.fileIcon} />;
-  return <FileText size={40} color={COLORS.fileIcon} />;
+    return <FileImage size={26} color={COLORS.blue} />;
+  return <FileText size={26} color={COLORS.slate} />;
 };
 
 export default function CompanyFolderScreen({
@@ -109,7 +113,6 @@ export default function CompanyFolderScreen({
   const initialFolderId = Number(route?.params?.folderId);
   const initialFolderName = route?.params?.folderName || "";
 
-  // Local stack → only body updates when opening nested folders
   const [stack, setStack] = useState<StackItem[]>([
     { id: initialFolderId, name: initialFolderName },
   ]);
@@ -126,17 +129,26 @@ export default function CompanyFolderScreen({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [dialogMode, setDialogMode] = useState<"create" | "rename" | null>(
-    null,
-  );
-  const [dialogTarget, setDialogTarget] = useState<SubFolder | null>(null);
-  const [nameInput, setNameInput] = useState("");
-  const [saving, setSaving] = useState(false);
+  // Folder create / rename modal
+  const [folderDialog, setFolderDialog] = useState<{
+    mode: "create" | "rename";
+    target: SubFolder | null;
+  } | null>(null);
+  const [folderNameInput, setFolderNameInput] = useState("");
+  const [savingFolder, setSavingFolder] = useState(false);
 
+  // Edit file modal (matches screenshot: File Name + optional replacement file)
+  const [editingFile, setEditingFile] = useState<BizFile | null>(null);
+  const [editFileName, setEditFileName] = useState("");
+  const [replacementFile, setReplacementFile] = useState<Picked | null>(null);
+  const [savingFile, setSavingFile] = useState(false);
+
+  // Upload files modal
   const [uploadOpen, setUploadOpen] = useState(false);
   const [picked, setPicked] = useState<Picked[]>([]);
   const [uploading, setUploading] = useState(false);
 
+  // Delete modal
   const [deleteTarget, setDeleteTarget] = useState<{
     kind: "folder" | "file";
     id: number;
@@ -144,9 +156,6 @@ export default function CompanyFolderScreen({
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const [renameFile, setRenameFile] = useState<BizFile | null>(null);
-
-  // FAB menu
   const [fabOpen, setFabOpen] = useState(false);
 
   const authHeaders = async () => {
@@ -233,72 +242,140 @@ export default function CompanyFolderScreen({
     setLoading(true);
   };
 
-  const openCreate = () => {
+  const openCreateFolder = () => {
     setFabOpen(false);
-    setDialogMode("create");
-    setDialogTarget(null);
-    setRenameFile(null);
-    setNameInput("");
-  };
-
-  const openUpload = () => {
-    setFabOpen(false);
-    setUploadOpen(true);
+    setFolderNameInput("");
+    setFolderDialog({ mode: "create", target: null });
   };
 
   const openRenameFolder = (f: SubFolder) => {
-    setDialogMode("rename");
-    setDialogTarget(f);
-    setRenameFile(null);
-    setNameInput(f.folder);
+    setFolderNameInput(f.folder);
+    setFolderDialog({ mode: "rename", target: f });
   };
 
-  const openRenameFile = (f: BizFile) => {
-    setDialogMode("rename");
-    setDialogTarget(null);
-    setRenameFile(f);
-    setNameInput(f.name);
-  };
-
-  const submitDialog = async () => {
-    const name = nameInput.trim();
+  const submitFolderDialog = async () => {
+    const name = folderNameInput.trim();
     if (!name) {
-      Alert.alert("Name", "Please enter a name.");
+      Alert.alert("Folder Name", "Please enter a folder name.");
       return;
     }
     try {
-      setSaving(true);
-      let r;
-      if (renameFile) {
-        r = await postJson("business-file/update", {
-          id: renameFile.id,
-          folder_id: folderId,
-          name,
-          expiry_date: renameFile.expiry_date,
-        });
-      } else if (dialogMode === "rename" && dialogTarget) {
-        r = await postJson("business-folder/rename", {
-          id: dialogTarget.id,
-          folder: name,
-        });
-      } else {
-        r = await postJson("business-folder/create", {
-          folder: name,
-          parent_id: folderId,
-        });
-      }
+      setSavingFolder(true);
+      const r =
+        folderDialog?.mode === "rename" && folderDialog.target
+          ? await postJson("business-folder/rename", {
+              id: folderDialog.target.id,
+              folder: name,
+            })
+          : await postJson("business-folder/create", {
+              folder: name,
+              parent_id: folderId,
+            });
       if (!r.ok) {
         Alert.alert("Error", r.json?.message || "Something went wrong.");
         return;
       }
-      setDialogMode(null);
-      setRenameFile(null);
+      setFolderDialog(null);
       await fetchAll();
     } catch (err) {
-      console.log("SAVE ERROR:", err);
+      console.log("SAVE FOLDER ERROR:", err);
       Alert.alert("Error", "Something went wrong. Please try again.");
     } finally {
-      setSaving(false);
+      setSavingFolder(false);
+    }
+  };
+
+  const openEditFileModal = (f: BizFile) => {
+    setEditingFile(f);
+    setEditFileName(f.name);
+    setReplacementFile(null);
+  };
+
+  const closeEditFileModal = () => {
+    if (savingFile) return;
+    setEditingFile(null);
+    setReplacementFile(null);
+  };
+
+  const pickReplacementFile = async () => {
+    try {
+      const result = await pick({
+        allowMultiSelection: false,
+        type: [types.allFiles],
+      });
+      const f = result?.[0];
+      if (!f) return;
+      const name = f.name ?? `file_${Date.now()}`;
+      let uri = f.uri;
+      try {
+        const [copy] = await keepLocalCopy({
+          files: [{ uri: f.uri, fileName: name }],
+          destination: "cachesDirectory",
+        });
+        if (copy.status === "success") uri = copy.localUri;
+      } catch {}
+      setReplacementFile({
+        uri,
+        name,
+        type: f.type || "application/octet-stream",
+      });
+    } catch (e: any) {
+      if (
+        e?.code === "OPERATION_CANCELED" ||
+        /cancel/i.test(String(e?.message))
+      )
+        return;
+      Alert.alert("Error", "Could not open the file picker.");
+    }
+  };
+
+ const submitEditFile = async () => {
+    if (!editingFile) return;
+    const name = editFileName.trim();
+    if (!name) {
+      Alert.alert("File Name", "Please enter a file name.");
+      return;
+    }
+    try {
+      setSavingFile(true);
+      const headers = await authHeaders();
+      const form = new FormData();
+      form.append("folder_id", String(folderId));
+      form.append("name", name);
+      form.append(
+        "expiry_date",
+        editingFile.expiry_date ? String(editingFile.expiry_date) : defaultExpiry(),
+      );
+      if (replacementFile) {
+        form.append("file", {
+          uri: replacementFile.uri,
+          type: replacementFile.type,
+          name: replacementFile.name,
+        } as any);
+      }
+      form.append("id", String(editingFile.id));
+
+      const r = await call("business-file/save", {
+        method: "POST",
+        headers,
+        body: form,
+      });
+      if (!r.ok) {
+        Alert.alert("Error", r.json?.message || "Failed to update file.");
+        return;
+      }
+      Toast.show({
+        type: "success",
+        text1: r.json?.message || "File updated.",
+      });
+      setEditingFile(null);
+      setReplacementFile(null);
+      await fetchAll();
+    } catch (err) {
+      console.log("UPDATE FILE ERROR:", err);
+      Alert.alert("Error", "Failed to update file. Please try again.");
+    } finally {
+      setSavingFile(false);
     }
   };
 
@@ -324,6 +401,11 @@ export default function CompanyFolderScreen({
     } finally {
       setDeleting(false);
     }
+  };
+
+  const openUpload = () => {
+    setFabOpen(false);
+    setUploadOpen(true);
   };
 
   const chooseFiles = async () => {
@@ -417,14 +499,8 @@ export default function CompanyFolderScreen({
     () => `${100 / numColumns}%` as const,
     [numColumns],
   );
-  const empty =
-    !loading && !error && subFolders.length === 0 && files.length === 0;
-
-  const dialogTitle = renameFile
-    ? "Rename File"
-    : dialogMode === "rename"
-    ? "Rename Folder"
-    : "Create New Folder";
+  const totalItems = subFolders.length + files.length;
+  const empty = !loading && !error && totalItems === 0;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -440,12 +516,11 @@ export default function CompanyFolderScreen({
               setRefreshing(true);
               fetchAll();
             }}
-            tintColor={COLORS.primary}
-            colors={[COLORS.primary]}
+            tintColor={COLORS.primaryLight}
+            colors={[COLORS.primaryLight, COLORS.lime]}
           />
         }
       >
-        {/* Header (no action buttons — use the FAB) */}
         <LinearGradient
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
@@ -461,28 +536,28 @@ export default function CompanyFolderScreen({
               <ArrowLeft size={16} color={COLORS.text} />
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
+              <Text style={styles.heroEyebrow} numberOfLines={1}>
+                {stack.length > 1
+                  ? `${(
+                      stack[stack.length - 2].name || "FOLDER"
+                    ).toUpperCase()} / SUBFOLDER`
+                  : "COMPANY FOLDER"}
+              </Text>
               <Text style={styles.heroTitle} numberOfLines={1}>
                 {folderName || "Files and Folders"}
               </Text>
-              {stack.length > 1 ? (
-                <Text style={styles.heroSub} numberOfLines={1}>
-                  {stack[stack.length - 2].name || "Files and Folders"}
-                </Text>
-              ) : (
-                !!folderName && (
-                  <Text style={styles.heroSub} numberOfLines={1}>
-                    Files and Folders
-                  </Text>
-                )
-              )}
             </View>
+            {!loading && (
+              <View style={styles.heroCountPill}>
+                <Text style={styles.heroCountText}>{totalItems}</Text>
+              </View>
+            )}
           </View>
         </LinearGradient>
 
-        {/* Body */}
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color={COLORS.primary} />
+            <ActivityIndicator size="large" color={COLORS.primaryLight} />
             <Text style={styles.centerText}>Loading files...</Text>
           </View>
         ) : error ? (
@@ -495,13 +570,18 @@ export default function CompanyFolderScreen({
                 fetchAll();
               }}
             >
-              <Text style={styles.primaryText}>Retry</Text>
+              <Text style={styles.retryText}>Retry</Text>
             </TouchableOpacity>
           </View>
         ) : empty ? (
           <View style={styles.emptyCard}>
-            <FolderOpen size={26} color={COLORS.primaryLight} />
-            <Text style={styles.emptyText}>This folder is empty.</Text>
+            <View style={styles.emptyIconBox}>
+              <FolderOpen size={24} color={COLORS.lime} />
+            </View>
+            <Text style={styles.emptyTitle}>This folder is empty</Text>
+            <Text style={styles.emptySubtext}>
+              Use the + button to create a subfolder or upload files.
+            </Text>
           </View>
         ) : (
           <View style={styles.grid}>
@@ -511,35 +591,32 @@ export default function CompanyFolderScreen({
                 style={[styles.cardWrap, { width: cardWidth }]}
               >
                 <TouchableOpacity
-                  activeOpacity={0.9}
+                  activeOpacity={0.88}
                   style={styles.card}
                   onPress={() => openSubFolder(f)}
                 >
-                  <View style={styles.iconWrap}>
+                  <View style={styles.folderBadge}>
                     <Folder
-                      size={45}
-                      color={COLORS.folder}
-                      fill={COLORS.folder}
+                      size={26}
+                      color={COLORS.lime}
+                      fill={COLORS.limeGlow}
                     />
                   </View>
                   <Text style={styles.cardName} numberOfLines={2}>
                     {f.folder}
                   </Text>
+                  <Text style={styles.cardMeta}>Folder</Text>
+                  <View style={styles.cardDivider} />
                   <View style={styles.actions}>
                     <TouchableOpacity
-                      style={[
-                        styles.actionBtn,
-                        { backgroundColor: COLORS.editBg },
-                      ]}
+                      style={styles.editBtn}
                       onPress={() => openRenameFolder(f)}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Pencil size={15} color={COLORS.edit} />
+                      <Pencil size={14} color={COLORS.blue} />
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[
-                        styles.actionBtn,
-                        { backgroundColor: COLORS.dangerBg },
-                      ]}
+                      style={styles.dangerActionBtn}
                       onPress={() =>
                         setDeleteTarget({
                           kind: "folder",
@@ -547,8 +624,9 @@ export default function CompanyFolderScreen({
                           name: f.folder,
                         })
                       }
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Trash2 size={15} color={COLORS.danger} />
+                      <Trash2 size={14} color={COLORS.danger} />
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
@@ -561,34 +639,30 @@ export default function CompanyFolderScreen({
                 style={[styles.cardWrap, { width: cardWidth }]}
               >
                 <TouchableOpacity
-                  activeOpacity={0.9}
+                  activeOpacity={0.88}
                   style={styles.card}
                   onPress={() => openFile(f)}
                 >
-                  <View style={styles.iconWrap}>{iconFor(f)}</View>
+                  <View style={styles.fileBadge}>{iconFor(f)}</View>
                   <Text style={styles.cardName} numberOfLines={2}>
                     {f.name}
                   </Text>
                   {!!f.expiry_date && (
-                    <Text style={styles.cardDate}>
-                      {fmtDate(f.expiry_date)}
+                    <Text style={styles.cardMeta} numberOfLines={1}>
+                      Exp: {fmtDate(f.expiry_date)}
                     </Text>
                   )}
+                  <View style={styles.cardDivider} />
                   <View style={styles.actions}>
                     <TouchableOpacity
-                      style={[
-                        styles.actionBtn,
-                        { backgroundColor: COLORS.editBg },
-                      ]}
-                      onPress={() => openRenameFile(f)}
+                      style={styles.editBtn}
+                      onPress={() => openEditFileModal(f)}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Pencil size={15} color={COLORS.edit} />
+                      <Pencil size={14} color={COLORS.blue} />
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[
-                        styles.actionBtn,
-                        { backgroundColor: COLORS.dangerBg },
-                      ]}
+                      style={styles.dangerActionBtn}
                       onPress={() =>
                         setDeleteTarget({
                           kind: "file",
@@ -596,8 +670,9 @@ export default function CompanyFolderScreen({
                           name: f.name,
                         })
                       }
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     >
-                      <Trash2 size={15} color={COLORS.danger} />
+                      <Trash2 size={14} color={COLORS.danger} />
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
@@ -619,51 +694,60 @@ export default function CompanyFolderScreen({
         <View style={styles.fabMenu}>
           <TouchableOpacity
             style={styles.fabMenuItem}
-            onPress={openCreate}
+            onPress={openCreateFolder}
             activeOpacity={0.85}
           >
-            <View
-              style={[styles.fabMenuIcon, { backgroundColor: COLORS.primary }]}
-            >
-              <FolderPlus size={18} color={COLORS.text} />
-            </View>
             <Text style={styles.fabMenuText}>Create Folder</Text>
+            <View
+              style={[
+                styles.fabMenuIcon,
+                {
+                  backgroundColor: COLORS.limeGlow,
+                  borderColor: "rgba(166,190,78,0.45)",
+                },
+              ]}
+            >
+              <FolderPlus size={18} color={COLORS.lime} />
+            </View>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.fabMenuItem}
             onPress={openUpload}
             activeOpacity={0.85}
           >
+            <Text style={styles.fabMenuText}>Upload Files</Text>
             <View
               style={[
                 styles.fabMenuIcon,
-                { backgroundColor: COLORS.primaryLight },
+                {
+                  backgroundColor: "rgba(8,127,114,0.18)",
+                  borderColor: COLORS.primaryBorder,
+                },
               ]}
             >
-              <Upload size={18} color={COLORS.background} />
+              <Upload size={18} color={COLORS.primaryLight} />
             </View>
-            <Text style={styles.fabMenuText}>Upload Files</Text>
           </TouchableOpacity>
         </View>
       )}
       <TouchableOpacity
         style={[styles.fab, fabOpen && styles.fabOpen]}
         onPress={() => setFabOpen((v) => !v)}
-        activeOpacity={0.9}
+        activeOpacity={0.85}
       >
         {fabOpen ? (
-          <X size={24} color={COLORS.text} />
+          <X size={22} color={COLORS.text} />
         ) : (
           <Plus size={26} color={COLORS.text} />
         )}
       </TouchableOpacity>
 
-      {/* Create / Rename */}
+      {/* Edit File Modal (matches screenshot layout & theme) */}
       <Modal
-        visible={!!dialogMode}
+        visible={!!editingFile}
         transparent
         animationType="fade"
-        onRequestClose={() => !saving && setDialogMode(null)}
+        onRequestClose={closeEditFileModal}
       >
         <KeyboardAvoidingView
           style={styles.overlay}
@@ -671,43 +755,128 @@ export default function CompanyFolderScreen({
         >
           <View style={styles.dialog}>
             <DialogHeader
-              title={dialogTitle}
-              onClose={() => !saving && setDialogMode(null)}
+              eyebrow={folderName ? folderName.toUpperCase() : "EDIT FILE"}
+              title="Edit File"
+              onClose={closeEditFileModal}
             />
             <View style={styles.dialogBody}>
-              <Text style={styles.inputLabel}>
-                {renameFile ? "File Name" : "Folder Name"}
-              </Text>
+              <Text style={styles.editFieldLabel}>File Name</Text>
               <TextInput
-                value={nameInput}
-                onChangeText={setNameInput}
-                placeholder={
-                  renameFile ? "Enter file name" : "Enter folder name"
-                }
+                value={editFileName}
+                onChangeText={setEditFileName}
+                placeholder="Enter file name"
+                placeholderTextColor={COLORS.textMuted}
+                style={styles.editNameInput}
+                returnKeyType="done"
+              />
+
+              <Text style={[styles.editFieldLabel, { marginTop: 16 }]}>
+                Upload File (leave empty to keep existing file)
+              </Text>
+              <View style={styles.filePickerBar}>
+                <TouchableOpacity
+                  style={styles.chooseFileBtn}
+                  onPress={pickReplacementFile}
+                  disabled={savingFile}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.chooseFileBtnText}>Choose file</Text>
+                </TouchableOpacity>
+
+                <Text
+                  style={[
+                    styles.fileChosenText,
+                    replacementFile && styles.fileChosenActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {replacementFile ? replacementFile.name : "No file chosen"}
+                </Text>
+
+                {replacementFile && (
+                  <TouchableOpacity
+                    onPress={() => setReplacementFile(null)}
+                    disabled={savingFile}
+                    hitSlop={6}
+                  >
+                    <X size={15} color={COLORS.textMuted} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <TouchableOpacity
+                style={[styles.editSaveBtn, savingFile && { opacity: 0.6 }]}
+                onPress={submitEditFile}
+                disabled={savingFile}
+                activeOpacity={0.85}
+              >
+                {savingFile ? (
+                  <ActivityIndicator color={COLORS.text} />
+                ) : (
+                  <Text style={styles.editSaveText}>Save</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Create / Rename Folder Modal */}
+      <Modal
+        visible={!!folderDialog}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !savingFolder && setFolderDialog(null)}
+      >
+        <KeyboardAvoidingView
+          style={styles.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={styles.dialog}>
+            <DialogHeader
+              eyebrow={
+                folderDialog?.mode === "rename"
+                  ? "SUBFOLDER MANAGEMENT"
+                  : "NEW SUBFOLDER"
+              }
+              title={
+                folderDialog?.mode === "rename"
+                  ? "Rename Folder"
+                  : "Create New Folder"
+              }
+              onClose={() => !savingFolder && setFolderDialog(null)}
+            />
+            <View style={styles.dialogBody}>
+              <Text style={styles.inputLabel}>Folder Name</Text>
+              <TextInput
+                value={folderNameInput}
+                onChangeText={setFolderNameInput}
+                placeholder="Enter folder name"
                 placeholderTextColor={COLORS.textMuted}
                 autoFocus
                 style={styles.input}
                 returnKeyType="done"
-                onSubmitEditing={submitDialog}
+                onSubmitEditing={submitFolderDialog}
               />
               <View style={styles.dialogButtons}>
                 <TouchableOpacity
                   style={styles.cancelBtn}
-                  onPress={() => setDialogMode(null)}
-                  disabled={saving}
+                  onPress={() => setFolderDialog(null)}
+                  disabled={savingFolder}
                 >
                   <Text style={styles.cancelText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.primaryBtn, saving && { opacity: 0.6 }]}
-                  onPress={submitDialog}
-                  disabled={saving}
+                  style={[styles.primaryBtn, savingFolder && { opacity: 0.6 }]}
+                  onPress={submitFolderDialog}
+                  disabled={savingFolder}
+                  activeOpacity={0.85}
                 >
-                  {saving ? (
+                  {savingFolder ? (
                     <ActivityIndicator color={COLORS.text} />
                   ) : (
                     <Text style={styles.primaryText}>
-                      {dialogMode === "rename" ? "Save" : "Create"}
+                      {folderDialog?.mode === "rename" ? "Save" : "Create"}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -726,9 +895,16 @@ export default function CompanyFolderScreen({
       >
         <View style={styles.overlay}>
           <View style={styles.dialog}>
-            <DialogHeader title="Upload Files" onClose={closeUpload} />
+            <DialogHeader
+              eyebrow={folderName ? folderName.toUpperCase() : "FOLDER UPLOAD"}
+              title="Upload Files"
+              onClose={closeUpload}
+            />
             <View style={styles.dialogBody}>
               <View style={styles.dropZone}>
+                <View style={styles.uploadIconCircle}>
+                  <FileUp size={22} color={COLORS.lime} />
+                </View>
                 <Text style={styles.dropText}>
                   Choose the files you want to upload
                 </Text>
@@ -736,6 +912,7 @@ export default function CompanyFolderScreen({
                   style={styles.chooseBtn}
                   onPress={chooseFiles}
                   disabled={uploading}
+                  activeOpacity={0.85}
                 >
                   <Text style={styles.chooseText}>Choose Files</Text>
                 </TouchableOpacity>
@@ -751,6 +928,7 @@ export default function CompanyFolderScreen({
                     onPress={() =>
                       setPicked((p) => p.filter((_, x) => x !== i))
                     }
+                    hitSlop={6}
                   >
                     <X size={16} color={COLORS.textMuted} />
                   </TouchableOpacity>
@@ -766,7 +944,9 @@ export default function CompanyFolderScreen({
                 {uploading ? (
                   <ActivityIndicator color={COLORS.text} />
                 ) : (
-                  <Text style={styles.primaryText}>Upload</Text>
+                  <Text style={styles.primaryText}>
+                    {picked.length > 0 ? `Upload (${picked.length})` : "Upload"}
+                  </Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -784,14 +964,21 @@ export default function CompanyFolderScreen({
         <View style={styles.overlay}>
           <View style={styles.dialog}>
             <DialogHeader
+              eyebrow="PERMANENT ACTION"
+              eyebrowColor={COLORS.danger}
               title="Confirm Delete"
               onClose={() => !deleting && setDeleteTarget(null)}
             />
             <View style={styles.dialogBody}>
-              <Text style={styles.deleteMessage}>
-                Are you sure you want to delete {deleteTarget?.name}? This
-                cannot be undone.
-              </Text>
+              <View style={styles.deleteNotice}>
+                <Text style={styles.deleteMessage}>
+                  Are you sure you want to delete{" "}
+                  <Text style={{ color: COLORS.text, fontWeight: "700" }}>
+                    {deleteTarget?.name}
+                  </Text>
+                  ? This cannot be undone.
+                </Text>
+              </View>
               <View style={styles.dialogButtons}>
                 <TouchableOpacity
                   style={styles.cancelBtn}
@@ -804,11 +991,12 @@ export default function CompanyFolderScreen({
                   style={[styles.deleteBtn, deleting && { opacity: 0.6 }]}
                   onPress={confirmDelete}
                   disabled={deleting}
+                  activeOpacity={0.85}
                 >
                   {deleting ? (
                     <ActivityIndicator color={COLORS.text} />
                   ) : (
-                    <Text style={styles.primaryText}>Delete</Text>
+                    <Text style={styles.deleteBtnText}>Delete</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -821,9 +1009,13 @@ export default function CompanyFolderScreen({
 }
 
 const DialogHeader = ({
+  eyebrow,
+  eyebrowColor = COLORS.lime,
   title,
   onClose,
 }: {
+  eyebrow: string;
+  eyebrowColor?: string;
   title: string;
   onClose: () => void;
 }) => (
@@ -833,7 +1025,14 @@ const DialogHeader = ({
     end={{ x: 1, y: 1 }}
     style={styles.dialogHeader}
   >
-    <Text style={styles.dialogTitle}>{title}</Text>
+    <View style={{ flex: 1, paddingRight: 10 }}>
+      <Text style={[styles.dialogEyebrow, { color: eyebrowColor }]}>
+        {eyebrow}
+      </Text>
+      <Text style={styles.dialogTitle} numberOfLines={1}>
+        {title}
+      </Text>
+    </View>
     <TouchableOpacity
       style={styles.dialogClose}
       onPress={onClose}
@@ -846,27 +1045,35 @@ const DialogHeader = ({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { paddingBottom: 100 },
+  scroll: { paddingBottom: 112 },
+
   hero: {
-    marginHorizontal: 12,
-    marginTop: 25,
+    marginHorizontal: 14,
+    marginTop: 18,
     padding: 16,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
     overflow: "hidden",
   },
   heroTop: { flexDirection: "row", alignItems: "center" },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.card,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
+  },
+  heroEyebrow: {
+    color: COLORS.lime,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginBottom: 2,
   },
   heroTitle: {
     color: COLORS.text,
@@ -874,12 +1081,25 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: -0.3,
   },
-  heroSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2 },
+  heroCountPill: {
+    backgroundColor: COLORS.limeGlow,
+    borderWidth: 1,
+    borderColor: "rgba(166,190,78,0.35)",
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    marginLeft: 10,
+  },
+  heroCountText: {
+    color: COLORS.lime,
+    fontSize: 12.5,
+    fontWeight: "800",
+  },
 
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     marginTop: 12,
   },
   cardWrap: { padding: 6 },
@@ -888,69 +1108,141 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    paddingTop: 20,
+    paddingTop: 16,
     paddingHorizontal: 12,
     paddingBottom: 12,
     alignItems: "center",
-    height: 170,
+    minHeight: 182,
   },
-  iconWrap: { marginBottom: 5 },
+  folderBadge: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: COLORS.limeGlow,
+    borderWidth: 1,
+    borderColor: "rgba(166,190,78,0.28)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  fileBadge: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
   pdfIcon: {
-    width: 48,
-    height: 48,
+    width: 34,
+    height: 34,
     alignItems: "center",
     justifyContent: "center",
   },
   pdfBadge: {
     position: "absolute",
-    bottom: 2,
-    right: -4,
+    bottom: -1,
+    right: -5,
     paddingHorizontal: 4,
     paddingVertical: 1,
     borderRadius: 4,
-    backgroundColor: COLORS.fileIcon,
+    backgroundColor: COLORS.danger,
   },
-  pdfBadgeText: { color: COLORS.background, fontSize: 7, fontWeight: "900" },
+  pdfBadgeText: { color: COLORS.text, fontSize: 7, fontWeight: "900" },
   cardName: {
     color: COLORS.text,
-    fontSize: 10,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "800",
     textAlign: "center",
   },
-  cardDate: { color: COLORS.textMuted, fontSize: 10.5, marginTop: 3 },
+  cardMeta: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: "600",
+    marginTop: 3,
+    textAlign: "center",
+  },
+  cardDivider: {
+    alignSelf: "stretch",
+    height: 1,
+    backgroundColor: COLORS.cardBorder,
+    marginTop: "auto",
+    marginBottom: 10,
+  },
   actions: {
     flexDirection: "row",
     alignSelf: "flex-end",
-    marginTop: "auto",
-    paddingTop: 6,
     gap: 8,
   },
-  actionBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+  editBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "rgba(75,158,245,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(75,158,245,0.32)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dangerActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "rgba(248,113,113,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(248,113,113,0.32)",
     alignItems: "center",
     justifyContent: "center",
   },
 
   emptyCard: {
-    marginHorizontal: 12,
+    marginHorizontal: 14,
     marginTop: 14,
-    paddingVertical: 36,
+    paddingVertical: 44,
+    paddingHorizontal: 20,
     borderRadius: 20,
-    backgroundColor: COLORS.card,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
   },
-  emptyText: { color: COLORS.textSecondary, fontSize: 15, fontWeight: "600" },
+  emptyIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: COLORS.limeGlow,
+    borderWidth: 1,
+    borderColor: "rgba(166,190,78,0.35)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyTitle: {
+    marginTop: 12,
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  emptySubtext: {
+    marginTop: 4,
+    color: COLORS.textMuted,
+    fontSize: 12.5,
+    textAlign: "center",
+  },
+
   center: {
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 70,
+    paddingVertical: 64,
+    marginHorizontal: 14,
+    marginTop: 14,
+    borderRadius: 20,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
   },
   centerText: {
     marginTop: 12,
@@ -960,17 +1252,20 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: COLORS.danger,
-    fontWeight: "600",
+    fontWeight: "700",
     textAlign: "center",
     paddingHorizontal: 24,
   },
   retryBtn: {
     marginTop: 14,
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     paddingVertical: 10,
     borderRadius: 12,
     backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
   },
+  retryText: { color: COLORS.text, fontWeight: "800", fontSize: 13 },
 
   // FAB
   fab: {
@@ -981,23 +1276,24 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 28,
     backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
     alignItems: "center",
     justifyContent: "center",
-    elevation: 6,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
+    elevation: 8,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
     zIndex: 20,
   },
   fabOpen: {
     backgroundColor: COLORS.cardElevated,
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    borderColor: COLORS.limeGlow,
   },
   fabBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.35)",
+    backgroundColor: "rgba(5,8,7,0.55)",
     zIndex: 15,
   },
   fabMenu: {
@@ -1010,39 +1306,41 @@ const styles = StyleSheet.create({
   fabMenuItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
     alignSelf: "flex-end",
   },
   fabMenuIcon: {
     width: 44,
     height: 44,
     borderRadius: 22,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
   fabMenuText: {
     color: COLORS.text,
     fontWeight: "700",
-    fontSize: 14,
+    fontSize: 13.5,
     backgroundColor: COLORS.cardElevated,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     overflow: "hidden",
   },
 
+  // Modals
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(5,8,7,0.85)",
+    backgroundColor: "rgba(5,8,7,0.88)",
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
   },
   dialog: {
     width: "100%",
-    maxWidth: 460,
+    maxWidth: 480,
     backgroundColor: COLORS.cardElevated,
     borderRadius: 22,
     borderWidth: 1,
@@ -1056,36 +1354,119 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 16,
   },
-  dialogTitle: { color: COLORS.text, fontSize: 17, fontWeight: "800", flex: 1 },
+  dialogEyebrow: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginBottom: 2,
+  },
+  dialogTitle: { color: COLORS.text, fontSize: 16.5, fontWeight: "800" },
   dialogClose: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: COLORS.primaryGlow,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
     alignItems: "center",
     justifyContent: "center",
   },
   dialogBody: { padding: 18 },
+
+  // Edit File layout (matches screenshot)
+  editFieldLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
+  editNameInput: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1.5,
+    borderColor: COLORS.primaryLight,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: COLORS.text,
+    fontSize: 14.5,
+    fontWeight: "600",
+  },
+  filePickerBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 10,
+    padding: 8,
+  },
+  chooseFileBtn: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  chooseFileBtnText: {
+    color: COLORS.text,
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  fileChosenText: {
+    flex: 1,
+    color: COLORS.textMuted,
+    fontSize: 13,
+  },
+  fileChosenActive: {
+    color: COLORS.lime,
+    fontWeight: "700",
+  },
+  editSaveBtn: {
+    marginTop: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 13,
+    borderRadius: 10,
+    backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
+  },
+  editSaveText: {
+    color: COLORS.text,
+    fontSize: 14.5,
+    fontWeight: "800",
+  },
+
   inputLabel: {
     color: COLORS.textSecondary,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800",
+    letterSpacing: 0.3,
     marginBottom: 8,
   },
   input: {
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 12,
+    paddingHorizontal: 14,
     paddingVertical: 12,
     color: COLORS.text,
-    fontSize: 14.5,
+    fontSize: 14,
+  },
+  deleteNotice: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(248,113,113,0.28)",
+    padding: 13,
   },
   deleteMessage: {
     color: COLORS.textSecondary,
-    fontSize: 14.5,
-    lineHeight: 22,
+    fontSize: 13.5,
+    lineHeight: 20,
   },
   dialogButtons: { flexDirection: "row", gap: 12, marginTop: 20 },
   cancelBtn: {
@@ -1094,10 +1475,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 13,
     borderRadius: 12,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
+    borderColor: COLORS.cardBorder,
   },
-  cancelText: { color: COLORS.primaryLight, fontWeight: "800", fontSize: 14 },
+  cancelText: {
+    color: COLORS.textSecondary,
+    fontWeight: "800",
+    fontSize: 13.5,
+  },
   primaryBtn: {
     flex: 1,
     alignItems: "center",
@@ -1105,6 +1491,8 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
     backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
   },
   deleteBtn: {
     flex: 1,
@@ -1112,28 +1500,52 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 13,
     borderRadius: 12,
-    backgroundColor: "#C93B32",
+    backgroundColor: "rgba(248,113,113,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(248,113,113,0.45)",
   },
-  primaryText: { color: COLORS.text, fontWeight: "800", fontSize: 14 },
+  deleteBtnText: {
+    color: COLORS.danger,
+    fontWeight: "800",
+    fontSize: 13.5,
+  },
+  primaryText: { color: COLORS.text, fontWeight: "800", fontSize: 13.5 },
 
   dropZone: {
     alignItems: "center",
-    gap: 14,
-    paddingVertical: 26,
-    paddingHorizontal: 12,
-    borderRadius: 14,
+    gap: 12,
+    paddingVertical: 22,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: COLORS.surface,
     borderWidth: 1.5,
     borderStyle: "dashed",
+    borderColor: COLORS.primaryBorder,
+  },
+  uploadIconCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: COLORS.limeGlow,
+    borderWidth: 1,
+    borderColor: "rgba(166,190,78,0.35)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dropText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    textAlign: "center",
+  },
+  chooseBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
     borderColor: COLORS.cardBorder,
   },
-  dropText: { color: COLORS.textSecondary, fontSize: 14, textAlign: "center" },
-  chooseBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 11,
-    borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  chooseText: { color: COLORS.text, fontWeight: "700", fontSize: 13.5 },
+  chooseText: { color: COLORS.text, fontWeight: "700", fontSize: 13 },
   pickedRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1142,18 +1554,20 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: COLORS.card,
+    borderRadius: 12,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
   },
-  pickedName: { flex: 1, color: COLORS.text, fontSize: 13.5 },
+  pickedName: { flex: 1, color: COLORS.text, fontSize: 13, fontWeight: "600" },
   saveBtn: {
     marginTop: 18,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 14,
+    paddingVertical: 13,
     borderRadius: 12,
     backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
   },
 });

@@ -24,6 +24,7 @@ import {
   Headphones,
 } from "lucide-react-native";
 import { getUserProfile, BASE_URL } from "../services/authApi";
+import useUnreadMessagesCount from "./utils/useUnreadMessagesCount";
 
 type Props = {
   navigation: any;
@@ -36,6 +37,8 @@ export default function BottomTab({ navigation, activeTab = "Home" }: Props) {
   const [loading, setLoading] = useState(true);
   const [isStaffooStaff, setIsStaffooStaff] = useState(false);
   const [availableJobsCount, setAvailableJobsCount] = useState(0);
+  // unread chat count for the "Support & Chat" tab badge (all roles)
+  const unreadMessages = useUnreadMessagesCount(activeTab);
 
   useFocusEffect(
     useCallback(() => {
@@ -226,7 +229,12 @@ export default function BottomTab({ navigation, activeTab = "Home" }: Props) {
     { name: "Home", label: "Home", Icon: Home },
     { name: "Applications", label: "My Jobs", Icon: FileText },
     { name: "CreateJob", label: "", Icon: Plus, isAdd: true },
-    { name: "Messages", label: "Messages", Icon: MessageCircle },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
@@ -239,7 +247,12 @@ export default function BottomTab({ navigation, activeTab = "Home" }: Props) {
       badge: availableJobsCount,
       Icon: Calendar,
     },
-    { name: "Messages", label: "Messages", Icon: MessageCircle },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
@@ -252,14 +265,24 @@ export default function BottomTab({ navigation, activeTab = "Home" }: Props) {
       badge: availableJobsCount,
       Icon: Calendar,
     },
-    { name: "Messages", label: "Messages", Icon: MessageCircle },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
   const contractorGuardTabs: TabConfig[] = [
     { name: "Home", label: "Home", Icon: Home },
     { name: "AcceptedJobs", label: "Assigned Job", Icon: CheckCircle },
-    { name: "Messages", label: "Messages", Icon: MessageCircle },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 
@@ -268,7 +291,12 @@ export default function BottomTab({ navigation, activeTab = "Home" }: Props) {
     { name: "Home", label: "Dashboard", Icon: LayoutDashboard },
     { name: "Applications", label: "All Jobs", Icon: ListChecks },
     { name: "CreateJob", label: "", Icon: Plus, isAdd: true },
-    { name: "Messages", label: "Support & Chat", Icon: Headphones },
+    {
+      name: "Messages",
+      label: "Support & Chat",
+      badge: unreadMessages,
+      Icon: Headphones,
+    },
     { name: "Profile", label: "Profile", Icon: User },
   ];
 

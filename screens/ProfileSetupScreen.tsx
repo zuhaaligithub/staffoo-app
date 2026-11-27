@@ -144,6 +144,9 @@ const parseAustralianToDate = (dateStr: string): Date | null => {
   return isNaN(date.getTime()) ? null : date;
 };
 
+// Admin profile updates always go to user-update/1
+const ADMIN_UPDATE_ID = 1;
+
 const formatABN = (value: string = "") => {
   const digits = value.replace(/\D/g, "").slice(0, 11);
   return digits.replace(
@@ -686,8 +689,12 @@ export default function ProfileSetupScreen({ navigation }: Props) {
               profile?.company_name ??
               "",
           );
-          setAcn(formatACN(biz?.acn ?? adminBusiness?.acn ?? profile?.acn ?? ""));
-          setAbn(formatABN(biz?.abn ?? adminBusiness?.abn ?? profile?.abn ?? ""));
+          setAcn(
+            formatACN(biz?.acn ?? adminBusiness?.acn ?? profile?.acn ?? ""),
+          );
+          setAbn(
+            formatABN(biz?.abn ?? adminBusiness?.abn ?? profile?.abn ?? ""),
+          );
 
           // e.g. "[\"vic\"]" (JSON string) or ["vic"]
           let existingStates: any =
@@ -706,7 +713,9 @@ export default function ProfileSetupScreen({ navigation }: Props) {
             const mapped = existingStates
               .map((code: string) => {
                 const c = String(code ?? "").trim();
-                return stateAbbrToFull[c] || stateAbbrToFull[c.toUpperCase()] || c;
+                return (
+                  stateAbbrToFull[c] || stateAbbrToFull[c.toUpperCase()] || c
+                );
               })
               .filter(Boolean);
             setSelectedStates(mapped);
@@ -1151,6 +1160,8 @@ export default function ProfileSetupScreen({ navigation }: Props) {
       formData.append("country", payload.country);
     if (payload.coordinates !== undefined)
       formData.append("coordinates", payload.coordinates);
+    if (payload.user_id !== undefined && payload.user_id !== null)
+      formData.append("user_id", String(payload.user_id));
     if (payload.company_name !== undefined)
       formData.append("company_name", payload.company_name);
     if (payload.registration_number !== undefined) {
@@ -1170,6 +1181,11 @@ export default function ProfileSetupScreen({ navigation }: Props) {
           payload.states_allowed.map((s: string) => String(s).toLowerCase()),
         ),
       );
+    }
+
+    // Admin: bank details are sent as a JSON array (empty array = "[]")
+    if (Array.isArray(payload.bank_details)) {
+      formData.append("bank_details", JSON.stringify(payload.bank_details));
     }
 
     if (payload.profile_image) {
@@ -1223,16 +1239,44 @@ export default function ProfileSetupScreen({ navigation }: Props) {
     setLoading(true);
 
     try {
-      const payload: any = {
-        name: fullName.trim(),
-        phone: phoneNumber.replace(/[^\d]/g, ""),
-        email: gmail.trim().toLowerCase(),
-        address: address.trim(),
-        city: city.trim(),
-        state: stateValue.trim(),
-        country: country.trim(),
-        coordinates: coordinates ? `${coordinates.lat},${coordinates.lng}` : "",
-      };
+      const coordinatesStr = coordinates
+        ? `${coordinates.lat},${coordinates.lng}`
+        : "";
+
+      // Admin sends its own payload (no name / phone):
+      // { email, user_id, abn, acn, address, city, state, states_allowed,
+      //   country, coordinates, company_name, registration_number, bank_details }
+      // Other user types keep the original payload.
+      const payload: any =
+        userType === "admin"
+          ? {
+              email: gmail.trim().toLowerCase(),
+              user_id: ADMIN_UPDATE_ID,
+              abn: abn?.trim() || null,
+              acn: acn?.trim() || null,
+              address: address.trim(),
+              city: city.trim(),
+              state: stateValue.trim(),
+              // Short-form codes, e.g. ["vic", "nsw"]
+              states_allowed: selectedStates.map((s) =>
+                getStateAbbr(s).toLowerCase(),
+              ),
+              country: country.trim(),
+              coordinates: coordinatesStr,
+              company_name: companyName.trim(),
+              registration_number: "",
+              bank_details: [],
+            }
+          : {
+              name: fullName.trim(),
+              phone: phoneNumber.replace(/[^\d]/g, ""),
+              email: gmail.trim().toLowerCase(),
+              address: address.trim(),
+              city: city.trim(),
+              state: stateValue.trim(),
+              country: country.trim(),
+              coordinates: coordinatesStr,
+            };
 
       if (userType === "staff") {
         payload.gender = gender;
@@ -1257,16 +1301,6 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         );
       }
 
-      if (userType === "admin") {
-        payload.company_name = companyName.trim();
-        payload.acn = acn?.trim() || null;
-        payload.abn = abn?.trim() || null;
-        // Short-form codes, e.g. ["vic", "nsw"]
-        payload.states_allowed = selectedStates.map((s) =>
-          getStateAbbr(s).toLowerCase(),
-        );
-      }
-
       if (imageFile) {
         payload.profile_image = imageFile;
       }
@@ -1276,8 +1310,12 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         JSON.stringify(payload, null, 2),
       );
 
-      // Call API
-      await updateUserProfile(userId, payload);
+      // Call API (admin always updates the business record with id 1,
+      // not the logged-in user's id)
+      await updateUserProfile(
+        userType === "admin" ? ADMIN_UPDATE_ID : userId,
+        payload,
+      );
 
       Toast.show({
         type: "success",
@@ -1473,58 +1511,58 @@ export default function ProfileSetupScreen({ navigation }: Props) {
 
         {userType !== "admin" && (
           <>
-        <SectionHeader
-          title="Personal Details"
-          subtitle="Your basic account information"
-        />
+            <SectionHeader
+              title="Personal Details"
+              subtitle="Your basic account information"
+            />
 
-        <View style={styles.card}>
-          <InputField
-            icon={User}
-            label={
-              <>
-                <Text>Full Name </Text>
-                <Text style={styles.required}>*</Text>
-              </>
-            }
-            value={fullName}
-            onChange={(text: string) => {
-              if (text.length <= 40) setFullName(text);
-            }}
-            placeholder="Enter your full name"
-          />
+            <View style={styles.card}>
+              <InputField
+                icon={User}
+                label={
+                  <>
+                    <Text>Full Name </Text>
+                    <Text style={styles.required}>*</Text>
+                  </>
+                }
+                value={fullName}
+                onChange={(text: string) => {
+                  if (text.length <= 40) setFullName(text);
+                }}
+                placeholder="Enter your full name"
+              />
 
-          <View style={styles.field}>
-            <Text style={styles.label}>
-              Phone Number <Text style={styles.required}>*</Text>
-            </Text>
+              <View style={styles.field}>
+                <Text style={styles.label}>
+                  Phone Number <Text style={styles.required}>*</Text>
+                </Text>
 
-            <LinearGradient
-              colors={[COLORS.card, COLORS.surface]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.phoneSingleContainer}
-            >
-              <View style={styles.inputIconWrap}>
-                {/* <Phone
+                <LinearGradient
+                  colors={[COLORS.card, COLORS.surface]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.phoneSingleContainer}
+                >
+                  <View style={styles.inputIconWrap}>
+                    {/* <Phone
                   size={17}
                   color={phoneVerified ? COLORS.success : COLORS.danger}
                 /> */}
-                <Phone size={15} color="#28e1d5" />
-              </View>
+                    <Phone size={15} color="#28e1d5" />
+                  </View>
 
-              <TextInput
-                style={styles.phoneSingleInput}
-                value={phoneNumber}
-                onChangeText={handlePhoneChange}
-                placeholder="0412 345 678"
-                placeholderTextColor={COLORS.textMuted}
-                keyboardType="phone-pad"
-                maxLength={15}
-                editable={true}
-              />
+                  <TextInput
+                    style={styles.phoneSingleInput}
+                    value={phoneNumber}
+                    onChangeText={handlePhoneChange}
+                    placeholder="0412 345 678"
+                    placeholderTextColor={COLORS.textMuted}
+                    keyboardType="phone-pad"
+                    maxLength={15}
+                    editable={true}
+                  />
 
-              {/* <TouchableOpacity
+                  {/* <TouchableOpacity
                 style={[
                   styles.inlineActionButton,
                   phoneVerified && styles.inlineChangeButton,
@@ -1540,35 +1578,35 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   {phoneVerified ? "Change" : "Verify"}
                 </Text>
               </TouchableOpacity> */}
-            </LinearGradient>
-          </View>
-          {/* Email (read-only) */}
-          <View style={[styles.field, { marginBottom: 0 }]}>
-            <Text style={styles.label}>
-              Email <Text style={styles.required}>*</Text>
-            </Text>
-            <LinearGradient
-              colors={[COLORS.card, COLORS.surface]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.inputContainer, styles.inputContainerDisabled]}
-            >
-              <View style={styles.inputIconWrap}>
-                <Mail size={17} color="#28e1d5" />
+                </LinearGradient>
               </View>
-              <TextInput
-                style={styles.input}
-                value={gmail}
-                editable={false}
-                placeholder="yourname@gmail.com"
-                placeholderTextColor={COLORS.textMuted}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </LinearGradient>
-          </View>
-        </View>
+              {/* Email (read-only) */}
+              <View style={[styles.field, { marginBottom: 0 }]}>
+                <Text style={styles.label}>
+                  Email <Text style={styles.required}>*</Text>
+                </Text>
+                <LinearGradient
+                  colors={[COLORS.card, COLORS.surface]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={[styles.inputContainer, styles.inputContainerDisabled]}
+                >
+                  <View style={styles.inputIconWrap}>
+                    <Mail size={17} color="#28e1d5" />
+                  </View>
+                  <TextInput
+                    style={styles.input}
+                    value={gmail}
+                    editable={false}
+                    placeholder="yourname@gmail.com"
+                    placeholderTextColor={COLORS.textMuted}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                </LinearGradient>
+              </View>
+            </View>
           </>
         )}
 
@@ -1576,7 +1614,9 @@ export default function ProfileSetupScreen({ navigation }: Props) {
           <>
             <SectionHeader
               title={
-                userType === "admin" ? "Business Information" : "Company Details"
+                userType === "admin"
+                  ? "Business Information"
+                  : "Company Details"
               }
               subtitle={
                 userType === "admin"
@@ -1609,27 +1649,27 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                 </>
               )}
               {userType === "contractor" && (
-              <View style={styles.field}>
-                <Text style={styles.label}>Security Master License</Text>
-                <LinearGradient
-                  colors={[COLORS.card, COLORS.surface]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.inputContainer}
-                >
-                  <View style={styles.inputIconWrap}>
-                    <FileText size={17} color={COLORS.primary} />
-                  </View>
-                  <TextInput
-                    style={styles.input}
-                    value={securityLicenseNo}
-                    onChangeText={setSecurityLicenseNo}
-                    placeholder="Enter Security Master License"
-                    placeholderTextColor={COLORS.textMuted}
-                    autoCapitalize="characters"
-                  />
-                </LinearGradient>
-              </View>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Security Master License</Text>
+                  <LinearGradient
+                    colors={[COLORS.card, COLORS.surface]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.inputContainer}
+                  >
+                    <View style={styles.inputIconWrap}>
+                      <FileText size={17} color={COLORS.primary} />
+                    </View>
+                    <TextInput
+                      style={styles.input}
+                      value={securityLicenseNo}
+                      onChangeText={setSecurityLicenseNo}
+                      placeholder="Enter Security Master License"
+                      placeholderTextColor={COLORS.textMuted}
+                      autoCapitalize="characters"
+                    />
+                  </LinearGradient>
+                </View>
               )}
               <View style={[styles.field, { marginBottom: 0 }]}>
                 <Text style={styles.label}>
@@ -2143,7 +2183,9 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         >
           <View style={[styles.field, { marginBottom: 0 }]}>
             <Text style={styles.label}>
-              {userType === "admin" ? "Residential Address" : "Business Address"}{" "}
+              {userType === "admin"
+                ? "Residential Address"
+                : "Business Address"}{" "}
               <Text style={styles.required}>*</Text>
             </Text>
             <LinearGradient

@@ -67,8 +67,9 @@ export const TAB_TOUR_TEXT: Record<string, string> = {
   Applications: "My Jobs – see every job you have posted and its status.",
   CreateJob: "Tap + to post a new job and request security staff.",
   AcceptedJobs: "Accepted Jobs – open your shifts, sign in and sign out here.",
-  StaffShifts: "Available Jobs – new jobs appear here. Accept the ones you want.",
-  Messages: "Messages – chat with the team and clients.",
+  StaffShifts:
+    "Available Jobs – new jobs appear here. Accept the ones you want.",
+  Messages: "Support & Chat – message the team and get support.",
   Profile: "Profile – complete your profile, documents, forms and settings.",
 };
 

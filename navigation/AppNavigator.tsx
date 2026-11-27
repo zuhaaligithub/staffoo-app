@@ -65,6 +65,8 @@ import AdminPaySlipScreen from "../screens/AdminPaySlipScreen";
 import InvoicingScreen from "../screens/InvoicingScreen";
 import CompanyFolderScreen from "../screens/CompanyFolderScreen";
 import EmploymentAgreementsScreen from "../screens/EmploymentAgreementsScreen";
+import RosterOperationsScreen from "../screens/RosterOperationsScreen";
+import StateRosterScreen from "../screens/StateRosterScreen";
 
 // ─── Route param types ───────────────────────────────────────────────────────
 export type RootStackParamList = {
@@ -148,6 +150,8 @@ export type RootStackParamList = {
   Invoicing: undefined;
   CompanyFolder: undefined;
   EmploymentAgreements: undefined;
+  RosterOperations: undefined;
+  StateRoster: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -246,6 +250,12 @@ export default function AppNavigator() {
       <Stack.Screen name="AdminPaySlip" component={AdminPaySlipScreen} />
       <Stack.Screen name="Invoicing" component={InvoicingScreen} />
       <Stack.Screen name="CompanyFolder" component={CompanyFolderScreen} />
+      <Stack.Screen name="StateRoster" component={StateRosterScreen} />
+      <Stack.Screen
+        name="RosterOperations"
+        component={RosterOperationsScreen}
+      />
+
       <Stack.Screen
         name="EmploymentAgreements"
         component={EmploymentAgreementsScreen}

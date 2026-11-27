@@ -40,29 +40,35 @@ import LinearGradient from "react-native-linear-gradient";
 import Toast from "react-native-toast-message";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BASE_URL, getAuthToken } from "../services/authApi";
+import MyEmploymentAgreementScreen from "./MyEmploymentAgreementScreen";
 
 const FILE_BASE_URL = `${String(BASE_URL).replace(/\/api\/?$/, "")}/storage`;
 const FWIS_URL = `${FILE_BASE_URL}/statutory/fwis.pdf`;
 const CEIS_URL = `${FILE_BASE_URL}/statutory/ceis.pdf`;
 const PAGE_SIZE = 10;
-// Fallback AsyncStorage keys for the logged-in admin object
 const USER_STORAGE_KEYS = ["user", "userData", "authUser"];
 
 const COLORS = {
   background: "#050807",
+  surface: "#0A0F0E",
   card: "#0F1514",
   cardElevated: "#131D1B",
   cardBorder: "rgba(255,255,255,0.09)",
   primary: "#087F72",
   primaryLight: "#0A9A8A",
-  primaryGlow: "rgba(8,127,114,0.22)",
   primaryBorder: "rgba(8,127,114,0.40)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166,190,78,0.16)",
   text: "#FFFFFF",
   textSecondary: "#B4C3BF",
   textMuted: "#7E8F8B",
+  success: "#34C88A",
   danger: "#F87171",
-  dangerBg: "rgba(248,113,113,0.12)",
-  dangerBorder: "rgba(248,113,113,0.40)",
+  warning: "#F5A623",
+  blue: "#4B9EF5",
+  purple: "#A78BFA",
+  slate: "#8C9BB5",
+  amber: "#D9792B",
   heroBg1: "#0B4A43",
   heroBg2: "#07201D",
   heroBg3: "#050807",
@@ -116,7 +122,6 @@ const humanize = (s?: string | null) =>
     .replace(/_/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
-// ─── Status handling (derived from the real response data) ───
 const statusKey = (a: Agreement | null): string => {
   if (!a) return "not_sent";
   const st = String(a.status || "").toLowerCase();
@@ -125,32 +130,45 @@ const statusKey = (a: Agreement | null): string => {
     return "awaiting_countersignature";
   if (st === "pending_signature" || st === "" || st === "pending")
     return "pending_signature";
-  return st; // unknown status → shown as-is
+  return st;
 };
 
-const STATUS_META: Record<string, { label: string; bg: string; fg: string }> = {
-  not_sent: { label: "Not Sent", bg: "rgba(248,113,113,0.15)", fg: "#F87171" },
+const STATUS_META: Record<
+  string,
+  { label: string; bg: string; fg: string; border: string }
+> = {
+  not_sent: {
+    label: "Not Sent",
+    bg: "rgba(248,113,113,0.14)",
+    fg: COLORS.danger,
+    border: "rgba(248,113,113,0.32)",
+  },
   pending_signature: {
     label: "Pending Employee Signature",
-    bg: "rgba(251,191,36,0.16)",
-    fg: "#FBBF24",
+    bg: "rgba(245,166,35,0.15)",
+    fg: COLORS.warning,
+    border: "rgba(245,166,35,0.34)",
   },
   awaiting_countersignature: {
     label: "Awaiting Countersignature",
-    bg: "rgba(101,144,217,0.20)",
-    fg: "#7FA6F0",
+    bg: "rgba(75,158,245,0.16)",
+    fg: COLORS.blue,
+    border: "rgba(75,158,245,0.35)",
   },
   fully_executed: {
     label: "Fully Executed",
-    bg: "rgba(74,222,128,0.15)",
-    fg: "#4ADE80",
+    bg: "rgba(52,200,138,0.15)",
+    fg: COLORS.success,
+    border: "rgba(52,200,138,0.34)",
   },
 };
+
 const metaFor = (key: string) =>
   STATUS_META[key] || {
     label: humanize(key),
-    bg: "rgba(255,255,255,0.10)",
-    fg: "#B4C3BF",
+    bg: "rgba(140,155,181,0.15)",
+    fg: COLORS.slate,
+    border: COLORS.cardBorder,
   };
 
 const STAFF_FILTERS = [
@@ -160,6 +178,7 @@ const STAFF_FILTERS = [
   { key: "awaiting_countersignature", label: "Awaiting Countersignature" },
   { key: "fully_executed", label: "Fully Executed" },
 ];
+
 const AGREEMENT_FILTERS = [
   { key: "all", label: "All statuses" },
   { key: "pending_signature", label: "Pending Employee Signature" },
@@ -279,9 +298,12 @@ export const CountersignModal = ({
             end={{ x: 1, y: 1 }}
             style={styles.dialogHeader}
           >
-            <Text style={styles.dialogTitle} numberOfLines={2}>
-              Countersign — {agreement.agreement_number}
-            </Text>
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={styles.dialogEyebrow}>COUNTERSIGN AGREEMENT</Text>
+              <Text style={styles.dialogTitle} numberOfLines={1}>
+                {agreement.agreement_number}
+              </Text>
+            </View>
             <TouchableOpacity
               style={styles.dialogClose}
               onPress={() => !submitting && onClose()}
@@ -297,19 +319,26 @@ export const CountersignModal = ({
             scrollEnabled={scrollOn}
             keyboardShouldPersistTaps="handled"
           >
-            <Text style={styles.csIntro}>
-              {agreement.employee_name || agreement.user?.name} has signed. Sign
-              below as Director / Operations Manager to fully execute this
-              agreement — the final copy (with FWIS + CEIS) will be emailed to
-              both the employee and admin automatically, and will appear here as
-              "Fully Executed".
-            </Text>
+            <View style={styles.csNotice}>
+              <Text style={styles.csIntro}>
+                <Text style={{ color: COLORS.text, fontWeight: "700" }}>
+                  {agreement.employee_name || agreement.user?.name}
+                </Text>{" "}
+                has signed. Countersign below as Director / Operations Manager
+                to fully execute this agreement. The completed copy (with FWIS +
+                CEIS) will be emailed automatically and marked as{" "}
+                <Text style={{ color: COLORS.success, fontWeight: "700" }}>
+                  Fully Executed
+                </Text>
+                .
+              </Text>
+            </View>
 
             <Text style={styles.inputLabel}>Signature Name</Text>
             <TextInput
               value={name}
               onChangeText={setName}
-              placeholder="Full name"
+              placeholder="Enter full name"
               placeholderTextColor={COLORS.textMuted}
               style={styles.input}
             />
@@ -324,13 +353,15 @@ export const CountersignModal = ({
                   onPress={() => setMode("draw")}
                 >
                   <PenTool
-                    size={14}
-                    color={mode === "draw" ? COLORS.text : COLORS.textMuted}
+                    size={13}
+                    color={
+                      mode === "draw" ? COLORS.background : COLORS.textMuted
+                    }
                   />
                   <Text
                     style={[
                       styles.modeText,
-                      mode === "draw" && { color: COLORS.text },
+                      mode === "draw" && styles.modeTextActive,
                     ]}
                   >
                     Draw
@@ -341,13 +372,15 @@ export const CountersignModal = ({
                   onPress={() => setMode("auto")}
                 >
                   <Wand2
-                    size={14}
-                    color={mode === "auto" ? COLORS.text : COLORS.textMuted}
+                    size={13}
+                    color={
+                      mode === "auto" ? COLORS.background : COLORS.textMuted
+                    }
                   />
                   <Text
                     style={[
                       styles.modeText,
-                      mode === "auto" && { color: COLORS.text },
+                      mode === "auto" && styles.modeTextActive,
                     ]}
                   >
                     Auto-Generate
@@ -378,7 +411,7 @@ export const CountersignModal = ({
                       <Path
                         key={i}
                         d={d}
-                        stroke="#111111"
+                        stroke={COLORS.background}
                         strokeWidth={2.5}
                         fill="none"
                         strokeLinecap="round"
@@ -388,7 +421,7 @@ export const CountersignModal = ({
                     {!!current && (
                       <Path
                         d={current}
-                        stroke="#111111"
+                        stroke={COLORS.background}
                         strokeWidth={2.5}
                         fill="none"
                         strokeLinecap="round"
@@ -401,7 +434,7 @@ export const CountersignModal = ({
                     <SvgText
                       x={size.w / 2}
                       y={size.h / 2 + fontSize / 3}
-                      fill="#111111"
+                      fill={COLORS.background}
                       fontSize={fontSize}
                       fontStyle="italic"
                       fontFamily={Platform.select({
@@ -437,7 +470,7 @@ export const CountersignModal = ({
                 }}
               >
                 <Eraser size={14} color={COLORS.textSecondary} />
-                <Text style={styles.clearText}>Clear</Text>
+                <Text style={styles.clearText}>Clear Signature</Text>
               </TouchableOpacity>
             )}
 
@@ -472,11 +505,7 @@ export const CountersignModal = ({
 // ───────────────────────────────────────────────────────────────
 // Screen
 // ───────────────────────────────────────────────────────────────
-export default function EmploymentAgreementsScreen({
-  navigation,
-}: {
-  navigation: any;
-}) {
+function AdminEmploymentAgreementsScreen({ navigation }: { navigation: any }) {
   const [tab, setTab] = useState<"staff" | "all">("staff");
   const [staff, setStaff] = useState<Staff[]>([]);
   const [agreements, setAgreements] = useState<Agreement[]>([]);
@@ -637,7 +666,6 @@ export default function EmploymentAgreementsScreen({
   const to = Math.min(page * PAGE_SIZE, total);
   const filters = tab === "staff" ? STAFF_FILTERS : AGREEMENT_FILTERS;
 
-  // ─── Actions ───
   const sendAgreement = async (userId: number) => {
     if (!adminId) {
       Alert.alert("Error", "Could not identify the logged-in admin.");
@@ -694,7 +722,7 @@ export default function EmploymentAgreementsScreen({
         text1: r.json?.message || "Agreement fully executed.",
       });
       setCsTarget(null);
-      await fetchAll(); // status now shows Fully Executed
+      await fetchAll();
     } catch (e) {
       console.log("COUNTERSIGN ERROR:", e);
       Alert.alert("Error", "Failed to countersign.");
@@ -703,17 +731,19 @@ export default function EmploymentAgreementsScreen({
     }
   };
 
-  // ─── UI pieces ───
   const Badge = ({ k }: { k: string }) => {
     const m = metaFor(k);
     return (
-      <View style={[styles.badge, { backgroundColor: m.bg }]}>
-        <Text style={[styles.badgeText, { color: m.fg }]}>{m.label}</Text>
+      <View
+        style={[styles.badge, { backgroundColor: m.bg, borderColor: m.border }]}
+      >
+        <Text style={[styles.badgeText, { color: m.fg }]} numberOfLines={2}>
+          {m.label}
+        </Text>
       </View>
     );
   };
 
-  // showStatutory = false on Active Staff tab → only View PDF
   const Links = ({
     a,
     showStatutory = true,
@@ -724,40 +754,72 @@ export default function EmploymentAgreementsScreen({
     <>
       {!!agreementPdfUrl(a) && (
         <TouchableOpacity
+          style={styles.docChip}
           onPress={() => openUrl(agreementPdfUrl(a))}
-          hitSlop={8}
+          hitSlop={6}
         >
           <Text style={styles.link}>View PDF</Text>
         </TouchableOpacity>
       )}
       {showStatutory && a.fwis_attached !== false && (
-        <TouchableOpacity onPress={() => openUrl(FWIS_URL)} hitSlop={8}>
+        <TouchableOpacity
+          style={styles.docChip}
+          onPress={() => openUrl(FWIS_URL)}
+          hitSlop={6}
+        >
           <Text style={styles.link}>FWIS</Text>
         </TouchableOpacity>
       )}
       {showStatutory && a.ceis_attached !== false && (
-        <TouchableOpacity onPress={() => openUrl(CEIS_URL)} hitSlop={8}>
+        <TouchableOpacity
+          style={styles.docChip}
+          onPress={() => openUrl(CEIS_URL)}
+          hitSlop={6}
+        >
           <Text style={styles.link}>CEIS</Text>
         </TouchableOpacity>
       )}
     </>
   );
 
-  const SendBtn = ({ userId, label }: { userId: number; label: string }) => {
+  const SendBtn = ({
+    userId,
+    label,
+    accent = "teal",
+  }: {
+    userId: number;
+    label: string;
+    accent?: "teal" | "lime";
+  }) => {
     const busy = sendingId === userId;
+    const isLime = accent === "lime";
     return (
       <TouchableOpacity
-        style={[styles.outlineBtn, busy && { opacity: 0.6 }]}
+        style={[
+          styles.outlineBtn,
+          isLime && styles.limeOutlineBtn,
+          busy && { opacity: 0.6 },
+        ]}
         onPress={() => sendAgreement(userId)}
         disabled={busy}
         activeOpacity={0.85}
       >
         {busy ? (
-          <ActivityIndicator size="small" color={COLORS.primaryLight} />
+          <ActivityIndicator
+            size="small"
+            color={isLime ? COLORS.lime : COLORS.primaryLight}
+          />
         ) : (
           <>
-            <Send size={14} color={COLORS.primaryLight} />
-            <Text style={styles.outlineText}>{label}</Text>
+            <Send
+              size={14}
+              color={isLime ? COLORS.lime : COLORS.primaryLight}
+            />
+            <Text
+              style={[styles.outlineText, isLime && styles.limeOutlineText]}
+            >
+              {label}
+            </Text>
           </>
         )}
       </TouchableOpacity>
@@ -779,7 +841,6 @@ export default function EmploymentAgreementsScreen({
     const k = statusKey(a);
     return (
       <View key={s.id} style={styles.card}>
-        {/* Name + Email on left, Status badge on right */}
         <View style={styles.nameStatusRow}>
           <View style={styles.nameEmailCol}>
             <Text style={styles.name} numberOfLines={1}>
@@ -792,13 +853,23 @@ export default function EmploymentAgreementsScreen({
           <Badge k={k} />
         </View>
 
+        <View style={styles.cardDivider} />
+
         <View style={styles.actions}>
-          {k === "not_sent" && <SendBtn userId={s.id} label="Send Agreement" />}
+          {k === "not_sent" && (
+            <SendBtn userId={s.id} label="Send Agreement" accent="lime" />
+          )}
+
           {k === "pending_signature" && a && (
             <SendBtn userId={s.id} label="Resend / Send Again" />
           )}
+
+          {k === "fully_executed" && a && (
+            <SendBtn userId={s.id} label="Send Again" />
+          )}
+
           {k === "awaiting_countersignature" && a && <CountersignBtn a={a} />}
-          {/* Active Staff: only View PDF (no FWIS / CEIS) */}
+
           {!!a && <Links a={a} showStatutory={false} />}
         </View>
       </View>
@@ -809,9 +880,11 @@ export default function EmploymentAgreementsScreen({
     const k = statusKey(a);
     return (
       <View key={a.id} style={styles.card}>
-        <Text style={styles.agrNo}>{a.agreement_number}</Text>
+        <View style={styles.agrTopRow}>
+          <Text style={styles.agrNo}>{a.agreement_number}</Text>
+          <Badge k={k} />
+        </View>
 
-        {/* Name + Email on left, Status badge on right */}
         <View style={styles.nameStatusRow}>
           <View style={styles.nameEmailCol}>
             <Text style={styles.name} numberOfLines={1}>
@@ -821,36 +894,37 @@ export default function EmploymentAgreementsScreen({
               {a.employee_email || a.user?.email}
             </Text>
           </View>
-          <Badge k={k} />
         </View>
 
         <View style={styles.metaGrid}>
           <View style={styles.metaItem}>
-            <Text style={styles.metaLabel}>Category</Text>
+            <Text style={styles.metaLabel}>CATEGORY</Text>
             <Text style={styles.metaValue}>
               {humanize(a.employment_type) || "-"}
             </Text>
           </View>
           <View style={styles.metaItem}>
-            <Text style={styles.metaLabel}>Classification</Text>
+            <Text style={styles.metaLabel}>CLASSIFICATION</Text>
             <Text style={styles.metaValue}>
               {a.classification_level ? `Level ${a.classification_level}` : "-"}
             </Text>
           </View>
           <View style={styles.metaItem}>
-            <Text style={styles.metaLabel}>Commencement</Text>
+            <Text style={styles.metaLabel}>COMMENCEMENT</Text>
             <Text style={styles.metaValue}>{fmtDate(a.commencement_date)}</Text>
           </View>
         </View>
 
+        <View style={styles.cardDivider} />
+
         <View style={styles.actions}>
-          {/* All Employment Agreements tab: show View PDF + FWIS + CEIS */}
           <Links a={a} showStatutory={true} />
           {k === "pending_signature" && (
             <TouchableOpacity
+              style={styles.docChip}
               onPress={() => sendAgreement(a.user_id)}
               disabled={sendingId === a.user_id}
-              hitSlop={8}
+              hitSlop={6}
             >
               {sendingId === a.user_id ? (
                 <ActivityIndicator size="small" color={COLORS.primaryLight} />
@@ -885,8 +959,8 @@ export default function EmploymentAgreementsScreen({
               setRefreshing(true);
               fetchAll();
             }}
-            tintColor={COLORS.primary}
-            colors={[COLORS.primary]}
+            tintColor={COLORS.primaryLight}
+            colors={[COLORS.primaryLight, COLORS.lime]}
           />
         }
       >
@@ -904,9 +978,17 @@ export default function EmploymentAgreementsScreen({
             >
               <ArrowLeft size={16} color={COLORS.text} />
             </TouchableOpacity>
-            <Text style={styles.heroTitle} numberOfLines={1}>
-              Employment Agreements
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.heroEyebrow}>WORKFORCE COMPLIANCE</Text>
+              <Text style={styles.heroTitle} numberOfLines={1}>
+                Employment Agreements
+              </Text>
+            </View>
+            {!loading && (
+              <View style={styles.heroCountPill}>
+                <Text style={styles.heroCountText}>{total}</Text>
+              </View>
+            )}
           </View>
         </LinearGradient>
 
@@ -937,12 +1019,14 @@ export default function EmploymentAgreementsScreen({
         </View>
 
         {tab === "staff" && (
-          <Text style={styles.help}>
-            Sending is one click — every field (name, address, licence, etc.) is
-            pulled automatically from the employee's registration data. Category
-            of Employment defaults to Casual; the employee confirms or changes
-            it themselves on the signing page before they sign.
-          </Text>
+          <View style={styles.helpCard}>
+            <Text style={styles.help}>
+              Sending is one click — every field (name, address, licence, etc.)
+              is pulled automatically from the employee's registration data.
+              Category of Employment defaults to Casual; the employee confirms
+              or changes it themselves on the signing page before they sign.
+            </Text>
+          </View>
         )}
 
         <View style={styles.searchBox}>
@@ -950,48 +1034,75 @@ export default function EmploymentAgreementsScreen({
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search by name or email..."
+            placeholder="Search by name, email, or agreement #..."
             placeholderTextColor={COLORS.textMuted}
             style={styles.searchInput}
             autoCapitalize="none"
           />
+          {!!search && (
+            <TouchableOpacity onPress={() => setSearch("")} hitSlop={8}>
+              <X size={15} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={styles.filterWrap}>
           <TouchableOpacity
-            style={styles.filterBtn}
+            style={[
+              styles.filterBtn,
+              filter !== "all" && styles.filterBtnActive,
+            ]}
             onPress={() => setFilterOpen((v) => !v)}
             activeOpacity={0.85}
           >
-            <Text style={styles.filterText}>
+            <Text
+              style={[
+                styles.filterText,
+                filter !== "all" && { color: COLORS.lime },
+              ]}
+            >
               {filters.find((f) => f.key === filter)?.label}
             </Text>
-            <ChevronDown size={16} color={COLORS.textSecondary} />
+            <ChevronDown
+              size={16}
+              color={filter !== "all" ? COLORS.lime : COLORS.textSecondary}
+            />
           </TouchableOpacity>
           {filterOpen && (
             <View style={styles.filterMenu}>
-              {filters.map((f) => (
-                <TouchableOpacity
-                  key={f.key}
-                  style={styles.option}
-                  onPress={() => {
-                    setFilter(f.key);
-                    setFilterOpen(false);
-                  }}
-                >
-                  <Text style={styles.optionText}>{f.label}</Text>
-                  {filter === f.key && (
-                    <Check size={16} color={COLORS.primaryLight} />
-                  )}
-                </TouchableOpacity>
-              ))}
+              {filters.map((f) => {
+                const selected = filter === f.key;
+                return (
+                  <TouchableOpacity
+                    key={f.key}
+                    style={[
+                      styles.option,
+                      selected && { backgroundColor: COLORS.limeGlow },
+                    ]}
+                    onPress={() => {
+                      setFilter(f.key);
+                      setFilterOpen(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.optionText,
+                        selected && { color: COLORS.lime, fontWeight: "700" },
+                      ]}
+                    >
+                      {f.label}
+                    </Text>
+                    {selected && <Check size={16} color={COLORS.lime} />}
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           )}
         </View>
 
         {loading ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color={COLORS.primary} />
+            <ActivityIndicator size="large" color={COLORS.primaryLight} />
             <Text style={styles.centerText}>Loading...</Text>
           </View>
         ) : error ? (
@@ -1009,7 +1120,9 @@ export default function EmploymentAgreementsScreen({
           </View>
         ) : total === 0 ? (
           <View style={styles.center}>
-            <FileText size={28} color={COLORS.primaryLight} />
+            <View style={styles.emptyIconBox}>
+              <FileText size={26} color={COLORS.primaryLight} />
+            </View>
             <Text style={styles.centerText}>
               {tab === "staff" ? "No staff found." : "No agreements found."}
             </Text>
@@ -1022,28 +1135,37 @@ export default function EmploymentAgreementsScreen({
                 : (pageItems as Agreement[]).map(renderAgreement)}
             </View>
 
-            <Text style={styles.showing}>
-              Showing {from}–{to} of {total}{" "}
-              {tab === "staff" ? "staff" : "agreements"}
-            </Text>
-            <View style={styles.pager}>
-              <TouchableOpacity
-                style={[styles.pageBtn, page <= 1 && { opacity: 0.4 }]}
-                disabled={page <= 1}
-                onPress={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                <Text style={styles.pageBtnText}>Previous</Text>
-              </TouchableOpacity>
-              <Text style={styles.pageInfo}>
-                Page {page} of {pages}
+            <View style={styles.footerBar}>
+              <Text style={styles.showing}>
+                Showing{" "}
+                <Text style={{ color: COLORS.text, fontWeight: "700" }}>
+                  {from}–{to}
+                </Text>{" "}
+                of{" "}
+                <Text style={{ color: COLORS.lime, fontWeight: "700" }}>
+                  {total}
+                </Text>{" "}
+                {tab === "staff" ? "staff" : "agreements"}
               </Text>
-              <TouchableOpacity
-                style={[styles.pageBtn, page >= pages && { opacity: 0.4 }]}
-                disabled={page >= pages}
-                onPress={() => setPage((p) => Math.min(pages, p + 1))}
-              >
-                <Text style={styles.pageBtnText}>Next</Text>
-              </TouchableOpacity>
+              <View style={styles.pager}>
+                <TouchableOpacity
+                  style={[styles.pageBtn, page <= 1 && { opacity: 0.35 }]}
+                  disabled={page <= 1}
+                  onPress={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  <Text style={styles.pageBtnText}>Previous</Text>
+                </TouchableOpacity>
+                <Text style={styles.pageInfo}>
+                  Page {page} of {pages}
+                </Text>
+                <TouchableOpacity
+                  style={[styles.pageBtn, page >= pages && { opacity: 0.35 }]}
+                  disabled={page >= pages}
+                  onPress={() => setPage((p) => Math.min(pages, p + 1))}
+                >
+                  <Text style={styles.pageBtnText}>Next</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </>
         )}
@@ -1062,45 +1184,110 @@ export default function EmploymentAgreementsScreen({
   );
 }
 
+export default function EmploymentAgreementsScreen(props: { navigation: any }) {
+  const [userType, setUserType] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      let t = (await AsyncStorage.getItem("@user_type")) || "";
+      if (!t) {
+        for (const k of USER_STORAGE_KEYS) {
+          try {
+            const raw = await AsyncStorage.getItem(k);
+            const u = raw ? JSON.parse(raw) : null;
+            if (u?.user_type) {
+              t = u.user_type;
+              break;
+            }
+          } catch {}
+        }
+      }
+      setUserType(
+        String(t || "admin")
+          .toLowerCase()
+          .trim(),
+      );
+    })();
+  }, []);
+
+  if (userType === null) {
+    return (
+      <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+        <ActivityIndicator
+          size="large"
+          color={COLORS.primaryLight}
+          style={{ marginTop: 120 }}
+        />
+      </View>
+    );
+  }
+  return userType === "staff" ? (
+    <MyEmploymentAgreementScreen {...props} />
+  ) : (
+    <AdminEmploymentAgreementsScreen {...props} />
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { paddingBottom: 40 },
+  scroll: { paddingBottom: 44 },
+
   hero: {
-    marginHorizontal: 12,
-    marginTop: 25,
+    marginHorizontal: 14,
+    marginTop: 18,
     padding: 16,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
     overflow: "hidden",
   },
   heroTop: { flexDirection: "row", alignItems: "center" },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.card,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
   },
+  heroEyebrow: {
+    color: COLORS.lime,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginBottom: 2,
+  },
   heroTitle: {
-    flex: 1,
     color: COLORS.text,
     fontSize: 18,
     fontWeight: "800",
     letterSpacing: -0.3,
   },
+  heroCountPill: {
+    backgroundColor: COLORS.limeGlow,
+    borderWidth: 1,
+    borderColor: "rgba(166,190,78,0.35)",
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    marginLeft: 10,
+  },
+  heroCountText: {
+    color: COLORS.lime,
+    fontSize: 12.5,
+    fontWeight: "800",
+  },
 
   segment: {
     flexDirection: "row",
-    marginHorizontal: 12,
+    marginHorizontal: 14,
     marginTop: 14,
     padding: 4,
     borderRadius: 14,
-    backgroundColor: COLORS.card,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
   },
@@ -1109,28 +1296,49 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 11,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     borderRadius: 10,
   },
-  segmentActive: { backgroundColor: COLORS.primary },
-  segmentText: { color: COLORS.textMuted, fontSize: 13, fontWeight: "700" },
-  segmentTextActive: { color: COLORS.text },
-
-  help: {
+  segmentActive: {
+    backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
+  },
+  segmentText: {
     color: COLORS.textMuted,
-    fontSize: 12.5,
-    lineHeight: 19,
-    marginHorizontal: 16,
-    marginTop: 14,
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  segmentTextActive: {
+    color: COLORS.text,
+    fontWeight: "800",
+  },
+
+  helpCard: {
+    marginHorizontal: 14,
+    marginTop: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.lime,
+  },
+  help: {
+    color: COLORS.textSecondary,
+    fontSize: 11.5,
+    lineHeight: 18,
   },
 
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginHorizontal: 12,
-    marginTop: 14,
-    paddingHorizontal: 12,
+    marginHorizontal: 14,
+    marginTop: 12,
+    paddingHorizontal: 13,
     borderRadius: 12,
     backgroundColor: COLORS.card,
     borderWidth: 1,
@@ -1139,10 +1347,11 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     color: COLORS.text,
-    fontSize: 14.5,
-    paddingVertical: 12,
+    fontSize: 13,
+    paddingVertical: 11,
   },
-  filterWrap: { marginHorizontal: 12, marginTop: 10, zIndex: 5 },
+
+  filterWrap: { marginHorizontal: 14, marginTop: 10, zIndex: 5 },
   filterBtn: {
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -1150,17 +1359,21 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 12,
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
   },
-  filterText: { color: COLORS.text, fontSize: 13.5, fontWeight: "600" },
+  filterBtnActive: {
+    backgroundColor: COLORS.limeGlow,
+    borderColor: "rgba(166,190,78,0.40)",
+  },
+  filterText: { color: COLORS.text, fontSize: 12.5, fontWeight: "700" },
   filterMenu: {
     marginTop: 6,
     alignSelf: "stretch",
     backgroundColor: COLORS.cardElevated,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     overflow: "hidden",
@@ -1169,14 +1382,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 13,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.cardBorder,
   },
-  optionText: { color: COLORS.text, fontSize: 14 },
+  optionText: { color: COLORS.text, fontSize: 13.5 },
 
-  list: { paddingHorizontal: 12, marginTop: 14, gap: 12 },
+  list: { paddingHorizontal: 14, marginTop: 14, gap: 12 },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 20,
@@ -1184,15 +1397,20 @@ const styles = StyleSheet.create({
     borderColor: COLORS.cardBorder,
     padding: 16,
   },
+  agrTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 10,
+  },
   agrNo: {
-    color: COLORS.primaryLight,
+    color: COLORS.lime,
     fontSize: 11.5,
     fontWeight: "800",
-    letterSpacing: 0.4,
-    marginBottom: 6,
+    letterSpacing: 0.6,
   },
 
-  // Name + Email left, Badge right (same row)
   nameStatusRow: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -1201,111 +1419,159 @@ const styles = StyleSheet.create({
   },
   nameEmailCol: {
     flex: 1,
-    minWidth: 0, // allows text truncation
+    minWidth: 0,
   },
-  name: { color: COLORS.text, fontSize: 15.5, fontWeight: "700" },
-  email: { color: COLORS.textSecondary, fontSize: 13, marginTop: 3 },
+  name: { color: COLORS.text, fontSize: 15.5, fontWeight: "800" },
+  email: { color: COLORS.textSecondary, fontSize: 12.5, marginTop: 3 },
 
   metaGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 14,
-    marginTop: 12,
+    gap: 12,
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
   },
-  metaItem: { minWidth: 90 },
+  metaItem: { flex: 1, minWidth: 85 },
   metaLabel: {
     color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.3,
-    marginBottom: 2,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+    marginBottom: 3,
   },
-  metaValue: { color: COLORS.text, fontSize: 13.5, fontWeight: "600" },
+  metaValue: { color: COLORS.text, fontSize: 13, fontWeight: "700" },
 
   badge: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
+    borderWidth: 1,
     flexShrink: 0,
-    maxWidth: 160,
+    maxWidth: 165,
   },
-  badgeText: { fontSize: 11.5, fontWeight: "800", textAlign: "center" },
+  badgeText: { fontSize: 10, fontWeight: "800", textAlign: "center" },
+
+  cardDivider: {
+    height: 1,
+    backgroundColor: COLORS.cardBorder,
+    marginVertical: 12,
+  },
 
   actions: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 14,
-    marginTop: 14,
+    gap: 10,
   },
   outlineBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    minHeight: 40,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    gap: 7,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
-    backgroundColor: COLORS.primaryGlow,
+    backgroundColor: "rgba(8,127,114,0.16)",
   },
   outlineText: {
     color: COLORS.primaryLight,
     fontWeight: "800",
-    fontSize: 13.5,
+    fontSize: 12.5,
+  },
+  limeOutlineBtn: {
+    borderColor: "rgba(166,190,78,0.45)",
+    backgroundColor: COLORS.limeGlow,
+  },
+  limeOutlineText: {
+    color: COLORS.lime,
   },
   dangerBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
-    minHeight: 40,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    gap: 7,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
-    backgroundColor: COLORS.dangerBg,
+    borderColor: "rgba(248,113,113,0.40)",
+    backgroundColor: "rgba(248,113,113,0.12)",
   },
-  dangerText: { color: COLORS.danger, fontWeight: "800", fontSize: 13.5 },
+  dangerText: { color: COLORS.danger, fontWeight: "800", fontSize: 12.5 },
+  docChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
   link: {
     color: COLORS.primaryLight,
     fontWeight: "700",
-    fontSize: 13.5,
-    textDecorationLine: "underline",
+    fontSize: 12.5,
   },
 
+  footerBar: {
+    marginHorizontal: 14,
+    marginTop: 16,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
   showing: {
     color: COLORS.textMuted,
     fontSize: 12.5,
-    marginHorizontal: 16,
-    marginTop: 16,
   },
   pager: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginHorizontal: 12,
-    marginTop: 10,
+    marginTop: 12,
   },
   pageBtn: {
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
+    backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
   },
   pageBtnText: {
     color: COLORS.primaryLight,
     fontWeight: "800",
-    fontSize: 13.5,
+    fontSize: 13,
   },
   pageInfo: { color: COLORS.textSecondary, fontSize: 13, fontWeight: "600" },
 
   center: {
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 70,
+    paddingVertical: 64,
+    marginHorizontal: 14,
+    marginTop: 14,
+    borderRadius: 20,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  emptyIconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: "rgba(8,127,114,0.14)",
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    alignItems: "center",
+    justifyContent: "center",
   },
   centerText: {
     marginTop: 12,
@@ -1315,23 +1581,25 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: COLORS.danger,
-    fontWeight: "600",
+    fontWeight: "700",
     textAlign: "center",
     paddingHorizontal: 24,
   },
   retryBtn: {
     marginTop: 14,
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     paddingVertical: 10,
     borderRadius: 12,
     backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
   },
   retryText: { color: COLORS.text, fontWeight: "800", fontSize: 13 },
 
   // Countersign modal
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(5,8,7,0.85)",
+    backgroundColor: "rgba(5,8,7,0.88)",
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 16,
@@ -1352,37 +1620,54 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 16,
   },
-  dialogTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800", flex: 1 },
+  dialogEyebrow: {
+    color: COLORS.lime,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginBottom: 2,
+  },
+  dialogTitle: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
   dialogClose: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: COLORS.primaryGlow,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
     alignItems: "center",
     justifyContent: "center",
   },
   dialogBody: { padding: 18 },
+  csNotice: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    padding: 12,
+    marginBottom: 16,
+  },
   csIntro: {
     color: COLORS.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
-    marginBottom: 16,
+    fontSize: 12.5,
+    lineHeight: 19,
   },
   inputLabel: {
     color: COLORS.textSecondary,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800",
+    letterSpacing: 0.3,
     marginBottom: 8,
   },
   input: {
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 12,
+    paddingHorizontal: 14,
     paddingVertical: 12,
     color: COLORS.text,
-    fontSize: 14.5,
+    fontSize: 14,
   },
   signHeader: {
     flexDirection: "row",
@@ -1394,8 +1679,8 @@ const styles = StyleSheet.create({
   modeToggle: {
     flexDirection: "row",
     padding: 3,
-    borderRadius: 10,
-    backgroundColor: COLORS.card,
+    borderRadius: 11,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
   },
@@ -1407,8 +1692,9 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 8,
   },
-  modeActive: { backgroundColor: COLORS.primary },
+  modeActive: { backgroundColor: COLORS.lime },
   modeText: { color: COLORS.textMuted, fontSize: 12, fontWeight: "700" },
+  modeTextActive: { color: COLORS.background, fontWeight: "800" },
   pad: {
     height: 170,
     borderRadius: 14,
@@ -1421,8 +1707,8 @@ const styles = StyleSheet.create({
   },
   padHint: {
     position: "absolute",
-    color: "#8A9A96",
-    fontSize: 15,
+    color: "#7E8F8B",
+    fontSize: 14.5,
     fontWeight: "600",
     textAlign: "center",
     paddingHorizontal: 20,
@@ -1433,8 +1719,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
   },
-  clearText: { color: COLORS.textSecondary, fontSize: 12.5, fontWeight: "700" },
+  clearText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
   dialogButtons: { flexDirection: "row", gap: 12, marginTop: 20 },
   cancelBtn: {
     flex: 1,
@@ -1442,10 +1738,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 13,
     borderRadius: 12,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
+    borderColor: COLORS.cardBorder,
   },
-  cancelText: { color: COLORS.primaryLight, fontWeight: "800", fontSize: 14 },
+  cancelText: {
+    color: COLORS.textSecondary,
+    fontWeight: "800",
+    fontSize: 13.5,
+  },
   primaryBtn: {
     flex: 1.6,
     alignItems: "center",
@@ -1453,6 +1754,8 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
     backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
   },
-  primaryText: { color: COLORS.text, fontWeight: "800", fontSize: 14 },
+  primaryText: { color: COLORS.text, fontWeight: "800", fontSize: 13.5 },
 });

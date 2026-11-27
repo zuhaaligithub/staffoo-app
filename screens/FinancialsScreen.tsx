@@ -5,7 +5,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StatusBar,
-  Alert,
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
@@ -31,11 +30,10 @@ import {
 } from "lucide-react-native";
 import { BASE_URL, getAuthToken } from "../services/authApi";
 
-// Host (no /api) used for invoice files and the share-invoice endpoint,
-// same as JobPaymentHistory.tsx
+// Host (no /api) used for invoice files and the share-invoice endpoint
 const HOST = "https://apis-staging.staffoo.com.au";
 
-// ─── Theme: same as the Payment History page ───
+// ─── Theme ───
 const COLORS = {
   primary: "#8CA23C",
   primaryLight: "#A6BE4E",
@@ -115,7 +113,6 @@ const getStatusMeta = (status: string = "") => {
   }
 };
 
-// 1 … 4 5 6 … 27
 const buildPages = (current: number, last: number): (number | string)[] => {
   const set = new Set<number>(
     [1, last, current - 1, current, current + 1].filter(
@@ -160,7 +157,46 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
   // payout
   const [payoutId, setPayoutId] = useState<number | null>(null);
 
-  // ─── API: customers for the filter dropdown ───
+  // ─── Custom Modal State ───
+  const [modal, setModal] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    type: "success" | "error" | "warning" | "info" | "confirm";
+    confirmText: string;
+    cancelText: string;
+    onConfirm?: () => void;
+  }>({
+    visible: false,
+    title: "",
+    message: "",
+    type: "info",
+    confirmText: "OK",
+    cancelText: "Cancel",
+  });
+
+  const showModal = (opts: {
+    title: string;
+    message: string;
+    type?: "success" | "error" | "warning" | "info" | "confirm";
+    confirmText?: string;
+    cancelText?: string;
+    onConfirm?: () => void;
+  }) => {
+    setModal({
+      visible: true,
+      title: opts.title,
+      message: opts.message,
+      type: opts.type || "info",
+      confirmText: opts.confirmText || "OK",
+      cancelText: opts.cancelText || "Cancel",
+      onConfirm: opts.onConfirm,
+    });
+  };
+
+  const hideModal = () => setModal((m) => ({ ...m, visible: false }));
+
+  // ─── API: customers ───
   const fetchCustomers = useCallback(async () => {
     try {
       setCustomersLoading(true);
@@ -191,7 +227,7 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
     }
   }, []);
 
-  // ─── API: transactions (page in payload, optional client filter) ───
+  // ─── API: transactions ───
   const fetchTransactions = useCallback(
     async (pageNo: number, userId: number | null, silent = false) => {
       const id = ++reqId.current;
@@ -206,7 +242,6 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
         const query =
           `page=${pageNo}` + (userId != null ? `&user_id=${userId}` : "");
 
-        // try the plain path first, fall back to /admin on a 404
         let response = await fetch(`${BASE_URL}/client-transactions?${query}`, {
           method: "GET",
           headers,
@@ -218,7 +253,7 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
           );
         }
         const json = await response.json();
-        if (id !== reqId.current) return; // stale
+        if (id !== reqId.current) return;
 
         if (!response.ok || !Array.isArray(json?.data)) {
           setTransactions([]);
@@ -245,7 +280,6 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
     [],
   );
 
-  // on enter: customers + first page
   useEffect(() => {
     fetchCustomers();
     fetchTransactions(1, null);
@@ -269,10 +303,14 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
     fetchTransactions(page, clientId, true);
   };
 
-  // ─── actions ───
+  // ─── Actions ───
   const handleView = async (tx: Transaction) => {
     if (!tx.invoice_filename) {
-      Alert.alert("No Invoice", "Invoice not available.");
+      showModal({
+        title: "No Invoice",
+        message: "Invoice is not available for this transaction.",
+        type: "warning",
+      });
       return;
     }
     const pdfUrl = `${HOST}/storage/invoices/${tx.invoice_filename}`;
@@ -282,7 +320,11 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
     try {
       await Linking.openURL(viewUrl);
     } catch {
-      Alert.alert("Cannot Open", "Please check your internet connection.");
+      showModal({
+        title: "Cannot Open",
+        message: "Please check your internet connection.",
+        type: "error",
+      });
     }
   };
 
@@ -295,11 +337,19 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
   const addEmail = () => {
     const t = emailInput.trim().toLowerCase();
     if (!emailRegex.test(t)) {
-      Alert.alert("Invalid Email", "Please enter a valid email address.");
+      showModal({
+        title: "Invalid Email",
+        message: "Please enter a valid email address.",
+        type: "error",
+      });
       return;
     }
     if (emailList.includes(t)) {
-      Alert.alert("Duplicate", "This email is already added.");
+      showModal({
+        title: "Duplicate",
+        message: "This email is already added.",
+        type: "warning",
+      });
       return;
     }
     setEmailList((p) => [...p, t]);
@@ -314,7 +364,11 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
       emails.push(typed);
     }
     if (emails.length === 0) {
-      Alert.alert("Invalid Email", "Please enter at least one valid email.");
+      showModal({
+        title: "Invalid Email",
+        message: "Please enter at least one valid email.",
+        type: "error",
+      });
       return;
     }
     try {
@@ -335,13 +389,25 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
       const json = await response.json().catch(() => null);
       if (response.ok) {
         setShareTx(null);
-        Alert.alert("Success", "Invoice sent successfully!");
+        showModal({
+          title: "Success",
+          message: "Invoice sent successfully!",
+          type: "success",
+        });
       } else {
-        Alert.alert("Error", json?.message || "Failed to send invoice.");
+        showModal({
+          title: "Error",
+          message: json?.message || "Failed to send invoice.",
+          type: "error",
+        });
       }
     } catch (err) {
       console.log("SHARE INVOICE ERROR:", err);
-      Alert.alert("Error", "Network error. Please try again.");
+      showModal({
+        title: "Error",
+        message: "Network error. Please try again.",
+        type: "error",
+      });
     } finally {
       setSharing(false);
     }
@@ -353,7 +419,6 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
     return `$${n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
   };
 
-  // job_roster_id comes as a JSON string like "[815]" or "[808,809]"
   const getRosterIds = (tx: Transaction): number[] => {
     const raw = tx.job_roster_id;
     if (!raw) return [];
@@ -366,7 +431,6 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
     return (String(raw).match(/\d+/g) || []).map(Number);
   };
 
-  // POST release-payout/{id} with an empty body ({})
   const releasePayout = async (rosterId: number) => {
     const token = await getAuthToken();
     const init = {
@@ -396,7 +460,11 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
   const runPayout = async (tx: Transaction) => {
     const ids = getRosterIds(tx);
     if (ids.length === 0) {
-      Alert.alert("Payout", "No job found for this transaction.");
+      showModal({
+        title: "Payout",
+        message: "No job found for this transaction.",
+        type: "warning",
+      });
       return;
     }
     try {
@@ -405,16 +473,28 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
       for (const id of ids) {
         const result = await releasePayout(id);
         if (!result.ok) {
-          Alert.alert("Payout failed", result.message || "Please try again.");
+          showModal({
+            title: "Payout failed",
+            message: result.message || "Please try again.",
+            type: "error",
+          });
           return;
         }
         lastMessage = result.message || "";
       }
-      Alert.alert("Success", lastMessage || "Payout released successfully.");
+      showModal({
+        title: "Success",
+        message: lastMessage || "Payout released successfully.",
+        type: "success",
+      });
       fetchTransactions(page, clientId, true);
     } catch (err) {
       console.log("RELEASE PAYOUT ERROR:", err);
-      Alert.alert("Error", "Network error. Please try again.");
+      showModal({
+        title: "Error",
+        message: "Network error. Please try again.",
+        type: "error",
+      });
     } finally {
       setPayoutId(null);
     }
@@ -422,19 +502,19 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
 
   const handlePayout = (tx: Transaction) => {
     if (payoutId != null) return;
-    Alert.alert(
-      "Release Payout",
-      `Release payout for ${formatMoney(tx.total_amount)} (${
+    showModal({
+      title: "Release Payout",
+      message: `Release payout for ${formatMoney(tx.total_amount)} (${
         tx.client_name || tx.user?.name || "client"
       })?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Release", onPress: () => runPayout(tx) },
-      ],
-    );
+      type: "confirm",
+      confirmText: "Release",
+      cancelText: "Cancel",
+      onConfirm: () => runPayout(tx),
+    });
   };
 
-  // ─── render helpers ───
+  // ─── Render helpers ───
   const selectedClient = customers.find((c) => c.id === clientId);
   const visibleCustomers = customers.filter((c) =>
     c.name.toLowerCase().includes(filterSearch.trim().toLowerCase()),
@@ -489,7 +569,6 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
 
         {hasInvoice ? (
           <View style={styles.actionRow}>
-            {/* VIEW */}
             <TouchableOpacity
               style={[styles.actionBtn, styles.actionBtnPrimary]}
               onPress={() => handleView(tx)}
@@ -499,7 +578,6 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
               <Text style={styles.actionBtnPrimaryText}>View</Text>
             </TouchableOpacity>
 
-            {/* SHARE */}
             <TouchableOpacity
               style={[styles.actionBtn, styles.actionBtnOutline]}
               onPress={() => openShare(tx)}
@@ -509,7 +587,6 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
               <Text style={styles.actionBtnOutlineText}>Share</Text>
             </TouchableOpacity>
 
-            {/* PAYOUT */}
             <TouchableOpacity
               style={[
                 styles.actionBtn,
@@ -759,7 +836,7 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
         )}
       </ScrollView>
 
-      {/* Share invoice (bottom sheet, same as Payment History) */}
+      {/* Share invoice bottom sheet */}
       <Modal
         visible={!!shareTx}
         transparent
@@ -841,6 +918,114 @@ export default function FinancialsScreen({ navigation }: { navigation: any }) {
                 </>
               )}
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─── Beautiful Custom Modal ─── */}
+      <Modal
+        visible={modal.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={hideModal}
+      >
+        <View style={styles.customModalOverlay}>
+          <View style={styles.customModalCard}>
+            <View
+              style={[
+                styles.customModalAccent,
+                {
+                  backgroundColor:
+                    modal.type === "success"
+                      ? COLORS.success
+                      : modal.type === "error"
+                      ? COLORS.danger
+                      : modal.type === "warning"
+                      ? COLORS.warning
+                      : COLORS.primary,
+                },
+              ]}
+            />
+
+            <View style={styles.customModalIconWrap}>
+              <View
+                style={[
+                  styles.customModalIconCircle,
+                  {
+                    backgroundColor:
+                      modal.type === "success"
+                        ? COLORS.successBg
+                        : modal.type === "error"
+                        ? COLORS.dangerBg
+                        : modal.type === "warning"
+                        ? COLORS.warningBg
+                        : "rgba(140,162,60,0.15)",
+                  },
+                ]}
+              >
+                {modal.type === "success" && (
+                  <Check size={26} color={COLORS.success} />
+                )}
+                {modal.type === "error" && (
+                  <X size={26} color={COLORS.danger} />
+                )}
+                {(modal.type === "warning" ||
+                  modal.type === "info" ||
+                  modal.type === "confirm") && (
+                  <Banknote
+                    size={26}
+                    color={
+                      modal.type === "confirm"
+                        ? COLORS.primaryLight
+                        : COLORS.warning
+                    }
+                  />
+                )}
+              </View>
+            </View>
+
+            <Text style={styles.customModalTitle}>{modal.title}</Text>
+            <Text style={styles.customModalMessage}>{modal.message}</Text>
+
+            <View style={styles.customModalButtons}>
+              {modal.type === "confirm" && (
+                <TouchableOpacity
+                  style={styles.customModalCancelBtn}
+                  onPress={hideModal}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.customModalCancelText}>
+                    {modal.cancelText}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity
+                style={[
+                  styles.customModalConfirmBtn,
+                  {
+                    backgroundColor:
+                      modal.type === "success"
+                        ? COLORS.success
+                        : modal.type === "error"
+                        ? COLORS.danger
+                        : modal.type === "warning"
+                        ? COLORS.warning
+                        : COLORS.primary,
+                    flex: modal.type === "confirm" ? 1.4 : 1,
+                  },
+                ]}
+                onPress={() => {
+                  hideModal();
+                  modal.onConfirm?.();
+                }}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.customModalConfirmText}>
+                  {modal.confirmText}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -932,7 +1117,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 
-  // card (same as Payment History)
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: 20,
@@ -1040,7 +1224,6 @@ const styles = StyleSheet.create({
   },
   noDocsText: { fontSize: 12, color: COLORS.textMuted, fontStyle: "italic" },
 
-  // pagination
   pager: { marginTop: 8 },
   showing: { color: COLORS.textMuted, fontSize: 12.5, marginBottom: 12 },
   pagerBtns: {
@@ -1087,7 +1270,7 @@ const styles = StyleSheet.create({
   },
   retryText: { color: "#fff", fontWeight: "700", fontSize: 13 },
 
-  // share bottom sheet
+  // Share bottom sheet
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.7)",
@@ -1176,4 +1359,83 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   sendText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+
+  // ─── Custom Modal ───
+  customModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 28,
+  },
+  customModalCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: COLORS.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    overflow: "hidden",
+    paddingBottom: 22,
+  },
+  customModalAccent: {
+    height: 5,
+  },
+  customModalIconWrap: {
+    alignItems: "center",
+    marginTop: 22,
+    marginBottom: 14,
+  },
+  customModalIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  customModalTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: COLORS.text,
+    textAlign: "center",
+    paddingHorizontal: 24,
+    marginBottom: 8,
+  },
+  customModalMessage: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: COLORS.textSecondary,
+    textAlign: "center",
+    paddingHorizontal: 28,
+    marginBottom: 24,
+  },
+  customModalButtons: {
+    flexDirection: "row",
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  customModalCancelBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: COLORS.cardBorder,
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  customModalCancelText: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  customModalConfirmBtn: {
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: "center",
+  },
+  customModalConfirmText: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "800",
+  },
 });

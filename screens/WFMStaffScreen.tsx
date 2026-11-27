@@ -305,7 +305,7 @@ export default function WFMStaffScreen({ navigation }: { navigation: any }) {
               disabled={approvingId === u.id}
               trackColor={{ false: "#2A3836", true: COLORS.primary }}
               thumbColor="#FFFFFF"
-              style={{ transform: [{ scale: 0.75 }] }} 
+              style={{ transform: [{ scale: 0.75 }] }}
             />
           </View>
           <View style={styles.actions}>
