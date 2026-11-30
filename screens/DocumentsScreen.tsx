@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View,
@@ -3203,32 +3202,37 @@ export default function DocumentsScreen({
             </View>
           )}
 
-          {isStaff && isStaffooStaffUser && uploadedDocuments.length > 0 && (
-            <View style={styles.bottomActionWrap}>
-              {!isStaffDocumentsComplete && (
-                <Text style={styles.proceedHintText}>
-                  Reach 100% document completion to unlock the next step.
-                </Text>
-              )}
-              <TouchableOpacity
-                style={[
-                  styles.proceedRatesButton,
-                  !isStaffDocumentsComplete &&
-                    styles.proceedRatesButtonDisabled,
-                ]}
-                onPress={handleStaffProceedNext}
-                activeOpacity={0.85}
-                disabled={!isStaffDocumentsComplete}
-              >
-                <Text style={styles.proceedRatesButtonText}>
-                  {isStaffDocumentsComplete
-                    ? "NEXT"
-                    : `NEXT (${staffDocumentPointsRaw}/100)`}
-                </Text>
-                <ChevronRight size={18} color="#ffffff" />
-              </TouchableOpacity>
-            </View>
-          )}
+          {/* Hidden when embedded in the admin Add/Edit Staff modal - the modal
+              footer already has its own Next button for the Documents tab */}
+          {!embedded &&
+            isStaff &&
+            isStaffooStaffUser &&
+            uploadedDocuments.length > 0 && (
+              <View style={styles.bottomActionWrap}>
+                {!isStaffDocumentsComplete && (
+                  <Text style={styles.proceedHintText}>
+                    Reach 100% document completion to unlock the next step.
+                  </Text>
+                )}
+                <TouchableOpacity
+                  style={[
+                    styles.proceedRatesButton,
+                    !isStaffDocumentsComplete &&
+                      styles.proceedRatesButtonDisabled,
+                  ]}
+                  onPress={handleStaffProceedNext}
+                  activeOpacity={0.85}
+                  disabled={!isStaffDocumentsComplete}
+                >
+                  <Text style={styles.proceedRatesButtonText}>
+                    {isStaffDocumentsComplete
+                      ? "NEXT"
+                      : `NEXT (${staffDocumentPointsRaw}/100)`}
+                  </Text>
+                  <ChevronRight size={18} color="#ffffff" />
+                </TouchableOpacity>
+              </View>
+            )}
         </>
       )}
 

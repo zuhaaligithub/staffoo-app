@@ -1,5 +1,3 @@
-
-
 import React, {
   useCallback,
   useEffect,
@@ -19,7 +17,6 @@ import {
   Platform,
   KeyboardAvoidingView,
   Keyboard,
-  Dimensions,
   FlatList,
   Linking,
   Alert,
@@ -68,8 +65,6 @@ import {
   registerUser,
   uploadFile,
 } from "../services/authApi";
-
-
 
 export type FormMode = "client" | "partner" | "staff" | "staffoo";
 
@@ -2399,10 +2394,11 @@ export default function AdminUserFormModal({
       return (
         <View
           style={{
-            height: Math.round(Dimensions.get("window").height * 0.68),
+            flex: 1,
             borderRadius: 14,
             overflow: "hidden",
-            marginHorizontal: -8,
+            marginHorizontal: -16,
+            marginTop: -4,
           }}
         >
           <DocumentsScreen
@@ -2725,7 +2721,7 @@ export default function AdminUserFormModal({
     return (
       <View
         style={{
-          height: Math.round(Dimensions.get("window").height * 0.68),
+          flex: 1,
           borderRadius: 14,
           overflow: "hidden",
           marginHorizontal: -8,
@@ -3199,10 +3195,14 @@ export default function AdminUserFormModal({
             <Text style={styles.btnGhostText}>Back</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.btn, styles.btnGhost, { flex: 1.4 }]}
-            onPress={closeAll}
+            style={[styles.btn, styles.btnPrimary, { flex: 1.4 }]}
+            onPress={() => {
+              setNotice(null);
+              setStep("forms");
+            }}
           >
-            <Text style={styles.btnGhostText}>Close</Text>
+            <Text style={styles.btnPrimaryText}>Next</Text>
+            <ChevronRight size={16} color="#fff" />
           </TouchableOpacity>
         </View>
       );
@@ -3471,7 +3471,7 @@ export default function AdminUserFormModal({
             {loadingProfile ? (
               <ActivityIndicator
                 color={COLORS.primary}
-                style={{ marginVertical: 40 }}
+                style={{ marginVertical: 40, flex: 1 }}
               />
             ) : step === "agreement" && hasAgreementTab ? (
               renderAgreement()
@@ -3665,7 +3665,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     backgroundColor: COLORS.card,
   },
-  body: { flexGrow: 0 },
+  body: { flex: 1 },
   selectInput: { flexDirection: "row", alignItems: "center" },
   pickOverlay: {
     flex: 1,
@@ -3989,7 +3989,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     marginTop: 2,
   },
-  sheetWrap: { width: "100%", maxHeight: "96%" },
+  sheetWrap: { width: "100%", height: "99%" },
   sheet: {
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: 22,
@@ -3997,14 +3997,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     paddingHorizontal: 16,
-    paddingTop: 10,
-    maxHeight: "100%",
+    paddingTop: 6,
+    flex: 1,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
+    marginBottom: 6,
   },
   tabs: { flexDirection: "row", gap: 8, marginBottom: 8 },
 

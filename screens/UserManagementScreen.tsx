@@ -9,6 +9,7 @@ import {
   View,
   Text,
   ScrollView,
+  FlatList,
   TouchableOpacity,
   StatusBar,
   SafeAreaView,
@@ -122,6 +123,12 @@ const USER_TYPE_VALUE: Record<TabKey, string> = {
   staff: "staff",
 };
 
+const DELETE_ENDPOINT: Record<TabKey, string> = {
+  client: "customers-delete",
+  partner: "contractors-delete",
+  staff: "rp-staff-delete",
+};
+
 type AppUser = {
   id: number;
   name?: string | null;
@@ -198,7 +205,6 @@ const buildPages = (current: number, last: number): (number | string)[] => {
   return out;
 };
 
-// Lightweight skeleton card while first load is in progress
 const SkeletonCard = () => (
   <View style={styles.card}>
     <View style={styles.cardHeader}>
@@ -220,13 +226,147 @@ const SkeletonCard = () => (
   </View>
 );
 
+type UserCardProps = {
+  user: AppUser;
+  isApproving: boolean;
+  onToggleApprove: (user: AppUser, next: boolean) => void;
+  onOpenTypeModal: (user: AppUser) => void;
+  onView: (user: AppUser) => void;
+  onEdit: (user: AppUser) => void;
+  onDelete: (user: AppUser) => void;
+};
+
+const UserCard = React.memo(function UserCard({
+  user: u,
+  isApproving,
+  onToggleApprove,
+  onOpenTypeModal,
+  onView,
+  onEdit,
+  onDelete,
+}: UserCardProps) {
+  const active = u.is_active === true || u.is_active === 1;
+  const approved = u.admin_approved === 1 || u.admin_approved === true;
+  const img = userImage(u);
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        {img ? (
+          <Image source={{ uri: img }} style={styles.avatar} />
+        ) : (
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{getInitials(u.name)}</Text>
+          </View>
+        )}
+        <View style={{ flex: 1, marginHorizontal: 12 }}>
+          <Text style={styles.userName} numberOfLines={1}>
+            {u.name || "-"}
+          </Text>
+          <Text style={styles.userEmail} numberOfLines={1}>
+            {u.email || "—"}
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.statusBadge,
+            { backgroundColor: active ? COLORS.successBg : COLORS.dangerBg },
+          ]}
+        >
+          <Text
+            style={[
+              styles.statusText,
+              { color: active ? COLORS.success : COLORS.danger },
+            ]}
+          >
+            {active ? "Active" : "Inactive"}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.divider} />
+
+      <View style={styles.detailsGrid}>
+        <View style={styles.detailItem}>
+          <Text style={styles.detailLabel}>Phone</Text>
+          <Text style={styles.detailValue} numberOfLines={1}>
+            {userPhone(u)}
+          </Text>
+        </View>
+        <View style={styles.detailItem}>
+          <Text style={styles.detailLabel}>Location</Text>
+          <Text style={styles.detailValue} numberOfLines={1}>
+            {userLocation(u)}
+          </Text>
+        </View>
+        <View style={styles.detailItem}>
+          <Text style={styles.detailLabel}>Created At</Text>
+          <Text style={styles.detailValue} numberOfLines={1}>
+            {formatDate(u.created_at)}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.rowBetween}>
+        <View style={styles.approvedWrap}>
+          <Text style={styles.detailLabelInline}>Approved</Text>
+          <Switch
+            value={approved}
+            disabled={isApproving}
+            onValueChange={(v) => onToggleApprove(u, v)}
+            trackColor={{ false: COLORS.surface2, true: COLORS.primary }}
+            thumbColor="#fff"
+            style={styles.switch}
+          />
+        </View>
+        <TouchableOpacity
+          style={styles.typeBtn}
+          activeOpacity={0.8}
+          onPress={() => onOpenTypeModal(u)}
+        >
+          <Text style={styles.typeBtnText}>Change Type</Text>
+          <ChevronDown size={14} color={COLORS.textSecondary} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.actionRow}>
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.actionBtnPrimary]}
+          activeOpacity={0.75}
+          onPress={() => onView(u)}
+        >
+          <Eye size={14} color="#fff" />
+          <Text style={styles.actionPrimaryText}>View</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.actionBtnOutline]}
+          activeOpacity={0.75}
+          onPress={() => onEdit(u)}
+        >
+          <Pencil size={14} color={COLORS.primary} />
+          <Text style={styles.actionOutlineText}>Edit</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.actionBtn, styles.actionBtnDanger]}
+          activeOpacity={0.75}
+          onPress={() => onDelete(u)}
+        >
+          <Trash2 size={14} color={COLORS.danger} />
+          <Text style={styles.actionDangerText}>Delete</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+});
+
 export default function UserManagementScreen({
   navigation,
 }: {
   navigation: any;
 }) {
-  const scrollRef = useRef<ScrollView>(null);
+  const listRef = useRef<FlatList<AppUser>>(null);
   const reqId = useRef(0);
+  const hasUsersRef = useRef(false);
 
   const [tab, setTab] = useState<TabKey>("client");
   const [perPage, setPerPage] = useState(20);
@@ -235,8 +375,6 @@ export default function UserManagementScreen({
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [stateCounts, setStateCounts] = useState<Record<string, number>>({});
 
-  // initialLoad = first time we have no data for this tab
-  // refreshing = pull-to-refresh or background refetch (keep list visible)
   const [initialLoad, setInitialLoad] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -260,11 +398,10 @@ export default function UserManagementScreen({
     user: AppUser | null;
   }>({ visible: false, user: null });
 
-  const currentTab = TABS.find((t) => t.key === tab)!;
+  hasUsersRef.current = users.length > 0;
 
-  // ─── API ───
-  // silent = true  → keep current list visible (no blank screen)
-  // silent = false → only show full skeletons when we have no data yet
+  const currentTab = useMemo(() => TABS.find((t) => t.key === tab)!, [tab]);
+
   const fetchUsers = useCallback(
     async (
       which: TabKey,
@@ -275,17 +412,20 @@ export default function UserManagementScreen({
     ) => {
       const id = ++reqId.current;
       const endpoint = TABS.find((t) => t.key === which)!.endpoint;
+      const hadUsers = hasUsersRef.current;
+      const tStart = Date.now();
 
       try {
         if (!silent) {
-          // Only treat as "initial" if we currently have nothing to show
-          setInitialLoad((prev) => (users.length === 0 ? true : prev));
+          setInitialLoad(hadUsers ? false : true);
         } else {
           setRefreshing(true);
         }
         setError(null);
 
         const token = await getAuthToken();
+        const tFetchStart = Date.now();
+
         const response = await fetch(
           `${BASE_URL}/admin/${endpoint}?page=${pageNo}&per_page=${size}&limit=${size}${
             stateKey !== "all" ? `&state=${stateKey}` : ""
@@ -298,13 +438,21 @@ export default function UserManagementScreen({
             },
           },
         );
+        const tJsonStart = Date.now();
         const json = await response.json();
-        if (id !== reqId.current) return; // stale response — ignore
+        if (id !== reqId.current) return;
+
+        console.log(
+          `[UserMgmt] token=${tFetchStart - tStart}ms | net=${
+            tJsonStart - tFetchStart
+          }ms | parse=${Date.now() - tJsonStart}ms | items=${
+            json?.data?.data?.length ?? 0
+          }`,
+        );
 
         const block = json?.data;
         if (!response.ok || !Array.isArray(block?.data)) {
-          // Only clear list on hard failure if we had no data
-          if (users.length === 0) {
+          if (!hadUsers) {
             setUsers([]);
             setPagination(null);
           }
@@ -327,7 +475,7 @@ export default function UserManagementScreen({
       } catch (err) {
         if (id !== reqId.current) return;
         console.log("USER MANAGEMENT ERROR:", err);
-        if (users.length === 0) {
+        if (!hadUsers) {
           setUsers([]);
           setPagination(null);
         }
@@ -339,22 +487,17 @@ export default function UserManagementScreen({
         }
       }
     },
-    [users.length],
+    [],
   );
 
-  // Tab / page size / state change → page 1
   useEffect(() => {
-    // When switching filters we still keep old cards until new data arrives
-    // (only clear on explicit tab switch — see switchTab)
-    fetchUsers(tab, 1, perPage, stateFilter, users.length > 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, perPage, stateFilter]);
+    fetchUsers(tab, 1, perPage, stateFilter, hasUsersRef.current);
+  }, [tab, perPage, stateFilter, fetchUsers]);
 
   const switchTab = (t: TabKey) => {
     if (t === tab) return;
     setSearch("");
     setStateFilter("all");
-    // Clear so the next tab starts with skeletons (correct data, not old tab)
     setUsers([]);
     setPagination(null);
     setStateCounts({});
@@ -363,119 +506,138 @@ export default function UserManagementScreen({
     setTab(t);
   };
 
-  const goToPage = (n: number) => {
-    if (!pagination || n < 1 || n > pagination.last_page || n === page) return;
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
-    // Keep current page visible while next page loads
-    fetchUsers(tab, n, perPage, stateFilter, true);
-  };
+  const goToPage = useCallback(
+    (n: number) => {
+      if (!pagination || n < 1 || n > pagination.last_page || n === page)
+        return;
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      fetchUsers(tab, n, perPage, stateFilter, true);
+    },
+    [pagination, page, fetchUsers, tab, perPage, stateFilter],
+  );
 
-  const onRefresh = () => {
+  const onRefresh = useCallback(() => {
     fetchUsers(tab, page, perPage, stateFilter, true);
-  };
+  }, [fetchUsers, tab, page, perPage, stateFilter]);
 
-  const allCount = STATES.reduce(
-    (sum, s) => sum + (stateCounts[s.key] || 0),
-    0,
+  const allCount = useMemo(
+    () => STATES.reduce((sum, s) => sum + (stateCounts[s.key] || 0), 0),
+    [stateCounts],
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
-      if (!q) return true;
-      return [u.name, u.email, userPhone(u)]
+    if (!q) return users;
+    return users.filter((u) =>
+      [u.name, u.email, userPhone(u)]
         .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q));
-    });
+        .some((v) => String(v).toLowerCase().includes(q)),
+    );
   }, [users, search]);
 
-  // ─── Actions ───
-  const handleAdd = () => setFormModal({ visible: true, user: null });
-  const handleEdit = (u: AppUser) => setFormModal({ visible: true, user: u });
-  const closeFormModal = () => setFormModal((f) => ({ ...f, visible: false }));
-  const onFormChanged = (message?: string) => {
-    if (message) Toast.show({ type: "success", text1: message });
-    fetchUsers(tab, page, perPage, stateFilter, true);
-  };
+  const handleAdd = useCallback(
+    () => setFormModal({ visible: true, user: null }),
+    [],
+  );
+  const handleEdit = useCallback(
+    (u: AppUser) => setFormModal({ visible: true, user: u }),
+    [],
+  );
+  const closeFormModal = useCallback(
+    () => setFormModal((f) => ({ ...f, visible: false })),
+    [],
+  );
+  const onFormChanged = useCallback(
+    (message?: string) => {
+      if (message) Toast.show({ type: "success", text1: message });
+      fetchUsers(tab, page, perPage, stateFilter, true);
+    },
+    [fetchUsers, tab, page, perPage, stateFilter],
+  );
 
-  const handleApproveToggle = async (u: AppUser, next: boolean) => {
-    if (approvingId != null) return;
-    const value = next ? 1 : 0;
-    const apply = (v: number) =>
-      setUsers((prev) =>
-        prev.map((x) => (x.id === u.id ? { ...x, admin_approved: v } : x)),
-      );
+  const handleApproveToggle = useCallback(
+    async (u: AppUser, next: boolean) => {
+      if (approvingId != null) return;
+      const value = next ? 1 : 0;
+      const apply = (v: number) =>
+        setUsers((prev) =>
+          prev.map((x) => (x.id === u.id ? { ...x, admin_approved: v } : x)),
+        );
 
-    try {
-      setApprovingId(u.id);
-      apply(value);
-      const token = await getAuthToken();
-      const init = {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ admin_approved: value }),
-      };
-      let response = await fetch(
-        `${BASE_URL}/user-approved-status/${u.id}`,
-        init,
-      );
-      if (response.status === 404) {
-        response = await fetch(
-          `${BASE_URL}/admin/user-approved-status/${u.id}`,
+      try {
+        setApprovingId(u.id);
+        apply(value);
+        const token = await getAuthToken();
+        const init = {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ admin_approved: value }),
+        };
+        let response = await fetch(
+          `${BASE_URL}/user-approved-status/${u.id}`,
           init,
         );
-      }
-      const json = await response.json().catch(() => null);
-      console.log(`user-approved-status/${u.id} response:`, json);
+        if (response.status === 404) {
+          response = await fetch(
+            `${BASE_URL}/admin/user-approved-status/${u.id}`,
+            init,
+          );
+        }
+        const json = await response.json().catch(() => null);
 
-      if (!response.ok || json?.success === false) {
+        if (!response.ok || json?.success === false) {
+          apply(value === 1 ? 0 : 1);
+          Toast.show({
+            type: "error",
+            text1: json?.message || "Failed to update status.",
+          });
+          return;
+        }
+
+        const d = json?.data;
+        if (d) {
+          setUsers((prev) =>
+            prev.map((x) =>
+              x.id === u.id
+                ? {
+                    ...x,
+                    is_active: d.is_active ?? x.is_active,
+                    admin_approved:
+                      d.admin_approved === undefined
+                        ? x.admin_approved
+                        : d.admin_approved
+                        ? 1
+                        : 0,
+                  }
+                : x,
+            ),
+          );
+        }
+        Toast.show({
+          type: "success",
+          text1:
+            json?.message ||
+            (value === 1
+              ? "User activated successfully"
+              : "User deactivated successfully"),
+        });
+      } catch (err) {
+        console.log("APPROVE STATUS ERROR:", err);
         apply(value === 1 ? 0 : 1);
         Toast.show({
           type: "error",
-          text1: json?.message || "Failed to update status.",
+          text1: "Network error. Please try again.",
         });
-        return;
+      } finally {
+        setApprovingId(null);
       }
-
-      const d = json?.data;
-      if (d) {
-        setUsers((prev) =>
-          prev.map((x) =>
-            x.id === u.id
-              ? {
-                  ...x,
-                  is_active: d.is_active ?? x.is_active,
-                  admin_approved:
-                    d.admin_approved === undefined
-                      ? x.admin_approved
-                      : d.admin_approved
-                      ? 1
-                      : 0,
-                }
-              : x,
-          ),
-        );
-      }
-      Toast.show({
-        type: "success",
-        text1:
-          json?.message ||
-          (value === 1
-            ? "User activated successfully"
-            : "User deactivated successfully"),
-      });
-    } catch (err) {
-      console.log("APPROVE STATUS ERROR:", err);
-      apply(value === 1 ? 0 : 1);
-      Toast.show({ type: "error", text1: "Network error. Please try again." });
-    } finally {
-      setApprovingId(null);
-    }
-  };
+    },
+    [approvingId],
+  );
 
   const handleChangeType = (u: AppUser, to: (typeof TABS)[number]) => {
     setTypeUser(null);
@@ -505,7 +667,6 @@ export default function UserManagementScreen({
         response = await fetch(`${BASE_URL}/admin/change-user-type`, init);
       }
       const json = await response.json().catch(() => null);
-      console.log("change-user-type response:", json);
 
       if (!response.ok || json?.success === false) {
         Toast.show({
@@ -527,14 +688,6 @@ export default function UserManagementScreen({
       setChangingType(false);
     }
   };
-
-  const DELETE_ENDPOINT: Record<TabKey, string> = {
-    client: "customers-delete",
-    partner: "contractors-delete",
-    staff: "rp-staff-delete",
-  };
-
-  const handleDelete = (u: AppUser) => setDeleteTarget(u);
 
   const submitDelete = async () => {
     if (!deleteTarget) return;
@@ -573,7 +726,6 @@ export default function UserManagementScreen({
 
       setDeleteTarget(null);
       if (viewUser?.id === u.id) setViewUser(null);
-      // Optimistic remove so UI updates instantly
       setUsers((prev) => prev.filter((x) => x.id !== u.id));
       fetchUsers(tab, page, perPage, stateFilter, true);
     } catch (err) {
@@ -601,191 +753,35 @@ export default function UserManagementScreen({
     ).catch(() => Toast.show({ type: "error", text1: "Could not open Maps." }));
   };
 
-  const typeOptions = TABS.filter((t) => t.key !== tab);
+  const typeOptions = useMemo(() => TABS.filter((t) => t.key !== tab), [tab]);
 
-  const renderUser = (u: AppUser) => {
-    const active = u.is_active === true || u.is_active === 1;
-    const approved = u.admin_approved === 1 || u.admin_approved === true;
-    const img = userImage(u);
+  const pages = useMemo(
+    () => (pagination ? buildPages(page, pagination.last_page) : []),
+    [pagination, page],
+  );
 
-    return (
-      <View key={u.id} style={styles.card}>
-        <View style={styles.cardHeader}>
-          {img ? (
-            <Image source={{ uri: img }} style={styles.avatar} />
-          ) : (
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{getInitials(u.name)}</Text>
-            </View>
-          )}
-          <View style={{ flex: 1, marginHorizontal: 12 }}>
-            <Text style={styles.userName} numberOfLines={1}>
-              {u.name || "-"}
-            </Text>
-            <Text style={styles.userEmail} numberOfLines={1}>
-              {u.email || "—"}
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.statusBadge,
-              { backgroundColor: active ? COLORS.successBg : COLORS.dangerBg },
-            ]}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                { color: active ? COLORS.success : COLORS.danger },
-              ]}
-            >
-              {active ? "Active" : "Inactive"}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.divider} />
-
-        <View style={styles.detailsGrid}>
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Phone</Text>
-            <Text style={styles.detailValue} numberOfLines={1}>
-              {userPhone(u)}
-            </Text>
-          </View>
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Location</Text>
-            <Text style={styles.detailValue} numberOfLines={1}>
-              {userLocation(u)}
-            </Text>
-          </View>
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Created At</Text>
-            <Text style={styles.detailValue} numberOfLines={1}>
-              {formatDate(u.created_at)}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.rowBetween}>
-          <View style={styles.approvedWrap}>
-            <Text style={styles.detailLabelInline}>Approved</Text>
-            <Switch
-              value={approved}
-              disabled={approvingId === u.id}
-              onValueChange={(v) => handleApproveToggle(u, v)}
-              trackColor={{ false: COLORS.surface2, true: COLORS.primary }}
-              thumbColor="#fff"
-              style={styles.switch}
-            />
-          </View>
-          <TouchableOpacity
-            style={styles.typeBtn}
-            activeOpacity={0.8}
-            onPress={() => setTypeUser(u)}
-          >
-            <Text style={styles.typeBtnText}>Change Type</Text>
-            <ChevronDown size={14} color={COLORS.textSecondary} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.actionRow}>
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnPrimary]}
-            activeOpacity={0.75}
-            onPress={() => setViewUser(u)}
-          >
-            <Eye size={14} color="#fff" />
-            <Text style={styles.actionPrimaryText}>View</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnOutline]}
-            activeOpacity={0.75}
-            onPress={() => handleEdit(u)}
-          >
-            <Pencil size={14} color={COLORS.primary} />
-            <Text style={styles.actionOutlineText}>Edit</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnDanger]}
-            activeOpacity={0.75}
-            onPress={() => handleDelete(u)}
-          >
-            <Trash2 size={14} color={COLORS.danger} />
-            <Text style={styles.actionDangerText}>Delete</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  };
-
-  const pages = pagination ? buildPages(page, pagination.last_page) : [];
-
-  // Show skeletons only on true first load (no data yet)
   const showSkeletons = initialLoad && users.length === 0 && !error;
 
-  return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
+  const renderItem = useCallback(
+    ({ item }: { item: AppUser }) => (
+      <UserCard
+        user={item}
+        isApproving={approvingId === item.id}
+        onToggleApprove={handleApproveToggle}
+        onOpenTypeModal={setTypeUser}
+        onView={setViewUser}
+        onEdit={handleEdit}
+        onDelete={setDeleteTarget}
+      />
+    ),
+    [approvingId, handleApproveToggle, handleEdit],
+  );
 
-      <LinearGradient
-        colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.hero}
-      >
-        <View style={styles.heroTop}>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() => navigation.goBack()}
-            activeOpacity={0.8}
-          >
-            <ArrowLeft size={18} color={COLORS.text} />
-          </TouchableOpacity>
-          <View style={styles.eyebrowRow}>
-            <View style={styles.eyebrowDot} />
-            <Text style={styles.eyebrowText}>ADMIN</Text>
-          </View>
-        </View>
-        <Text style={styles.heroTitle}>User Management</Text>
-        <Text style={styles.heroSub}>
-          Manage permissions and details for all account types.
-        </Text>
-      </LinearGradient>
+  const keyExtractor = useCallback((item: AppUser) => String(item.id), []);
 
-      {/* Tabs */}
-      <View style={styles.tabs}>
-        {TABS.map((t) => {
-          const active = tab === t.key;
-          return (
-            <TouchableOpacity
-              key={t.key}
-              style={[styles.tab, active && styles.tabActive]}
-              activeOpacity={0.85}
-              onPress={() => switchTab(t.key)}
-            >
-              <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                {t.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={COLORS.primary}
-            colors={[COLORS.primary]}
-          />
-        }
-      >
-        {/* Search + per page */}
+  const listHeader = useMemo(
+    () => (
+      <>
         <View style={styles.searchRow}>
           <View style={styles.searchBox}>
             <Search size={16} color={COLORS.textMuted} />
@@ -815,7 +811,6 @@ export default function UserManagementScreen({
           </TouchableOpacity>
         </View>
 
-        {/* State filter */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -865,88 +860,189 @@ export default function UserManagementScreen({
           })}
         </ScrollView>
 
-        {/* Body */}
-        {showSkeletons ? (
-          <View style={{ gap: 12 }}>
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
+        {refreshing && !showSkeletons && (
+          <View style={styles.refreshBar}>
+            <ActivityIndicator size="small" color={COLORS.primary} />
+            <Text style={styles.refreshText}>Updating…</Text>
           </View>
-        ) : error && users.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Text style={[styles.emptyText, { color: COLORS.danger }]}>
-              {error}
-            </Text>
-            <TouchableOpacity
-              style={styles.retryBtn}
-              onPress={() => fetchUsers(tab, page, perPage, stateFilter, false)}
-            >
-              <Text style={styles.retryText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        ) : filtered.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyIcon}>👥</Text>
-            <Text style={styles.emptyTitle}>No users found</Text>
-          </View>
-        ) : (
-          <>
-            {/* Optional tiny indicator when refreshing with existing data */}
-            {refreshing && (
-              <View style={styles.refreshBar}>
-                <ActivityIndicator size="small" color={COLORS.primary} />
-                <Text style={styles.refreshText}>Updating…</Text>
-              </View>
-            )}
-            {filtered.map(renderUser)}
-          </>
         )}
+      </>
+    ),
+    [
+      search,
+      currentTab.label,
+      perPage,
+      stateFilter,
+      allCount,
+      stateCounts,
+      refreshing,
+      showSkeletons,
+    ],
+  );
 
-        {/* Pagination */}
-        {!showSkeletons && !error && pagination && pagination.last_page > 0 && (
-          <View style={styles.pager}>
-            <Text style={styles.showing}>
-              {`Showing ${pagination.from ?? 0} to ${pagination.to ?? 0} of ${
-                pagination.total
-              }`}
-            </Text>
-            <View style={styles.pagerBtns}>
+  const listEmpty = useMemo(() => {
+    if (showSkeletons) {
+      return (
+        <View style={{ gap: 12 }}>
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </View>
+      );
+    }
+    if (error && users.length === 0) {
+      return (
+        <View style={styles.emptyContainer}>
+          <Text style={[styles.emptyText, { color: COLORS.danger }]}>
+            {error}
+          </Text>
+          <TouchableOpacity
+            style={styles.retryBtn}
+            onPress={() => fetchUsers(tab, page, perPage, stateFilter, false)}
+          >
+            <Text style={styles.retryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.emptyContainer}>
+        <Text style={styles.emptyIcon}>👥</Text>
+        <Text style={styles.emptyTitle}>No users found</Text>
+      </View>
+    );
+  }, [
+    showSkeletons,
+    error,
+    users.length,
+    fetchUsers,
+    tab,
+    page,
+    perPage,
+    stateFilter,
+  ]);
+
+  const listFooter = useMemo(() => {
+    if (showSkeletons || error || !pagination || pagination.last_page <= 0) {
+      return null;
+    }
+    return (
+      <View style={styles.pager}>
+        <Text style={styles.showing}>
+          {`Showing ${pagination.from ?? 0} to ${pagination.to ?? 0} of ${
+            pagination.total
+          }`}
+        </Text>
+        <View style={styles.pagerBtns}>
+          <TouchableOpacity
+            style={[styles.pageBtn, page <= 1 && styles.pageBtnDisabled]}
+            disabled={page <= 1}
+            onPress={() => goToPage(page - 1)}
+          >
+            <ChevronLeft size={16} color={COLORS.text} />
+          </TouchableOpacity>
+          {pages.map((p) =>
+            typeof p === "string" ? (
+              <Text key={p} style={styles.gap}>
+                …
+              </Text>
+            ) : (
               <TouchableOpacity
-                style={[styles.pageBtn, page <= 1 && styles.pageBtnDisabled]}
-                disabled={page <= 1}
-                onPress={() => goToPage(page - 1)}
+                key={p}
+                style={[styles.pageBtn, p === page && styles.pageBtnActive]}
+                onPress={() => goToPage(p)}
               >
-                <ChevronLeft size={16} color={COLORS.text} />
+                <Text style={styles.pageBtnText}>{p}</Text>
               </TouchableOpacity>
-              {pages.map((p) =>
-                typeof p === "string" ? (
-                  <Text key={p} style={styles.gap}>
-                    …
-                  </Text>
-                ) : (
-                  <TouchableOpacity
-                    key={p}
-                    style={[styles.pageBtn, p === page && styles.pageBtnActive]}
-                    onPress={() => goToPage(p)}
-                  >
-                    <Text style={styles.pageBtnText}>{p}</Text>
-                  </TouchableOpacity>
-                ),
-              )}
-              <TouchableOpacity
-                style={[
-                  styles.pageBtn,
-                  page >= pagination.last_page && styles.pageBtnDisabled,
-                ]}
-                disabled={page >= pagination.last_page}
-                onPress={() => goToPage(page + 1)}
-              >
-                <ChevronRight size={16} color={COLORS.text} />
-              </TouchableOpacity>
-            </View>
+            ),
+          )}
+          <TouchableOpacity
+            style={[
+              styles.pageBtn,
+              page >= pagination.last_page && styles.pageBtnDisabled,
+            ]}
+            disabled={page >= pagination.last_page}
+            onPress={() => goToPage(page + 1)}
+          >
+            <ChevronRight size={16} color={COLORS.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }, [showSkeletons, error, pagination, page, goToPage, pages]);
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
+
+      <LinearGradient
+        colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
+      >
+        <View style={styles.heroTop}>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.8}
+          >
+            <ArrowLeft size={18} color={COLORS.text} />
+          </TouchableOpacity>
+          <View style={styles.eyebrowRow}>
+            <View style={styles.eyebrowDot} />
+            <Text style={styles.eyebrowText}>ADMIN</Text>
           </View>
-        )}
-      </ScrollView>
+        </View>
+        <Text style={styles.heroTitle}>User Management</Text>
+        <Text style={styles.heroSub}>
+          Manage permissions and details for all account types.
+        </Text>
+      </LinearGradient>
+
+      {/* Tabs */}
+      <View style={styles.tabs}>
+        {TABS.map((t) => {
+          const active = tab === t.key;
+          return (
+            <TouchableOpacity
+              key={t.key}
+              style={[styles.tab, active && styles.tabActive]}
+              activeOpacity={0.85}
+              onPress={() => switchTab(t.key)}
+            >
+              <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                {t.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <FlatList
+        ref={listRef}
+        data={showSkeletons ? [] : filtered}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        ListFooterComponent={listFooter}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === "android"}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={COLORS.primary}
+            colors={[COLORS.primary]}
+          />
+        }
+      />
 
       <TouchableOpacity
         style={styles.fab}
@@ -1176,7 +1272,6 @@ export default function UserManagementScreen({
               contentContainerStyle={styles.profileScroll}
               showsVerticalScrollIndicator={false}
             >
-              {/* Identity card */}
               <View style={styles.profileHero}>
                 {userImage(viewUser) ? (
                   <Image
@@ -1262,13 +1357,19 @@ export default function UserManagementScreen({
                 </View>
               </View>
 
-              {/* Profile & Location */}
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHead}>
                   <View style={styles.sectionIcon}>
                     <UserIcon size={18} color={COLORS.primaryLight} />
                   </View>
                   <Text style={styles.sectionTitle}>Profile & Location</Text>
+                  <TouchableOpacity
+                    style={styles.mapsBtn}
+                    onPress={() => openInMaps(viewUser)}
+                  >
+                    <MapPin size={13} color={COLORS.textSecondary} />
+                    <Text style={styles.mapsBtnText}>Maps</Text>
+                  </TouchableOpacity>
                 </View>
 
                 {[
@@ -1565,7 +1666,6 @@ const styles = StyleSheet.create({
   actionOutlineText: { color: COLORS.primary, fontWeight: "700", fontSize: 13 },
   actionDangerText: { color: COLORS.danger, fontWeight: "700", fontSize: 13 },
 
-  // Skeleton
   skeleton: { backgroundColor: "rgba(255,255,255,0.06)" },
   skeletonLine: {
     height: 14,
@@ -1763,7 +1863,6 @@ const styles = StyleSheet.create({
   confirmIconDanger: { backgroundColor: COLORS.dangerBg },
   confirmYesDanger: { backgroundColor: "#DC2626" },
 
-  // ── Profile modal ──
   profileSafe: { flex: 1, backgroundColor: COLORS.background },
   profileTopBar: {
     flexDirection: "row",
@@ -1904,19 +2003,4 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
   },
-  profileFooter: {
-    padding: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.cardBorder,
-    alignItems: "flex-end",
-  },
-  profileCloseBtn: {
-    backgroundColor: "#1B2321",
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-    borderRadius: 999,
-    paddingHorizontal: 32,
-    paddingVertical: 12,
-  },
-  profileCloseText: { color: COLORS.text, fontWeight: "800", fontSize: 15 },
 });

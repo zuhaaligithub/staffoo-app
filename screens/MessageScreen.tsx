@@ -537,9 +537,7 @@ export default function MessageScreen({ navigation }: Props) {
         >
           <ChevronLeft size={22} color={COLORS.text} />
         </TouchableOpacity>
-        <Text style={styles.screenTitle}>
-          {"Support & Chat"}
-        </Text>
+        <Text style={styles.screenTitle}>{"Support & Chat"}</Text>
         <View style={{ width: 38 }} />
       </View>
 
@@ -1274,12 +1272,12 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: COLORS.card,
   },
-  tagRow: { flexDirection: "row", gap: 6, marginTop: 4, flexWrap: "wrap" },
+  tagRow: { flexDirection: "row", gap: 6, marginTop: 4 },
   tag: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: "700",
     paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingVertical: 1,
     borderRadius: 8,
     overflow: "hidden",
   },

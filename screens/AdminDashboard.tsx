@@ -549,6 +549,7 @@ export default function AdminDashboard({
   const chartCardW = isDesktop ? Math.floor((innerW - chartGap) / 2) : innerW;
   const chartW = chartCardW - 34; // card padding + border
   const partnersListMaxH = isTablet ? 420 : 320;
+  
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
