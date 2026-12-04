@@ -58,6 +58,7 @@ import { CountersignModal } from "./EmploymentAgreementsScreen";
 import { STATIC_COUNTRIES } from "../utils/staticCountries";
 import StaffFormsScreen from "./StaffFormsScreen";
 import DocumentsScreen from "./DocumentsScreen";
+import SafeModalView from "./SafeModalView";
 import {
   BASE_URL,
   getAuthToken,
@@ -3324,7 +3325,7 @@ export default function AdminUserFormModal({
       animationType="slide"
       onRequestClose={closeAll}
     >
-      <View style={styles.overlay}>
+      <SafeModalView style={styles.overlay} edges={["top"]}>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={styles.sheetWrap}
@@ -3619,7 +3620,7 @@ export default function AdminUserFormModal({
         {(step === "forms" ||
           step === "agreement" ||
           (step === "documents" && isStaffoo)) && <Toast />}
-      </View>
+      </SafeModalView>
     </Modal>
   );
 }

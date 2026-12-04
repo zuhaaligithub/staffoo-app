@@ -12,7 +12,7 @@ import {
   UIManager,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import {
   ArrowLeft,
   ShieldCheck,
@@ -705,7 +705,7 @@ export default function HowToUseScreen({ navigation, route }: Props) {
         contentContainerStyle={{ paddingBottom: 40 }}
       >
         {/* Hero — more compact */}
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg2, COLORS.heroBg1]}
           start={{ x: 0, y: 0 }}
           end={{ x: 0.6, y: 1 }}
@@ -716,7 +716,7 @@ export default function HowToUseScreen({ navigation, route }: Props) {
           </View>
           <Text style={styles.heroTitle}>{meta.title}</Text>
           <Text style={styles.heroSubtitle}>{meta.subtitle}</Text>
-        </LinearGradient>
+        </GradientBox>
 
         {/* Topic list header */}
         <View style={styles.sectionLabel}>

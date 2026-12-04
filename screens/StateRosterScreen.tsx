@@ -21,6 +21,8 @@ import {
   Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import GradientBox from "./GradientBox";
+import SafeModalView from "./SafeModalView";
 import {
   ChevronLeft,
   ChevronRight,
@@ -93,7 +95,7 @@ const STATE_NAMES: Record<string, string> = {
 };
 
 const LEGEND: { label: string; color: string }[] = [
-  { label: "Pending", color: "#D9792B" },
+  { label: "Pending", color: "#F5C842" },
   { label: "Confirmed", color: "#4B9EF5" },
   { label: "Completed", color: "#34C88A" },
   { label: "Publish", color: "#2F8F83" },
@@ -108,8 +110,6 @@ const LEGEND: { label: string; color: string }[] = [
 const COLOR_OF = (label: string) =>
   LEGEND.find((l) => l.label === label)?.color || "#8C9BB5";
 
-const SITE_W = 150;
-const DAY_W = 108;
 // Handshake only exists in newer lucide versions -> safe fallback
 const HandshakeIcon: any = (Lucide as any).Handshake || (Lucide as any).Users;
 
@@ -186,6 +186,7 @@ type Shift = {
   end: string;
   hours: number;
   who: string; // guard name or "Unassigned"
+  displayWho: string; // shown name: guard, else contractor, else "Unassigned"
   status: string; // Pending | Confirmed | Completed | Cancelled | ...
   colors: [string, string];
   contractorTag: string; // "Contractor #937" / contractor name ("" when none)
@@ -193,7 +194,7 @@ type Shift = {
 };
 
 const STATUS_GRADIENT: Record<string, [string, string]> = {
-  Pending: ["#E3A24F", "#CB7C2E"],
+  Pending: ["#F7D154", "#E6B422"],
   Confirmed: ["#5DB1F1", "#3F93DC"],
   Completed: ["#5CC98C", "#3FA464"],
   Cancelled: ["#E05252", "#8E2323"],
@@ -227,11 +228,7 @@ const toShift = (j: any, site: any): Shift | null => {
   else if (raw === "rejected") status = "Rejected";
   else if (raw === "missed") status = "Missed";
   else if (raw === "mock") status = "Mock";
-  else if (
-    ["confirmed", "accepted", "assigned"].includes(raw) ||
-    // assigned ||
-    accepted
-  )
+  else if (["confirmed", "accepted", "assigned"].includes(raw))
     status = "Confirmed";
 
   const contractorTag = accepted
@@ -252,6 +249,11 @@ const toShift = (j: any, site: any): Shift | null => {
     end: e ? `${p2(e.getHours())}:${p2(e.getMinutes())}` : "",
     hours,
     who: guardName || "Unassigned",
+    displayWho: guardName
+      ? guardName
+      : contractorTag
+      ? `Unassigned (${contractorTag})`
+      : "Unassigned",
     status,
     colors: STATUS_GRADIENT[status] || STATUS_GRADIENT.Pending,
     contractorTag,
@@ -536,6 +538,20 @@ export default function StateRosterScreen({ navigation, route }: any) {
   const code: string = String(route?.params?.state || "VIC").toUpperCase();
   const stateName = STATE_NAMES[code] || code;
 
+  // contractor (resource partner) cannot edit shift times; admin can
+  const [userType, setUserType] = useState<string>("");
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem("user");
+        const u = raw ? JSON.parse(raw) : null;
+        const t = u?.user_type ?? u?.userType ?? u?.user?.user_type ?? "";
+        setUserType(String(t).toLowerCase().trim());
+      } catch {}
+    })();
+  }, []);
+  const isContractor = userType === "contractor";
+
   const [weekStart, setWeekStart] = useState<Date>(() => getMonday(new Date()));
   const [weeks, setWeeks] = useState<1 | 2>(1);
   const [search, setSearch] = useState("");
@@ -715,7 +731,6 @@ export default function StateRosterScreen({ navigation, route }: any) {
       : ""
   }${days[days.length - 1].getDate()}, ${days[days.length - 1].getFullYear()}`;
   const step = weeks * 7;
-  const gridW = SITE_W + DAY_W * days.length;
 
   // ---- 3-lines action: get-jobSignIn-jobSignOut ----
   const openActivity = async (sh: Shift) => {
@@ -839,12 +854,14 @@ export default function StateRosterScreen({ navigation, route }: any) {
       <StatusBar barStyle="light-content" />
 
       {/* ---------- Header ---------- */}
-      <LinearGradient
-        colors={[COLORS.heroBg1, COLORS.heroBg2]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.hero}
-      >
+      <View style={styles.hero}>
+        <LinearGradient
+          pointerEvents="none"
+          colors={[COLORS.heroBg1, COLORS.heroBg2]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
         <View style={styles.heroTop}>
           <TouchableOpacity
             style={styles.heroBtn}
@@ -900,7 +917,7 @@ export default function StateRosterScreen({ navigation, route }: any) {
             <Text style={styles.todayText}>Today</Text>
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </View>
 
       {/* search + 1W/2W */}
       <View style={styles.toolRow}>
@@ -963,77 +980,26 @@ export default function StateRosterScreen({ navigation, route }: any) {
           <BrandLoader size={50} />
         </View>
       ) : (
-        <ScrollView
-          horizontal
-          style={{ flex: 1 }}
-          contentContainerStyle={{ width: gridW }}
-          showsHorizontalScrollIndicator={false}
-        >
-          <View style={{ width: gridW, flex: 1 }}>
-            {/* header row */}
-            <View style={styles.tHeadRow}>
-              <View style={[styles.tSiteHead, { width: SITE_W }]}>
-                <Text style={styles.tSiteHeadText}>SITES AND SUMMARY</Text>
+        <View style={{ flex: 1 }}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ padding: 12, gap: 12 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {rows.length === 0 && (
+              <View style={{ padding: 24 }}>
+                <Text style={{ color: COLORS.textMuted }}>
+                  No sites found for {stateName}.
+                </Text>
               </View>
-              {days.map((d) => {
-                const isToday = ymd(d) === todayKey;
-                const hol = holidays[ymd(d)];
-                return (
-                  <View
-                    key={ymd(d)}
-                    style={[
-                      styles.tDayHead,
-                      { width: DAY_W },
-                      isToday && { backgroundColor: COLORS.todayBg },
-                      !!hol && rs.holHead,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.tDayDow,
-                        isToday && { color: COLORS.lime },
-                      ]}
-                    >
-                      {DOW[d.getDay()].toUpperCase()}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.tDayNum,
-                        isToday && { color: COLORS.lime },
-                      ]}
-                    >
-                      {d.getDate()}
-                    </Text>
-                    {!!hol && (
-                      <View style={rs.holRow}>
-                        <Star size={10} color="#F0A04B" fill="#F0A04B" />
-                        <Text style={rs.holText} numberOfLines={2}>
-                          {hol}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
+            )}
 
-            <ScrollView
-              nestedScrollEnabled
-              style={{ flex: 1 }}
-              showsVerticalScrollIndicator={false}
-            >
-              {rows.length === 0 && (
-                <View style={{ width: 300, padding: 24 }}>
-                  <Text style={{ color: COLORS.textMuted }}>
-                    No sites found for {stateName}.
-                  </Text>
-                </View>
-              )}
-
-              {rows.map(({ site, byDay, total, owner }) => (
-                <View key={site.id} style={styles.tRow}>
-                  <View style={[styles.tSiteCell, { width: SITE_W }]}>
-                    <Text style={styles.tSiteName} numberOfLines={3}>
+            {rows.map(({ site, byDay, total, owner }) => (
+              <View key={site.id} style={styles.vSiteCard}>
+                {/* site header */}
+                <View style={styles.vSiteHead}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.tSiteName} numberOfLines={2}>
                       {site.site_name}
                     </Text>
                     {!!owner && (
@@ -1044,30 +1010,67 @@ export default function StateRosterScreen({ navigation, route }: any) {
                         </Text>
                       </View>
                     )}
-                    <View style={styles.tTotalChip}>
-                      <Clock size={11} color={COLORS.lime} />
-                      <Text style={styles.tTotalChipText}>
-                        {fmtH(total)}h Total
-                      </Text>
-                    </View>
                   </View>
+                  <View style={styles.tTotalChip}>
+                    <Clock size={11} color={COLORS.lime} />
+                    <Text style={styles.tTotalChipText}>
+                      {fmtH(total)}h Total
+                    </Text>
+                  </View>
+                </View>
 
-                  {days.map((d) => {
-                    const list = byDay[ymd(d)] || [];
-                    const isToday = ymd(d) === todayKey;
-                    const isHol = !!holidays[ymd(d)];
-                    return (
+                {/* days stacked vertically */}
+                {days.map((d) => {
+                  const list = byDay[ymd(d)] || [];
+                  const isToday = ymd(d) === todayKey;
+                  const hol = holidays[ymd(d)];
+                  const isHol = !!hol;
+                  return (
+                    <View
+                      key={ymd(d)}
+                      style={[
+                        styles.vDayRow,
+                        isToday && { backgroundColor: "rgba(8,127,114,0.07)" },
+                        isHol && rs.holCell,
+                      ]}
+                    >
+                      {/* date column */}
                       <View
-                        key={ymd(d)}
                         style={[
-                          styles.tCell,
-                          { width: DAY_W },
-                          isToday && {
-                            backgroundColor: "rgba(8,127,114,0.07)",
-                          },
-                          isHol && rs.holCell,
+                          styles.vDateCol,
+                          isToday && { backgroundColor: COLORS.todayBg },
+                          isHol && rs.holHead,
                         ]}
                       >
+                        <Text
+                          style={[
+                            styles.tDayDow,
+                            isToday && { color: COLORS.lime },
+                          ]}
+                        >
+                          {DOW[d.getDay()].toUpperCase()}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.vDayNum,
+                            isToday && { color: COLORS.lime },
+                          ]}
+                        >
+                          {d.getDate()}
+                        </Text>
+                        <Text style={styles.vMonText}>{MON[d.getMonth()]}</Text>
+                        {isHol && (
+                          <Star size={10} color="#F0A04B" fill="#F0A04B" />
+                        )}
+                      </View>
+
+                      {/* shifts column */}
+                      <View style={styles.vShiftCol}>
+                        {isHol && (
+                          <Text style={rs.holText} numberOfLines={2}>
+                            {hol}
+                          </Text>
+                        )}
                         {list.map((sh) => (
                           <TouchableOpacity
                             key={sh.id}
@@ -1078,7 +1081,7 @@ export default function StateRosterScreen({ navigation, route }: any) {
                             }}
                           >
                             {sh.status === "Cancelled" ? (
-                              <LinearGradient
+                              <GradientBox
                                 colors={sh.colors}
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 1 }}
@@ -1114,9 +1117,9 @@ export default function StateRosterScreen({ navigation, route }: any) {
                                     Cancelled Job
                                   </Text>
                                 </View>
-                              </LinearGradient>
+                              </GradientBox>
                             ) : (
-                              <LinearGradient
+                              <GradientBox
                                 colors={sh.colors}
                                 start={{ x: 0, y: 0 }}
                                 end={{ x: 1, y: 1 }}
@@ -1150,47 +1153,34 @@ export default function StateRosterScreen({ navigation, route }: any) {
                                 >
                                   {sh.who}
                                 </Text>
-                              </LinearGradient>
+                              </GradientBox>
                             )}
                           </TouchableOpacity>
                         ))}
                         <TouchableOpacity
                           activeOpacity={0.7}
                           onPress={() => setAddTarget({ site, date: d, owner })}
-                          style={[
-                            styles.tAddBox,
-                            list.length > 0 && { height: 28 },
-                          ]}
+                          style={styles.vAddBox}
                         >
-                          <Plus
-                            size={list.length ? 12 : 18}
-                            color={COLORS.textMuted}
-                          />
-                          {list.length > 0 && (
-                            <Text style={styles.tAddText}>Add</Text>
-                          )}
+                          <Plus size={14} color={COLORS.textMuted} />
+                          <Text style={styles.tAddText}>Add shift</Text>
                         </TouchableOpacity>
                       </View>
-                    );
-                  })}
-                </View>
-              ))}
-            </ScrollView>
-
-            {/* Grand total row */}
-            <View style={styles.tFooter}>
-              <View style={[styles.tFootLabelCell, { width: SITE_W }]}>
-                <Text style={styles.tFootLabel}>GRAND TOTAL</Text>
-                <Text style={styles.tFootGrand}>{fmtH(grand)}H</Text>
+                    </View>
+                  );
+                })}
               </View>
-              {days.map((d) => (
-                <View key={ymd(d)} style={[styles.tFootCell, { width: DAY_W }]}>
-                  <Text style={styles.tFootText}>{fmtH(dayTotal(d))}H</Text>
-                </View>
-              ))}
+            ))}
+          </ScrollView>
+
+          {/* Grand total bar */}
+          <View style={styles.tFooter}>
+            <View style={styles.tFootLabelCell}>
+              <Text style={styles.tFootLabel}>GRAND TOTAL</Text>
+              <Text style={styles.tFootGrand}>{fmtH(grand)}H</Text>
             </View>
           </View>
-        </ScrollView>
+        </View>
       )}
 
       {/* ---------- Action popup ---------- */}
@@ -1209,7 +1199,7 @@ export default function StateRosterScreen({ navigation, route }: any) {
         >
           {actionShift && (
             <Pressable style={rs.sheet} onPress={() => {}}>
-              <LinearGradient
+              <GradientBox
                 colors={[COLORS.heroBg1, COLORS.heroBg2]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
@@ -1244,7 +1234,7 @@ export default function StateRosterScreen({ navigation, route }: any) {
                 </View>
                 <View style={rs.sheetBottom}>
                   <Text style={rs.sheetWho} numberOfLines={1}>
-                    {actionShift.who}
+                    {actionShift.displayWho}
                   </Text>
                   <View
                     style={[
@@ -1265,7 +1255,7 @@ export default function StateRosterScreen({ navigation, route }: any) {
                     </Text>
                   </View>
                 </View>
-              </LinearGradient>
+              </GradientBox>
               <View style={rs.menu}>
                 <MenuRow
                   Icon={List}
@@ -1284,7 +1274,8 @@ export default function StateRosterScreen({ navigation, route }: any) {
                   }}
                 />
                 {/* Cancelled / Completed: only activity + info. Confirmed: no assign. Others: all 5 */}
-                {actionShift.status !== "Cancelled" &&
+                {!isContractor &&
+                  actionShift.status !== "Cancelled" &&
                   actionShift.status !== "Completed" && (
                     <MenuRow
                       Icon={Pencil}
@@ -1299,7 +1290,8 @@ export default function StateRosterScreen({ navigation, route }: any) {
                   )}
                 {actionShift.status !== "Cancelled" &&
                   actionShift.status !== "Completed" &&
-                  actionShift.status !== "Confirmed" && (
+                  (actionShift.status !== "Confirmed" || isContractor) &&
+                  actionShift.who === "Unassigned" && (
                     <MenuRow
                       Icon={UserPlus}
                       label="Assign Staff"
@@ -1419,7 +1411,7 @@ export default function StateRosterScreen({ navigation, route }: any) {
           backToMenu();
         }}
       >
-        <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+        <SafeModalView style={styles.safe}>
           <View style={styles.actHeader}>
             <Text style={styles.actTitle}>Job Activity</Text>
             <TouchableOpacity
@@ -1440,15 +1432,16 @@ export default function StateRosterScreen({ navigation, route }: any) {
               <Text style={styles.actTime}>
                 {activityShift.start} – {activityShift.end}
               </Text>
-              <Text style={styles.actMeta}>{activityShift.who}</Text>
-              {!!activityShift.contractorTag && (
-                <View style={styles.actTagRow}>
-                  <HandshakeIcon size={13} color={COLORS.lime} />
-                  <Text style={styles.actTag}>
-                    {activityShift.contractorTag}
-                  </Text>
-                </View>
-              )}
+              <Text style={styles.actMeta}>{activityShift.displayWho}</Text>
+              {!!activityShift.contractorTag &&
+                activityShift.who !== "Unassigned" && (
+                  <View style={styles.actTagRow}>
+                    <HandshakeIcon size={13} color={COLORS.lime} />
+                    <Text style={styles.actTag}>
+                      {activityShift.contractorTag}
+                    </Text>
+                  </View>
+                )}
             </View>
           )}
 
@@ -1717,7 +1710,7 @@ export default function StateRosterScreen({ navigation, route }: any) {
               </View>
             </Pressable>
           </Modal>
-        </SafeAreaView>
+        </SafeModalView>
       </Modal>
     </SafeAreaView>
   );
@@ -2538,7 +2531,7 @@ function JobDetailModal({
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <SafeModalView style={styles.safe}>
         <View style={styles.actHeader}>
           <Text style={styles.actTitle}>Job Detail</Text>
           <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
@@ -2724,7 +2717,7 @@ function JobDetailModal({
             </>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </SafeModalView>
     </Modal>
   );
 }
@@ -2840,7 +2833,7 @@ function EditShiftModal({
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <SafeModalView style={styles.safe}>
         <View style={[styles.actHeader, { alignItems: "flex-start" }]}>
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={[styles.actTitle, { fontSize: 20 }]}>
@@ -2871,14 +2864,26 @@ function EditShiftModal({
           )}
 
           <View style={styles.block}>
-            <Text style={styles.label}>Site</Text>
-            <Text style={[styles.value, { fontWeight: "800", color: "#fff" }]}>
+            <Text
+              style={[
+                styles.label,
+                { fontSize: 12.5, color: COLORS.textMuted },
+              ]}
+            >
+              Site
+            </Text>
+            <Text style={[styles.value, { fontWeight: "500", color: "#fff" }]}>
               {shift.siteName}
             </Text>
-            <Text style={[styles.label, { marginTop: 10 }]}>
+            <Text
+              style={[
+                styles.label,
+                { marginTop: 10, fontSize: 12.5, color: COLORS.textMuted },
+              ]}
+            >
               Current schedule
             </Text>
-            <Text style={[styles.value, { fontWeight: "800", color: "#fff" }]}>
+            <Text style={[styles.value, { fontWeight: "500", color: "#fff" }]}>
               {fmtLong(shift.date)}
             </Text>
             <Text
@@ -2963,7 +2968,7 @@ function EditShiftModal({
             </TouchableOpacity>
           </View>
         </ScrollView>
-      </SafeAreaView>
+      </SafeModalView>
     </Modal>
   );
 }
@@ -3028,7 +3033,7 @@ function DeleteShiftModal({
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <SafeModalView style={styles.safe}>
         <View style={[rs.dlgHead, { backgroundColor: "#4A1618" }]}>
           <AlertTriangle size={20} color="#F5A3A3" />
           <Text style={rs.dlgTitle}>Delete / Cancel Job</Text>
@@ -3072,7 +3077,7 @@ function DeleteShiftModal({
             )}
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </SafeModalView>
     </Modal>
   );
 }
@@ -3143,7 +3148,7 @@ function AssignStaffModal({
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <SafeModalView style={styles.safe}>
         <View style={[rs.dlgHead, { backgroundColor: COLORS.background }]}>
           <Text style={rs.dlgTitle}>Assign Staff</Text>
           <TouchableOpacity style={rs.dlgClose} onPress={onClose}>
@@ -3248,7 +3253,7 @@ function AssignStaffModal({
             )}
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </SafeModalView>
     </Modal>
   );
 }
@@ -3776,7 +3781,7 @@ function AddRosterJobModal({
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <SafeModalView style={styles.safe}>
         <View style={[styles.actHeader, { alignItems: "flex-start" }]}>
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={[styles.actTitle, { fontSize: 20 }]}>Create Job</Text>
@@ -4004,7 +4009,7 @@ function AddRosterJobModal({
             />
           </AddSection>
         </ScrollView>
-      </SafeAreaView>
+      </SafeModalView>
     </Modal>
   );
 }
@@ -4020,6 +4025,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 14,
     gap: 12,
+    overflow: "hidden",
   },
   heroTop: { flexDirection: "row", alignItems: "center", gap: 8 },
   heroBtn: {
@@ -4182,6 +4188,7 @@ const styles = StyleSheet.create({
   tShift: { borderRadius: 10, paddingVertical: 8, paddingHorizontal: 8 },
   tShiftTime: { color: "#fff", fontSize: 12, fontWeight: "800" },
   tShiftWho: { color: "rgba(255,255,255,0.92)", fontSize: 11, marginTop: 2 },
+  whoRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
   tShiftCancelled: {
     borderWidth: 1.5,
     borderStyle: "dashed",
@@ -4253,8 +4260,52 @@ const styles = StyleSheet.create({
   },
   tAddText: { color: COLORS.textMuted, fontSize: 11, fontWeight: "600" },
 
+  vSiteCard: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  vSiteHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    backgroundColor: "rgba(8,127,114,0.16)",
+  },
+  vDayRow: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  vDateCol: {
+    width: 62,
+    alignItems: "center",
+    justifyContent: "flex-start",
+    paddingVertical: 10,
+    gap: 1,
+    borderRightWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  vDayNum: { color: "#fff", fontSize: 20, fontWeight: "800" },
+  vMonText: { color: COLORS.textMuted, fontSize: 10, fontWeight: "600" },
+  vShiftCol: { flex: 1, padding: 8, gap: 8 },
+  vAddBox: {
+    height: 32,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: "rgba(255,255,255,0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 4,
+  },
+
   tFooter: { flexDirection: "row", backgroundColor: "#0B1220", height: 52 },
   tFootLabelCell: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -4731,21 +4782,21 @@ const rs = StyleSheet.create({
     marginTop: 14,
     marginBottom: 6,
   },
-  fieldLabel: { color: "#fff", fontWeight: "700", fontSize: 12 },
+  fieldLabel: { color: "#fff", fontWeight: "700", fontSize: 10 },
   timeRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   timeBox: {
-    width: 62,
-    height: 45,
+    width: 40,
+    height: 40,
     textAlign: "center",
     color: "#fff",
-    fontSize: 20,
+    fontSize: 14,
     fontWeight: "800",
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     borderRadius: 12,
   },
-  colon: { color: COLORS.textMuted, fontSize: 20, fontWeight: "800" },
+  colon: { color: COLORS.textMuted, fontSize: 18, fontWeight: "800" },
   cancelBtn: {
     paddingHorizontal: 22,
     paddingVertical: 11,

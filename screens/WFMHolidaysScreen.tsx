@@ -11,6 +11,7 @@ import {
   StatusBar,
   ActivityIndicator,
   useWindowDimensions,
+  Platform,
 } from "react-native";
 import {
   ChevronLeft,
@@ -20,6 +21,7 @@ import {
   Check,
 } from "lucide-react-native";
 import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import Toast from "react-native-toast-message";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "./axiosInterceptor";
@@ -188,15 +190,20 @@ export default function WFMHolidaysScreen({ navigation }: { navigation: any }) {
   while (cells.length % 7 !== 0) cells.push(null);
   const todayKey = keyOf(now.getFullYear(), now.getMonth(), now.getDate());
 
-  const gridWidth = width - 32 - 24; // screen padding + card padding
+  // screen padding (32) + card padding (24) + card border (2)
+  const gridWidth = width - 32 - 24 - 2;
   const cellSize = Math.floor((gridWidth - 6 * 6) / 7);
+
+  // split into weeks so every row always holds exactly 7 cells
+  const weeks: (number | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
         {/* Hero */}
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -235,7 +242,7 @@ export default function WFMHolidaysScreen({ navigation }: { navigation: any }) {
               </Text>
             </View>
           </View>
-        </LinearGradient>
+        </GradientBox>
 
         {/* Calendar */}
         <View style={styles.calCard}>
@@ -265,48 +272,52 @@ export default function WFMHolidaysScreen({ navigation }: { navigation: any }) {
               style={{ marginVertical: 40 }}
             />
           ) : (
-            <View style={styles.grid}>
-              {cells.map((day, i) => {
-                if (day === null)
-                  return (
-                    <View
-                      key={i}
-                      style={{ width: cellSize, height: cellSize + 8 }}
-                    />
-                  );
-                const k = keyOf(year, month, day);
-                const hol = byDate[k];
-                const isToday = k === todayKey;
-                return (
-                  <View
-                    key={i}
-                    style={[
-                      styles.cell,
-                      { width: cellSize, height: cellSize + 8 },
-                      hol && styles.cellHoliday,
-                      isToday && styles.cellToday,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.cellNum,
-                        hol && { color: COLORS.lime },
-                        isToday && !hol && { color: COLORS.success },
-                      ]}
-                    >
-                      {day}
-                    </Text>
-                    {hol ? (
-                      <>
-                        <View style={styles.holDot} />
-                        <Text numberOfLines={1} style={styles.cellName}>
-                          {hol[0].name}
+            <View>
+              {weeks.map((week, wi) => (
+                <View key={wi} style={styles.weekLine}>
+                  {week.map((day, i) => {
+                    if (day === null)
+                      return (
+                        <View
+                          key={i}
+                          style={{ width: cellSize, height: cellSize + 8 }}
+                        />
+                      );
+                    const k = keyOf(year, month, day);
+                    const hol = byDate[k];
+                    const isToday = k === todayKey;
+                    return (
+                      <View
+                        key={i}
+                        style={[
+                          styles.cell,
+                          { width: cellSize, height: cellSize + 8 },
+                          hol && styles.cellHoliday,
+                          isToday && styles.cellToday,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.cellNum,
+                            hol && { color: COLORS.lime },
+                            isToday && !hol && { color: COLORS.success },
+                          ]}
+                        >
+                          {day}
                         </Text>
-                      </>
-                    ) : null}
-                  </View>
-                );
-              })}
+                        {hol ? (
+                          <>
+                            <View style={styles.holDot} />
+                            <Text numberOfLines={1} style={styles.cellName}>
+                              {hol[0].name}
+                            </Text>
+                          </>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              ))}
             </View>
           )}
         </View>
@@ -381,14 +392,16 @@ export default function WFMHolidaysScreen({ navigation }: { navigation: any }) {
           </View>
         </TouchableOpacity>
       </Modal>
-
-
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, paddingTop:20 },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    paddingTop: Platform.OS === "android" ? 20 : 0,
+  },
   hero: {
     borderRadius: 28,
     padding: 16,
@@ -499,7 +512,11 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
   },
-  grid: { flexDirection: "row", flexWrap: "wrap", columnGap: 6, rowGap: 6 },
+  weekLine: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 6,
+  },
   cell: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,

@@ -59,6 +59,9 @@ const STATES: { code: string; name: string }[] = [
 // Always shown with the coloured background
 const HIGHLIGHTED = ["VIC", "NSW"];
 
+// Contractors (resource partners) only see these states
+const CONTRACTOR_STATES = ["VIC", "NSW"];
+
 type Counts = { jobs: number; uncovered: number; covered: number };
 type StateRow = { state: string; today: Counts; week: Counts; total: Counts };
 
@@ -84,6 +87,12 @@ export default function RosterOperationsScreen({ navigation }: any) {
   const [weekLabel, setWeekLabel] = useState("");
   const [totalHours, setTotalHours] = useState<number | null>(null);
   const [unpublished, setUnpublished] = useState<number | null>(null);
+  const [isContractor, setIsContractor] = useState(false);
+
+  // contractor -> only Victoria + New South Wales, admin -> all states
+  const visibleStates = isContractor
+    ? STATES.filter((s) => CONTRACTOR_STATES.includes(s.code))
+    : STATES;
 
   const load = async () => {
     try {
@@ -91,6 +100,17 @@ export default function RosterOperationsScreen({ navigation }: any) {
       const userStr = await AsyncStorage.getItem("user");
       if (!token || !userStr) return;
       const user = JSON.parse(userStr);
+
+      const userType = String(
+        user?.user_type ?? user?.userType ?? user?.user?.user_type ?? "",
+      )
+        .toLowerCase()
+        .trim();
+      const contractor = userType === "contractor";
+      setIsContractor(contractor);
+      const stateList = contractor
+        ? STATES.filter((s) => CONTRACTOR_STATES.includes(s.code))
+        : STATES;
 
       const headers = {
         Authorization: `Bearer ${token}`,
@@ -107,7 +127,7 @@ export default function RosterOperationsScreen({ navigation }: any) {
           `${BASE_URL}/fetch-customer-sites`,
           {
             user_id: [user.id], // logged-in user id (e.g. 48)
-            states: STATES.map((s) => s.code.toLowerCase()),
+            states: stateList.map((s) => s.code.toLowerCase()),
             start: fmtMMDDYYYY(monday),
             end: fmtMMDDYYYY(sunday),
             roster_id: "1",
@@ -189,12 +209,14 @@ export default function RosterOperationsScreen({ navigation }: any) {
           />
         }
       >
-        <LinearGradient
-          colors={[COLORS.heroBg1, COLORS.heroBg2]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.hero}
-        >
+        <View style={styles.hero}>
+          <LinearGradient
+            pointerEvents="none"
+            colors={[COLORS.heroBg1, COLORS.heroBg2]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           {/* Title row: Back + Title */}
           <View style={styles.heroTopRow}>
             <TouchableOpacity
@@ -222,10 +244,10 @@ export default function RosterOperationsScreen({ navigation }: any) {
               </Text>
             </View>
           )}
-        </LinearGradient>
+        </View>
 
         <View style={styles.grid}>
-          {STATES.map(({ code, name }) => {
+          {visibleStates.map(({ code, name }) => {
             const r = rows[code];
             const today = r?.today || EMPTY;
             const week = r?.week || EMPTY;

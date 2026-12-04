@@ -1,4 +1,3 @@
-
 import React, { useState, useCallback } from "react";
 import {
   View,
@@ -11,6 +10,7 @@ import {
   Dimensions,
   Modal,
   StatusBar,
+  Platform,
 } from "react-native";
 import {
   ChevronLeft,
@@ -178,72 +178,76 @@ export default function PaymentMethodsScreen({ navigation }: Props) {
     const last4 = item.card_number.replace(/\D/g, "").slice(-4);
 
     return (
-      <LinearGradient
-        colors={["#0B1F3A", "#173F73", "#2457A7"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.creditCard}
-      >
-        {/* Header actions */}
-        <View style={styles.cardHeader}>
-          <TouchableOpacity
-            style={styles.editButton}
-            onPress={() =>
-              navigation.navigate("PaymentHistory", {
-                editIndex: index,
-                card: item,
-                onCardAdded: fetchCards,
-              })
-            }
-            activeOpacity={0.8}
-          >
-            <Pencil size={12} color="#fff" />
-          </TouchableOpacity>
+      <View style={styles.creditCard}>
+        <LinearGradient
+          colors={["#0B1F3A", "#173F73", "#2457A7"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.creditCardContent}>
+          {/* Header actions */}
+          <View style={styles.cardHeader}>
+            <TouchableOpacity
+              style={styles.editButton}
+              onPress={() =>
+                navigation.navigate("PaymentHistory", {
+                  editIndex: index,
+                  card: item,
+                  onCardAdded: fetchCards,
+                })
+              }
+              activeOpacity={0.8}
+            >
+              <Pencil size={12} color="#fff" />
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.deleteButton}
-            onPress={() => openDeleteModal(index)}
-            activeOpacity={0.8}
-          >
-            <Trash2 size={12} color="#fff" />
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={() => openDeleteModal(index)}
+              activeOpacity={0.8}
+            >
+              <Trash2 size={12} color="#fff" />
+            </TouchableOpacity>
+          </View>
 
-        {/* Chip + Brand */}
-        <View style={styles.cardTop}>
-          <View style={styles.chipContainer}>
-            <View style={styles.chip}>
-              <View style={styles.chipInner} />
-              <View style={styles.chipShine} />
+          {/* Chip + Brand */}
+          <View style={styles.cardTop}>
+            <View style={styles.chipContainer}>
+              <View style={styles.chip}>
+                <View style={styles.chipInner} />
+                <View style={styles.chipShine} />
+              </View>
+            </View>
+            <Text style={styles.cardBrand}>VISA</Text>
+          </View>
+
+          {/* Number */}
+          <Text style={styles.cardNumberLarge}>•••• •••• •••• {last4}</Text>
+
+          {/* Bottom */}
+          <View style={styles.cardBottom}>
+            <View style={styles.cardHolderContainer}>
+              <Text style={styles.cardLabel}>Card Holder</Text>
+              <Text
+                style={styles.cardValue}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {item.card_holder_name.toUpperCase()}
+              </Text>
+            </View>
+
+            <View style={styles.expiryContainer}>
+              <Text style={styles.cardLabel}>Expires</Text>
+              <Text style={styles.cardValue}>
+                {item.expiry_month.padStart(2, "0")}/
+                {item.expiry_year.slice(-2)}
+              </Text>
             </View>
           </View>
-          <Text style={styles.cardBrand}>VISA</Text>
         </View>
-
-        {/* Number */}
-        <Text style={styles.cardNumberLarge}>•••• •••• •••• {last4}</Text>
-
-        {/* Bottom */}
-        <View style={styles.cardBottom}>
-          <View style={styles.cardHolderContainer}>
-            <Text style={styles.cardLabel}>Card Holder</Text>
-            <Text
-              style={styles.cardValue}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {item.card_holder_name.toUpperCase()}
-            </Text>
-          </View>
-
-          <View style={styles.expiryContainer}>
-            <Text style={styles.cardLabel}>Expires</Text>
-            <Text style={styles.cardValue}>
-              {item.expiry_month.padStart(2, "0")}/{item.expiry_year.slice(-2)}
-            </Text>
-          </View>
-        </View>
-      </LinearGradient>
+      </View>
     );
   };
 
@@ -476,10 +480,16 @@ const styles = StyleSheet.create({
 
   /* Card */
   creditCard: {
+    width: "100%",
     borderRadius: 14,
-    padding: 10,
     marginBottom: 10,
-    height: 120, // Reduced height as requested
+    // iOS text metrics are taller, so give the card more room there
+    height: Platform.OS === "ios" ? 156 : 120,
+    overflow: "hidden",
+  },
+  creditCardContent: {
+    flex: 1,
+    padding: Platform.OS === "ios" ? 14 : 10,
     justifyContent: "space-between",
   },
   cardHeader: {
@@ -541,12 +551,14 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontStyle: "italic",
     letterSpacing: 1,
+    ...(Platform.OS === "ios" ? { lineHeight: 20 } : {}),
   },
   cardNumberLarge: {
     color: COLORS.text,
     fontSize: 15,
     fontWeight: "700",
     letterSpacing: 2,
+    ...(Platform.OS === "ios" ? { lineHeight: 22 } : {}),
   },
   cardBottom: {
     flexDirection: "row",
@@ -566,12 +578,14 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.8,
     textTransform: "uppercase",
+    ...(Platform.OS === "ios" ? { lineHeight: 12 } : {}),
   },
   cardValue: {
     color: COLORS.text,
     fontSize: 11.5,
     fontWeight: "700",
     marginTop: 1,
+    ...(Platform.OS === "ios" ? { lineHeight: 16 } : {}),
   },
 
   /* Add button */

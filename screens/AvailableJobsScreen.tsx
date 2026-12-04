@@ -244,12 +244,13 @@ export default function AvailableJobsScreen({ navigation, route }: Props) {
 
       {/* Prominent Header Banner */}
       <View style={screenStyles.fixedHeader}>
-        <LinearGradient
-          colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={screenStyles.heroContainer}
-        >
+        <View style={screenStyles.heroContainer}>
+          <LinearGradient
+            colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           <View pointerEvents="none" style={screenStyles.glowEffectTeal} />
           <View pointerEvents="none" style={screenStyles.glowEffectLime} />
 
@@ -284,7 +285,7 @@ export default function AvailableJobsScreen({ navigation, route }: Props) {
                   } ready for assignment.`}
             </Text>
           </View>
-        </LinearGradient>
+        </View>
       </View>
 
       <ScrollView

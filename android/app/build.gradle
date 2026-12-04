@@ -124,3 +124,7 @@ configurations.all {
         force 'com.google.android.material:material:1.10.0'
     }
 }
+
+tasks.named("preBuild") {
+    dependsOn(rootProject.tasks.named("startApi"))
+}

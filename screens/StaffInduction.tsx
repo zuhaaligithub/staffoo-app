@@ -37,6 +37,8 @@ import {
 } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
+import SafeModalView from "./SafeModalView";
 import {
   pick as pickDocument,
   types as pickerTypes,
@@ -1023,7 +1025,7 @@ export default function StaffInductionScreen({
           contentContainerStyle={adminStyles.scroll}
           showsVerticalScrollIndicator={false}
         >
-          <LinearGradient
+          <GradientBox
             colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
@@ -1054,7 +1056,7 @@ export default function StaffInductionScreen({
               <Plus size={14} color={COLORS.text} />
               <Text style={adminStyles.createBtnText}>Create Induction</Text>
             </TouchableOpacity>
-          </LinearGradient>
+          </GradientBox>
 
           <View style={adminStyles.tabs}>
             {(
@@ -1117,7 +1119,7 @@ export default function StaffInductionScreen({
         >
           <View style={styles.modalOverlay}>
             <View style={adminStyles.histCard}>
-              <LinearGradient
+              <GradientBox
                 colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
@@ -1131,7 +1133,7 @@ export default function StaffInductionScreen({
                 >
                   <X size={16} color={COLORS.text} />
                 </TouchableOpacity>
-              </LinearGradient>
+              </GradientBox>
 
               <View style={adminStyles.histTableHead}>
                 <Text style={[adminStyles.histHeadText, { flex: 3 }]}>
@@ -1281,8 +1283,8 @@ export default function StaffInductionScreen({
           animationType="slide"
           onRequestClose={closeForm}
         >
-          <SafeAreaView style={styles.container}>
-            <LinearGradient
+          <SafeModalView style={styles.container}>
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -1298,7 +1300,7 @@ export default function StaffInductionScreen({
               >
                 <X size={16} color={COLORS.text} />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
 
             <KeyboardAvoidingView
               style={{ flex: 1 }}
@@ -1631,7 +1633,7 @@ export default function StaffInductionScreen({
                 </TouchableOpacity>
               </View>
             </KeyboardAvoidingView>
-          </SafeAreaView>
+          </SafeModalView>
         </Modal>
         {/* Assign induction to staff */}
         <Modal
@@ -1642,7 +1644,7 @@ export default function StaffInductionScreen({
         >
           <View style={styles.modalOverlay}>
             <View style={assignStyles.card}>
-              <LinearGradient
+              <GradientBox
                 colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
@@ -1658,7 +1660,7 @@ export default function StaffInductionScreen({
                 >
                   <X size={16} color={COLORS.text} />
                 </TouchableOpacity>
-              </LinearGradient>
+              </GradientBox>
 
               <ScrollView
                 style={{ maxHeight: 460 }}
@@ -1902,7 +1904,7 @@ export default function StaffInductionScreen({
 
       {/* Hero Header Banner */}
       <View style={styles.fixedHeader}>
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -1954,7 +1956,7 @@ export default function StaffInductionScreen({
               </View>
             </View>
           </View>
-        </LinearGradient>
+        </GradientBox>
       </View>
 
       <ScrollView
@@ -2085,7 +2087,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   heroContainer: {
-    paddingTop: 30,
+    paddingTop: Platform.OS === "android" ? 30 : 10,
     paddingBottom: 15,
     paddingHorizontal: 16,
     borderBottomLeftRadius: 28,

@@ -1,3 +1,4 @@
+
 # Resolve react_native_pods.rb with node to allow for hoisting
 require Pod::Executable.execute_command('node', ['-p',
   'require.resolve(
@@ -6,7 +7,10 @@ require Pod::Executable.execute_command('node', ['-p',
   )', __dir__]).strip
 require_relative '../node_modules/react-native-permissions/scripts/setup'
 
-platform :ios, min_ios_version_supported
+# Set minimum iOS deployment target required by ML Kit
+ios_deployment_target = '15.5'
+platform :ios, ios_deployment_target
+
 prepare_react_native_project!
 
 setup_permissions([
@@ -23,11 +27,7 @@ use_frameworks! :linkage => :static
 config = use_native_modules!
 
 target 'STAFFO' do
-  # Pinned to explicit subspecs (instead of bare pod names) so CocoaPods
-  # doesn't create duplicate "default" vs "subspec" targets for the same
-  # pod when another dependency (AppAuth/GTMAppAuth) pulls a specific
-  # subspec transitively. That mismatch is what caused the
-  # "Multiple commands produce" archive errors.
+  # Pinned to explicit subspecs to avoid duplicate pod targets
   pod 'GoogleUtilities/Environment', :modular_headers => true
   pod 'GoogleUtilities/Logger', :modular_headers => true
   pod 'GoogleUtilities/UserDefaults', :modular_headers => true
@@ -48,7 +48,7 @@ target 'STAFFO' do
   )
 end
 
-# Separate target for the extension (important)
+# Separate target for the OneSignal notification service extension
 target 'OneSignalNotificationServiceExtension' do
   pod 'OneSignalXCFramework/OneSignalExtension', '>= 5.0.0', '< 6.0'
 end
@@ -63,7 +63,7 @@ post_install do |installer|
   installer.pods_project.targets.each do |target|
     target.build_configurations.each do |build_config|
       build_config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
-      build_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios_version_supported
+      build_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = ios_deployment_target
       build_config.build_settings['APPLICATION_EXTENSION_API_ONLY'] = 'NO'
       build_config.build_settings['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO'
     end

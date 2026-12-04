@@ -24,8 +24,9 @@ type Props = {
   /** Called whenever the modal opens or closes */
   onVisibleChange?: (visible: boolean) => void;
   /**
-   * Active users see the modal only once.
-   * Inactive users see it again on every new login until the profile is active.
+   * Active users never see the modal.
+   * Inactive users see it on every new login until the profile is active.
+   * Admin users never see it.
    */
   isActive?: boolean;
 };
@@ -48,7 +49,13 @@ const COLORS = {
 
 const CONTENT: Record<
   UserType,
-  { badge: string; title: string; intro: string; steps: { t: string; d: string }[]; footer: string }
+  {
+    badge: string;
+    title: string;
+    intro: string;
+    steps: { t: string; d: string }[];
+    footer: string;
+  }
 > = {
   staff: {
     badge: "STAFF",
@@ -104,7 +111,8 @@ const CONTENT: Record<
         d: "Accept jobs, assign your staff, and track every shift.",
       },
     ],
-    footer: "Keep documents up to date — expired ones can deactivate your profile.",
+    footer:
+      "Keep documents up to date — expired ones can deactivate your profile.",
   },
   customer: {
     badge: "CLIENT",
@@ -135,6 +143,9 @@ function normalizeType(t?: string | null): UserType {
   return "staff";
 }
 
+const isAdminType = (t?: string | null) =>
+  (t || "").toString().toLowerCase().includes("admin");
+
 export default function InstructionsModal({
   userType,
   userId,
@@ -144,6 +155,7 @@ export default function InstructionsModal({
   isActive = true,
 }: Props) {
   const [visible, setVisible] = useState(false);
+  const isAdmin = isAdminType(userType);
   const type = normalizeType(userType);
   const content = CONTENT[type];
   const [resolvedId, setResolvedId] = useState<string | null>(
@@ -177,21 +189,24 @@ export default function InstructionsModal({
   }, [userId]);
 
   useEffect(() => {
+    // Admin or already-active user -> never show (and hide if it was open)
+    if (isAdmin || isActive) {
+      setVisible(false);
+      return;
+    }
     if (!resolvedId || handledThisMount.current) return;
     handledThisMount.current = true;
     (async () => {
       try {
         const seen = (await AsyncStorage.getItem(storageKey)) === "true";
         wasSeenBefore.current = seen;
-
-        // Not seen yet → show. Seen but profile still inactive → show again
-        // every time the app is opened / reloaded / logged in.
-        if (isMounted.current && (!seen || !isActive)) setVisible(true);
+        // Inactive profile -> show on every app open / login
+        if (isMounted.current) setVisible(true);
       } catch {
         if (isMounted.current) setVisible(true);
       }
     })();
-  }, [storageKey, resolvedId, isActive]);
+  }, [storageKey, resolvedId, isActive, isAdmin]);
 
   useEffect(() => {
     onVisibleChange?.(visible);
@@ -215,6 +230,8 @@ export default function InstructionsModal({
     onOpenGuide?.();
   };
 
+  if (isAdmin) return null;
+
   return (
     <Modal
       visible={visible}
@@ -231,7 +248,6 @@ export default function InstructionsModal({
             end={{ x: 1, y: 1 }}
             style={styles.header}
           >
-            
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{content.badge}</Text>
             </View>
@@ -330,7 +346,12 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 1,
   },
-  title: { color: COLORS.text, fontSize: 14, fontWeight: "800", lineHeight: 15 },
+  title: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "800",
+    lineHeight: 15,
+  },
   body: {
     flexGrow: 0,
     flexShrink: 1,
@@ -376,7 +397,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 6,
   },
-  footerText: { flex: 1, color: COLORS.textSecondary, fontSize: 11, lineHeight: 16 },
+  footerText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
+  },
   actions: {
     flexDirection: "row",
     gap: 10,

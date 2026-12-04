@@ -23,9 +23,41 @@ import {
 } from "../services/authApi";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import SafeModalView from "./SafeModalView";
 import { Picker } from "@react-native-picker/picker";
 
 type Props = { navigation: any };
+
+// iOS: the native wheel <Picker> ignores `height` and overflows the sheet,
+// so a compact list is used there. Android keeps the normal <Picker>.
+function OptionList({
+  options,
+  value,
+  onChange,
+}: {
+  options: { label: string; value: any }[];
+  value: any;
+  onChange: (v: any) => void;
+}) {
+  return (
+    <ScrollView style={{ maxHeight: 170 }} nestedScrollEnabled>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <TouchableOpacity
+            key={String(o.value)}
+            onPress={() => onChange(o.value)}
+            style={[styles.optRow, active && styles.optRowActive]}
+          >
+            <Text style={[styles.optText, active && styles.optTextActive]}>
+              {o.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+}
 
 type Guard = {
   id: number;
@@ -42,6 +74,7 @@ export default function LeaveManagementScreen({ navigation }: Props) {
   // Modal states
   const [modalVisible, setModalVisible] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [tempDate, setTempDate] = useState<Date>(new Date());
   const [isSelectingStart, setIsSelectingStart] = useState(true);
 
   // Guards for Contractor
@@ -216,7 +249,7 @@ export default function LeaveManagementScreen({ navigation }: Props) {
     };
 
     try {
-     await postWithAuth(`${BASE_URL}/addAdminLeaveRequest`, payload);
+      await postWithAuth(`${BASE_URL}/addAdminLeaveRequest`, payload);
       Alert.alert("Success", "Leave request submitted successfully!");
       setModalVisible(false);
       setForm({
@@ -235,7 +268,7 @@ export default function LeaveManagementScreen({ navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+      <StatusBar barStyle="light-content" backgroundColor="#050807" />
 
       <View style={styles.header}>
         <TouchableOpacity
@@ -340,113 +373,175 @@ export default function LeaveManagementScreen({ navigation }: Props) {
         animationType="slide"
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalBg}>
+        <SafeModalView style={styles.modalBg} edges={["top", "bottom"]}>
           <View style={styles.modal}>
-            <Text style={styles.modalTitle}>New Leave Request</Text>
-
-            {isContractor && (
-              <>
-                <Text style={styles.modalLabel}>Select Staff</Text>
-                <View style={styles.pickerContainer}>
-                  {loadingGuards ? (
-                    <ActivityIndicator
-                      size="small"
-                      color="#087F72"
-                      style={{ padding: 15 }}
-                    />
-                  ) : guards.length === 0 ? (
-                    <Text style={{ padding: 15, color: "#9AA9A6" }}>
-                      No staff found
-                    </Text>
-                  ) : (
-                    <Picker
-                      selectedValue={selectedGuardId}
-                      onValueChange={(value: number) =>
-                        setSelectedGuardId(value)
-                      }
-                      style={styles.picker}
-                    >
-                      <Picker.Item label="Select Staff" value={undefined} />
-                      {guards.map((guard) => (
-                        <Picker.Item
-                          key={guard.id}
-                          label={guard.name}
-                          value={guard.id}
-                        />
-                      ))}
-                    </Picker>
-                  )}
-                </View>
-              </>
-            )}
-
-            <Text style={styles.modalLabel}>Reason</Text>
-            <View style={styles.pickerContainer}>
-              <Picker
-                selectedValue={form.reason}
-                onValueChange={(value) =>
-                  setForm((prev) => ({ ...prev, reason: value }))
-                }
-                style={styles.picker}
-              >
-                <Picker.Item label="Annual Leave" value="annual" />
-                <Picker.Item label="Sick Leave" value="sick" />
-                <Picker.Item label="Unpaid Leave" value="unpaid" />
-              </Picker>
-            </View>
-
-            <Text style={styles.modalLabel}>Select Dates</Text>
-
-            <TouchableOpacity
-              style={styles.dateButton}
-              onPress={() => {
-                setIsSelectingStart(true);
-                setShowDatePicker(true);
-              }}
-            >
-              <Calendar size={20} color="#7B8B88" />
-              <Text style={styles.dateButtonText}>
-                Start Date: {form.startDate || "Select"}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.dateButton}
-              onPress={() => {
-                if (!form.startDate) {
-                  Alert.alert("Please select Start Date first");
-                  return;
-                }
-                setIsSelectingStart(false);
-                setShowDatePicker(true);
-              }}
-            >
-              <Calendar size={20} color="#7B8B88" />
-              <Text style={styles.dateButtonText}>
-                End Date: {form.endDate || "Select"}
-              </Text>
-            </TouchableOpacity>
-
-            <View style={styles.modalBtns}>
+            <View style={styles.modalHead}>
+              <Text style={styles.modalTitle}>New Leave Request</Text>
               <TouchableOpacity
-                style={styles.cancelBtn}
+                style={styles.modalClose}
                 onPress={() => setModalVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.submitBtn} onPress={submitLeave}>
-                <Text style={styles.submitText}>Submit Request</Text>
+                <XCircle size={22} color="#9AA9A6" />
               </TouchableOpacity>
             </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 8 }}
+            >
+              {isContractor && (
+                <>
+                  <Text style={styles.modalLabel}>Select Staff</Text>
+                  <View style={styles.pickerContainer}>
+                    {loadingGuards ? (
+                      <ActivityIndicator
+                        size="small"
+                        color="#087F72"
+                        style={{ padding: 15 }}
+                      />
+                    ) : guards.length === 0 ? (
+                      <Text style={{ padding: 15, color: "#9AA9A6" }}>
+                        No staff found
+                      </Text>
+                    ) : Platform.OS === "ios" ? (
+                      <OptionList
+                        options={guards.map((g) => ({
+                          label: g.name,
+                          value: g.id,
+                        }))}
+                        value={selectedGuardId}
+                        onChange={(v) => setSelectedGuardId(v)}
+                      />
+                    ) : (
+                      <Picker
+                        selectedValue={selectedGuardId}
+                        onValueChange={(value: number) =>
+                          setSelectedGuardId(value)
+                        }
+                        style={styles.picker}
+                      >
+                        <Picker.Item label="Select Staff" value={undefined} />
+                        {guards.map((guard) => (
+                          <Picker.Item
+                            key={guard.id}
+                            label={guard.name}
+                            value={guard.id}
+                          />
+                        ))}
+                      </Picker>
+                    )}
+                  </View>
+                </>
+              )}
+
+              <Text style={styles.modalLabel}>Reason</Text>
+              <View style={styles.pickerContainer}>
+                {Platform.OS === "ios" ? (
+                  <OptionList
+                    options={[
+                      { label: "Annual Leave", value: "annual" },
+                      { label: "Sick Leave", value: "sick" },
+                      { label: "Unpaid Leave", value: "unpaid" },
+                    ]}
+                    value={form.reason}
+                    onChange={(v) =>
+                      setForm((prev) => ({ ...prev, reason: v }))
+                    }
+                  />
+                ) : (
+                  <Picker
+                    selectedValue={form.reason}
+                    onValueChange={(value) =>
+                      setForm((prev) => ({ ...prev, reason: value }))
+                    }
+                    style={styles.picker}
+                  >
+                    <Picker.Item label="Annual Leave" value="annual" />
+                    <Picker.Item label="Sick Leave" value="sick" />
+                    <Picker.Item label="Unpaid Leave" value="unpaid" />
+                  </Picker>
+                )}
+              </View>
+
+              <Text style={styles.modalLabel}>Select Dates</Text>
+
+              <TouchableOpacity
+                style={styles.dateButton}
+                onPress={() => {
+                  setIsSelectingStart(true);
+                  setTempDate(form.startDateObj);
+                  setShowDatePicker(true);
+                }}
+              >
+                <Calendar size={20} color="#7B8B88" />
+                <Text style={styles.dateButtonText}>
+                  Start Date: {form.startDate || "Select"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.dateButton}
+                onPress={() => {
+                  if (!form.startDate) {
+                    Alert.alert("Please select Start Date first");
+                    return;
+                  }
+                  setIsSelectingStart(false);
+                  setTempDate(form.endDateObj);
+                  setShowDatePicker(true);
+                }}
+              >
+                <Calendar size={20} color="#7B8B88" />
+                <Text style={styles.dateButtonText}>
+                  End Date: {form.endDate || "Select"}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.modalBtns}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={() => setModalVisible(false)}
+                >
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.submitBtn}
+                  onPress={submitLeave}
+                >
+                  <Text style={styles.submitText}>Submit Request</Text>
+                </TouchableOpacity>
+              </View>
+
+              {Platform.OS === "ios" && showDatePicker && (
+                <View style={styles.iosPickerWrap}>
+                  <DateTimePicker
+                    value={tempDate}
+                    mode="date"
+                    display="spinner"
+                    themeVariant="dark"
+                    textColor="#FFFFFF"
+                    onChange={(_e: any, d?: Date) => d && setTempDate(d)}
+                    minimumDate={new Date()}
+                  />
+                  <TouchableOpacity
+                    style={styles.iosPickerDone}
+                    onPress={() => onDateChange(null, tempDate)}
+                  >
+                    <Text style={styles.submitText}>Done</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </ScrollView>
           </View>
-        </View>
+        </SafeModalView>
       </Modal>
 
-      {showDatePicker && (
+      {Platform.OS === "android" && showDatePicker && (
         <DateTimePicker
           value={isSelectingStart ? form.startDateObj : form.endDateObj}
           mode="date"
-          display={Platform.OS === "ios" ? "spinner" : "default"}
+          display="default"
           onChange={onDateChange}
           minimumDate={new Date()}
         />
@@ -573,16 +668,49 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
-    paddingBottom: 40,
-    minHeight: 480,
+    paddingBottom: 20,
+    maxHeight: "100%",
     borderColor: "rgba(255,255,255,0.10)",
   },
+  modalHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  modalClose: { width: 28, alignItems: "flex-end" },
+  optRow: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    marginBottom: 6,
+    backgroundColor: "#141C1B",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+  },
+  optRowActive: { backgroundColor: "#087F72", borderColor: "#087F72" },
+  optText: { color: "#C4D0CE", fontSize: 15, fontWeight: "600" },
+  optTextActive: { color: "#FFFFFF" },
+  iosPickerWrap: {
+    backgroundColor: "#141C1B",
+    borderRadius: 12,
+    marginTop: 12,
+    paddingBottom: 10,
+  },
+  iosPickerDone: {
+    marginHorizontal: 12,
+    padding: 12,
+    alignItems: "center",
+    backgroundColor: "#087F72",
+    borderRadius: 10,
+  },
   modalTitle: {
+    flex: 1,
     fontSize: 22,
     fontWeight: "700",
     textAlign: "center",
-    marginBottom: 20,
     color: "#FFFFFF",
+    marginLeft: 28,
   },
   modalLabel: {
     fontSize: 16,

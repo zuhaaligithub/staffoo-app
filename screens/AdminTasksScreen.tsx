@@ -15,6 +15,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   AppState,
+  useWindowDimensions,
 } from "react-native";
 import {
   ArrowLeft,
@@ -33,6 +34,7 @@ import Toast from "react-native-toast-message";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import notifee, { AndroidImportance } from "@notifee/react-native";
 import { BASE_URL, getAuthToken } from "../services/authApi";
+import GradientBox from "./GradientBox";
 
 // ─── API paths (relative to BASE_URL/admin/) ───
 const TASKS_PATH = "admin-tasks";
@@ -169,6 +171,8 @@ const statusStyle = (status: string) => {
 };
 
 export default function AdminTasksScreen({ navigation }: { navigation: any }) {
+  const { height: winH } = useWindowDimensions();
+  const dialogMaxH = Math.min(560, Math.round(winH * 0.62));
   const [tasks, setTasks] = useState<Task[]>([]);
   const [admins, setAdmins] = useState<Person[]>([]);
   const [meId, setMeId] = useState<number | null>(null);
@@ -689,7 +693,7 @@ export default function AdminTasksScreen({ navigation }: { navigation: any }) {
           />
         }
       >
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -717,7 +721,7 @@ export default function AdminTasksScreen({ navigation }: { navigation: any }) {
             <Plus size={16} color={COLORS.text} />
             <Text style={styles.assignText}>Assign Task</Text>
           </TouchableOpacity>
-        </LinearGradient>
+        </GradientBox>
 
         {/* Tabs */}
         {/* Tabs */}
@@ -845,7 +849,7 @@ export default function AdminTasksScreen({ navigation }: { navigation: any }) {
               onClose={closeForm}
             />
             <ScrollView
-              style={{ maxHeight: 520 }}
+              style={{ maxHeight: dialogMaxH }}
               contentContainerStyle={styles.dialogBody}
               keyboardShouldPersistTaps="handled"
             >
@@ -962,7 +966,7 @@ export default function AdminTasksScreen({ navigation }: { navigation: any }) {
             <DialogHeader title="Task Details" onClose={closeView} />
             {viewTask && (
               <ScrollView
-                style={{ maxHeight: 560 }}
+                style={{ maxHeight: dialogMaxH }}
                 contentContainerStyle={styles.dialogBody}
                 keyboardShouldPersistTaps="handled"
               >
@@ -1160,7 +1164,7 @@ const DialogHeader = ({
   title: string;
   onClose: () => void;
 }) => (
-  <LinearGradient
+  <GradientBox
     colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
     start={{ x: 0, y: 0 }}
     end={{ x: 1, y: 1 }}
@@ -1174,7 +1178,7 @@ const DialogHeader = ({
     >
       <X size={16} color={COLORS.text} />
     </TouchableOpacity>
-  </LinearGradient>
+  </GradientBox>
 );
 
 const styles = StyleSheet.create({
@@ -1182,7 +1186,7 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: 40 },
   hero: {
     marginHorizontal: 12,
-    marginTop: 25,
+    marginTop: Platform.OS === "android" ? 25 : 8,
     padding: 16,
     borderRadius: 24,
     borderWidth: 1,

@@ -39,7 +39,7 @@ import {
 import { Image } from "react-native";
 import { launchImageLibrary } from "react-native-image-picker";
 import ImageResizer from "react-native-image-resizer";
-import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import ServiceAreaNotice from "./ServiceAreaNotice";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
@@ -193,7 +193,7 @@ const InputField = ({
 }: any) => (
   <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
-    <LinearGradient
+    <GradientBox
       colors={[COLORS.card, COLORS.surface]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
@@ -215,7 +215,7 @@ const InputField = ({
         returnKeyType="done"
         onSubmitEditing={Keyboard.dismiss}
       />
-    </LinearGradient>
+    </GradientBox>
     {!!hint && <Text style={styles.fieldHint}>{hint}</Text>}
   </View>
 );
@@ -1470,7 +1470,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
         extraHeight={150}
         keyboardOpeningTime={0}
       >
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -1484,7 +1484,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Personal Information</Text>
           <View style={{ width: 36 }} />
-        </LinearGradient>
+        </GradientBox>
 
         <TouchableOpacity
           onPress={pickImage}
@@ -1537,7 +1537,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   Phone Number <Text style={styles.required}>*</Text>
                 </Text>
 
-                <LinearGradient
+                <GradientBox
                   colors={[COLORS.card, COLORS.surface]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
@@ -1578,14 +1578,14 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   {phoneVerified ? "Change" : "Verify"}
                 </Text>
               </TouchableOpacity> */}
-                </LinearGradient>
+                </GradientBox>
               </View>
               {/* Email (read-only) */}
               <View style={[styles.field, { marginBottom: 0 }]}>
                 <Text style={styles.label}>
                   Email <Text style={styles.required}>*</Text>
                 </Text>
-                <LinearGradient
+                <GradientBox
                   colors={[COLORS.card, COLORS.surface]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
@@ -1604,7 +1604,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                     autoCapitalize="none"
                     autoCorrect={false}
                   />
-                </LinearGradient>
+                </GradientBox>
               </View>
             </View>
           </>
@@ -1651,7 +1651,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
               {userType === "contractor" && (
                 <View style={styles.field}>
                   <Text style={styles.label}>Security Master License</Text>
-                  <LinearGradient
+                  <GradientBox
                     colors={[COLORS.card, COLORS.surface]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -1668,7 +1668,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                       placeholderTextColor={COLORS.textMuted}
                       autoCapitalize="characters"
                     />
-                  </LinearGradient>
+                  </GradientBox>
                 </View>
               )}
               <View style={[styles.field, { marginBottom: 0 }]}>
@@ -1680,7 +1680,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   onPress={() => setShowStatesModal(true)}
                   activeOpacity={0.8}
                 >
-                  <LinearGradient
+                  <GradientBox
                     colors={[COLORS.card, COLORS.surface]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -1699,7 +1699,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                     </Text>
 
                     <ChevronDown size={18} color={COLORS.textSecondary} />
-                  </LinearGradient>
+                  </GradientBox>
                 </TouchableOpacity>
 
                 {selectedStates.length > 0 && (
@@ -1746,7 +1746,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   <Text style={styles.label}>
                     Country of Birth <Text style={styles.required}>*</Text>
                   </Text>
-                  <LinearGradient
+                  <GradientBox
                     colors={[COLORS.card, COLORS.surface]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -1764,7 +1764,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                       {originCountry || "Select Country of Birth"}
                     </Text>
                     <ChevronDown size={18} color={COLORS.textSecondary} />
-                  </LinearGradient>
+                  </GradientBox>
                 </TouchableOpacity>
               )}
 
@@ -1775,7 +1775,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                 <Text style={styles.label}>
                   Gender <Text style={styles.required}>*</Text>
                 </Text>
-                <LinearGradient
+                <GradientBox
                   colors={[COLORS.card, COLORS.surface]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
@@ -1795,14 +1795,14 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                       : "Select Gender"}
                   </Text>
                   <ChevronDown size={18} color={COLORS.textSecondary} />
-                </LinearGradient>
+                </GradientBox>
               </TouchableOpacity>
 
               <View style={styles.field}>
                 <Text style={styles.label}>
                   Security Licence Number <Text style={styles.required}>*</Text>
                 </Text>
-                <LinearGradient
+                <GradientBox
                   colors={[COLORS.card, COLORS.surface]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
@@ -1819,7 +1819,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                     placeholderTextColor={COLORS.textMuted}
                     autoCapitalize="characters"
                   />
-                </LinearGradient>
+                </GradientBox>
               </View>
 
               {/* Control Room License */}
@@ -1829,7 +1829,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   activeOpacity={0.8}
                   onPress={() => setIsControlRoomLicense((prev) => !prev)}
                 >
-                  <LinearGradient
+                  <GradientBox
                     colors={[COLORS.card, COLORS.surface]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -1859,7 +1859,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                         </>
                       )}
                     </View>
-                  </LinearGradient>
+                  </GradientBox>
                 </TouchableOpacity>
               </View>
 
@@ -1871,7 +1871,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   <Text style={styles.label}>
                     Date of Birth <Text style={styles.required}>*</Text>
                   </Text>
-                  <LinearGradient
+                  <GradientBox
                     colors={[COLORS.card, COLORS.surface]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -1888,7 +1888,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                     >
                       {dateOfBirth || "DD/MM/YYYY"}
                     </Text>
-                  </LinearGradient>
+                  </GradientBox>
                 </TouchableOpacity>
               )}
               {showDatePicker && (
@@ -1916,7 +1916,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   <Text style={styles.label}>
                     Visa Status <Text style={styles.required}>*</Text>
                   </Text>
-                  <LinearGradient
+                  <GradientBox
                     colors={[COLORS.card, COLORS.surface]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -1938,7 +1938,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                         : "Select Visa Status"}
                     </Text>
                     <ChevronDown size={18} color={COLORS.textSecondary} />
-                  </LinearGradient>
+                  </GradientBox>
                 </TouchableOpacity>
               )}
             </View>
@@ -1952,6 +1952,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
               <Text style={styles.modalTitle}>Select Gender</Text>
               <FlatList
                 data={genderOptions}
+                style={{ flexGrow: 0, flexShrink: 1 }}
                 keyExtractor={(item) => item.value}
                 renderItem={({ item }) => {
                   const isSelected = gender === item.value;
@@ -2005,6 +2006,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
               <FlatList
                 data={AUSTRALIAN_STATES}
                 keyExtractor={(item) => item}
+                style={{ flexGrow: 0, flexShrink: 1 }}
                 showsVerticalScrollIndicator={false}
                 renderItem={({ item }) => {
                   const selected = selectedStates.includes(item);
@@ -2051,14 +2053,14 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                 onPress={() => setShowStatesModal(false)}
                 activeOpacity={0.85}
               >
-                <LinearGradient
+                <GradientBox
                   colors={[COLORS.primary, "#017F76"]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={styles.continueButton}
                 >
                   <Text style={styles.buttonText}>Done</Text>
-                </LinearGradient>
+                </GradientBox>
               </TouchableOpacity>
             </View>
           </View>
@@ -2071,6 +2073,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
               <Text style={styles.modalTitle}>Select Visa Status</Text>
               <FlatList
                 data={residentialOptions}
+                style={{ flexGrow: 0, flexShrink: 1 }}
                 keyExtractor={(item) => item.value}
                 renderItem={({ item }) => {
                   const isSelected = residentialStatus === item.value;
@@ -2188,7 +2191,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                 : "Business Address"}{" "}
               <Text style={styles.required}>*</Text>
             </Text>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.card, COLORS.surface]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -2228,7 +2231,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
                   <X size={18} color={COLORS.textSecondary} />
                 </TouchableOpacity>
               )}
-            </LinearGradient>
+            </GradientBox>
 
             {/* ── Inline Suggestions List (Fixes visibility & VirtualizedList error) ── */}
             {showSuggestions && predictions.length > 0 && (
@@ -2299,7 +2302,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
           disabled={loading}
           activeOpacity={0.85}
         >
-          <LinearGradient
+          <GradientBox
             colors={[COLORS.primary, "#017F76"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
@@ -2310,7 +2313,7 @@ export default function ProfileSetupScreen({ navigation }: Props) {
             ) : (
               <Text style={styles.buttonText}>{continueButtonLabel}</Text>
             )}
-          </LinearGradient>
+          </GradientBox>
         </TouchableOpacity>
 
         {/* Delete profile */}
@@ -2531,7 +2534,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
-    paddingTop: 15,
+    // iOS SafeAreaView already adds the notch/status-bar inset
+    paddingTop: Platform.OS === "android" ? 15 : 4,
   },
   scrollContent: {
     paddingHorizontal: 16,

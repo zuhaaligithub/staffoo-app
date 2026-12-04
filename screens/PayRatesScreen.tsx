@@ -24,7 +24,7 @@ import {
   Info,
   Clock,
 } from "lucide-react-native";
-import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import Toast from "react-native-toast-message";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BASE_URL, getAuthToken } from "../services/authApi";
@@ -295,7 +295,7 @@ export default function PayRatesScreen({ navigation }: Props) {
           />
         }
       >
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -317,7 +317,7 @@ export default function PayRatesScreen({ navigation }: Props) {
           <Text style={styles.heroSub}>
             View and edit pay rates by job level and state.
           </Text>
-        </LinearGradient>
+        </GradientBox>
 
         {loading ? (
           <View style={styles.stateCard}>
@@ -382,7 +382,6 @@ export default function PayRatesScreen({ navigation }: Props) {
           })
         )}
       </ScrollView>
-    
 
       {/* ───────── VIEW / EDIT MODAL ───────── */}
       <Modal
@@ -396,20 +395,19 @@ export default function PayRatesScreen({ navigation }: Props) {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <View style={styles.modalSheet}>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.modalHeader}
             >
-           
               <Text style={styles.modalTitle}>
                 {editable ? "Edit Pay Rate Details" : "Pay Rate Details"}
               </Text>
               <TouchableOpacity style={styles.modalClose} onPress={closeModal}>
                 <X size={16} color={COLORS.text} />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
 
             <ScrollView
               style={{ flex: 1 }}
@@ -716,7 +714,11 @@ export default function PayRatesScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: 12, paddingBottom: 90, paddingTop: 20 },
+  scroll: {
+    padding: 12,
+    paddingBottom: 90,
+    paddingTop: Platform.OS === "android" ? 20 : 8,
+  },
 
   hero: {
     borderRadius: 24,

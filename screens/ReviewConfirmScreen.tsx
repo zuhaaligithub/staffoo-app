@@ -13,6 +13,7 @@ import {
   Image,
   TouchableWithoutFeedback,
   Platform,
+  KeyboardAvoidingView,
 } from "react-native";
 import {
   ChevronLeft,
@@ -1594,7 +1595,19 @@ export default function ReviewConfirmScreen() {
           <TouchableWithoutFeedback
             onPress={() => !processing && setPaymentModalVisible(false)}
           >
-            <View style={styles.modalOverlay}>
+            <KeyboardAvoidingView
+              style={styles.modalOverlay}
+              behavior={Platform.OS === "ios" ? "padding" : undefined}
+            >
+              <ScrollView
+                contentContainerStyle={{
+                  flexGrow: 1,
+                  justifyContent: "center",
+                }}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+              >
               <TouchableWithoutFeedback>
                 <View style={pmStyles.container}>
                   <View style={pmStyles.headerRow}>
@@ -1815,7 +1828,8 @@ export default function ReviewConfirmScreen() {
                   </View>
                 </View>
               </TouchableWithoutFeedback>
-            </View>
+              </ScrollView>
+            </KeyboardAvoidingView>
           </TouchableWithoutFeedback>
         </Modal>
       </View>

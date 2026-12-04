@@ -26,7 +26,7 @@ import {
   ArrowRight,
   Info,
 } from "lucide-react-native";
-import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import { BASE_URL, getAuthToken } from "../services/authApi";
 import BottomTab from "./BottomTab";
 
@@ -251,7 +251,7 @@ export default function ResourcePartnerChargeRatesScreen({
           />
         }
       >
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -274,7 +274,7 @@ export default function ResourcePartnerChargeRatesScreen({
             View Resource Partner charge rates. Approve or reject rate
             adjustment requests below.
           </Text>
-        </LinearGradient>
+        </GradientBox>
 
         {/* Tabs */}
         <View style={styles.tabs}>
@@ -396,7 +396,7 @@ export default function ResourcePartnerChargeRatesScreen({
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -413,7 +413,7 @@ export default function ResourcePartnerChargeRatesScreen({
               <TouchableOpacity style={styles.modalClose} onPress={closeModal}>
                 <X size={16} color={COLORS.text} />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
 
             <ScrollView
               style={{ flex: 1 }}
@@ -505,7 +505,7 @@ export default function ResourcePartnerChargeRatesScreen({
             >
               <View style={styles.modalBackdrop}>
                 <View style={[styles.modalSheet, { height: "94%" }]}>
-                  <LinearGradient
+                  <GradientBox
                     colors={[COLORS.heroBg1, COLORS.heroBg2]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
@@ -519,7 +519,7 @@ export default function ResourcePartnerChargeRatesScreen({
                     >
                       <X size={16} color={COLORS.text} />
                     </TouchableOpacity>
-                  </LinearGradient>
+                  </GradientBox>
 
                   {reviewReq && (
                     <ScrollView
@@ -720,7 +720,11 @@ export default function ResourcePartnerChargeRatesScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: 12, paddingBottom: 90, paddingTop: 20 },
+  scroll: {
+    padding: 12,
+    paddingBottom: 90,
+    paddingTop: Platform.OS === "android" ? 20 : 8,
+  },
 
   hero: {
     borderRadius: 24,

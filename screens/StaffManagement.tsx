@@ -68,22 +68,48 @@ const Base_Url = "https://apis-staging.staffoo.com.au";
 // const Base_Url = "https://apis.staffoo.com.au";
 const { width } = Dimensions.get("window");
 
+// const COLORS = {
+//   background: "#050807",
+//   surface: "#0A0F0E",
+//   card: "#0F1514",
+//   cardBorder: "rgba(255,255,255,0.10)",
+//   primary: "#129082",
+//   primaryGlow: "rgba(18,144,130,0.25)",
+//   primaryBorder: "rgba(18,144,130,0.25)",
+//   text: "#FFFFFF",
+//   textSecondary: "#9AA9A6",
+//   textMuted: "#6B7C79",
+//   success: "#34C88A",
+//   danger: "#F87171",
+//   dangerBg: "rgba(248,88,88,0.12)",
+//   warning: "#F5A623",
+//   warningBg: "rgba(245,166,35,0.08)",
+// };
 const COLORS = {
   background: "#050807",
   surface: "#0A0F0E",
   card: "#0F1514",
-  cardBorder: "rgba(255,255,255,0.10)",
-  primary: "#129082",
-  primaryGlow: "rgba(18,144,130,0.25)",
-  primaryBorder: "rgba(18,144,130,0.25)",
+  cardElevated: "#131D1B",
+  cardBorder: "#292828",
+  primary: "#087F72",
+  primaryLight: "#0A9A8A",
+  primaryBorder: "rgba(8,127,114,0.40)",
+  lime: "#A6BE4E",
+  limeGlow: "rgba(166,190,78,0.16)",
   text: "#FFFFFF",
-  textSecondary: "#9AA9A6",
-  textMuted: "#6B7C79",
+  textSecondary: "#B4C3BF",
+  textMuted: "#7E8F8B",
   success: "#34C88A",
   danger: "#F87171",
-  dangerBg: "rgba(248,88,88,0.12)",
   warning: "#F5A623",
-  warningBg: "rgba(245,166,35,0.08)",
+  blue: "#4B9EF5",
+  purple: "#A78BFA",
+  slate: "#8C9BB5",
+  amber: "#D9792B",
+  heroBg1: "#0B4A43",
+  heroBg2: "#07201D",
+  heroBg3: "#050807",
+  dangerBg: "rgba(248,88,88,0.12)",
 };
 
 const GOOGLE_API_KEY = "AIzaSyCS-DB39Kk-Z25C5GWymVGshXIALbjXPGY";
@@ -2644,14 +2670,14 @@ export default function StaffManagement({ navigation }: Props) {
           style={styles.editButton}
           onPress={() => openEditModal(item)}
         >
-          <Pencil size={18} color="#fff" />
+          <Pencil size={14} color="#fff" />
           <Text style={styles.actionText}>Edit</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.deleteButton}
           onPress={() => deleteStaff(item.id, item.name)}
         >
-          <Trash2 size={18} color="#fff" />
+          <Trash2 size={14} color="#fff" />
           <Text style={styles.actionText}>Delete</Text>
         </TouchableOpacity>
       </View>
@@ -2660,6 +2686,7 @@ export default function StaffManagement({ navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* Header – no more Add Staff button */}
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
@@ -2668,24 +2695,14 @@ export default function StaffManagement({ navigation }: Props) {
         >
           <ChevronLeft size={26} color={COLORS.text} />
         </TouchableOpacity>
+
         <View style={styles.headerCenter}>
           <Text style={styles.title}>Staff Management</Text>
           <Text style={styles.subtitle}>Manage all staff members</Text>
         </View>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => {
-            setAddForm(EMPTY_ADD_FORM);
-            setAddErrors({});
-            setActiveModalTab("personal");
-            setCurrentStaffUserId(null);
-            setEditingStaffId(null);
-            setStaffDocuments([]);
-            setShowAddModal(true);
-          }}
-        >
-          <Text style={styles.addButtonText}>+ Add Staff</Text>
-        </TouchableOpacity>
+
+        {/* spacer so title stays centered */}
+        <View style={{ width: 40 }} />
       </View>
 
       {loading ? (
@@ -2934,6 +2951,22 @@ export default function StaffManagement({ navigation }: Props) {
         visibilityTime={5000}
         autoHide
       />
+      {/* Floating Action Button */}
+      <TouchableOpacity
+        style={styles.fab}
+        activeOpacity={0.85}
+        onPress={() => {
+          setAddForm(EMPTY_ADD_FORM);
+          setAddErrors({});
+          setActiveModalTab("personal");
+          setCurrentStaffUserId(null);
+          setEditingStaffId(null);
+          setStaffDocuments([]);
+          setShowAddModal(true);
+        }}
+      >
+        <PlusCircle size={40} color="#fff" />
+      </TouchableOpacity>
     </SafeAreaView>
   );
 }
@@ -2985,16 +3018,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-    position: "relative",
-    overflow: "hidden",
-  },
   cardHeader: { flexDirection: "row", alignItems: "center" },
   userInfo: { flex: 1 },
 
@@ -3010,18 +3033,18 @@ const styles = StyleSheet.create({
   },
   name: {
     color: COLORS.text,
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: "700",
     marginTop: 10,
     // no numberOfLines/ellipsizeMode — long names wrap onto extra lines
     // instead of truncating or overflowing the card.
   },
-  email: { color: COLORS.text, fontSize: 14, marginLeft: 10 },
+  email: { color: COLORS.text, fontSize: 1, marginLeft: 10 },
   infoRow: { flexDirection: "row", alignItems: "center", marginBottom: 7 },
   infoText: {
     color: COLORS.textSecondary,
     marginLeft: 10,
-    fontSize: 12,
+    fontSize: 11,
     flex: 1,
   },
 
@@ -3092,8 +3115,10 @@ const styles = StyleSheet.create({
   // Inner container handling correct iOS padding
   cardInnerContainer: {
     padding: 10,
-    backgroundColor: "#101b27",
+    backgroundColor: "#0f1010",
     width: "100%",
+    borderWidth: 1,
+    borderColor: "#1d1c1c",
   },
 
   statusText: { fontWeight: "700", fontSize: 12 },
@@ -3103,8 +3128,8 @@ const styles = StyleSheet.create({
   editButton: {
     flex: 1,
     backgroundColor: COLORS.primary,
-    borderRadius: 14,
-    paddingVertical: 12,
+    borderRadius: 9,
+    paddingVertical: 8,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -3115,24 +3140,21 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.dangerBg,
     borderWidth: 1,
     borderColor: COLORS.danger,
-    borderRadius: 14,
-    paddingVertical: 12,
+    borderRadius: 9,
+    paddingVertical: 8,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
   },
-  actionText: { color: COLORS.text, fontWeight: "600", marginLeft: 6 },
+  actionText: {
+    color: COLORS.text,
+    fontWeight: "600",
+    marginLeft: 6,
+    fontSize: 12.5,
+  },
 
   modalBody: { padding: 16, gap: 12 },
-  input: {
-    backgroundColor: "#1E2D3D",
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-    borderRadius: 50,
-    color: COLORS.text,
-    paddingHorizontal: 16,
-    height: 45,
-  },
+
   errorText: { color: "#F87171", fontSize: 11, marginLeft: 10, marginTop: 3 },
   label: { color: COLORS.textSecondary, marginBottom: 6, fontSize: 14 },
   suggestionsBox: {
@@ -3174,7 +3196,7 @@ const styles = StyleSheet.create({
   genderOptions: {
     flexDirection: "row",
     gap: 8,
-    marginTop: 8,
+    marginTop: 2,
     flexWrap: "wrap",
   },
   profileImage: {
@@ -3184,9 +3206,9 @@ const styles = StyleSheet.create({
     resizeMode: "cover",
   },
   profileAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 35,
+    height: 35,
+    borderRadius: 17.5,
     backgroundColor: COLORS.primary,
     justifyContent: "center",
     alignItems: "center",
@@ -3200,7 +3222,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: "#1E2D3D",
+    backgroundColor: "#17181a",
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
   },
@@ -3211,24 +3233,47 @@ const styles = StyleSheet.create({
   genderOptionText: { color: COLORS.textSecondary, fontSize: 12 },
   genderOptionTextActive: { color: "#fff", fontWeight: "600", fontSize: 12 },
 
-  cancelButton: {
-    backgroundColor: COLORS.surface,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 14,
+  headerTabs: {
+    flexDirection: "row",
+    flex: 1,
+    gap: 8,
   },
-  cancelText: { color: COLORS.textSecondary, fontWeight: "600" },
-  saveButton: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 30,
-    paddingVertical: 12,
-    borderRadius: 14,
-    minWidth: 100,
-    alignItems: "center",
-  },
-  saveText: { color: COLORS.text, fontWeight: "700" },
-  buttonDisabled: { opacity: 0.6 },
 
+  // Header already exists – just ensure no reliance on the old addButton
+
+  // FAB
+  fab: {
+    position: "absolute",
+    bottom: 28,
+    right: 20,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: COLORS.primary,
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 10,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+  },
+
+  // Cards – already mostly good, just tighten border
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    position: "relative",
+    overflow: "hidden",
+  },
+
+  // Modal shell
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.75)",
@@ -3237,7 +3282,7 @@ const styles = StyleSheet.create({
   modalCard: {
     width: "100%",
     maxHeight: "92%",
-    backgroundColor: "#000000", // body black
+    backgroundColor: COLORS.background, // was #000000
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
@@ -3251,37 +3296,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.15)",
-    backgroundColor: "#1E2D3D", // top row blue
-  },
-  headerTabs: {
-    flexDirection: "row",
-    flex: 1,
-    gap: 8,
+    borderBottomColor: COLORS.cardBorder,
+    backgroundColor: COLORS.card, // was #1E2D3D
   },
   tab: {
     paddingVertical: 8,
     paddingHorizontal: 11,
     borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.15)",
+    backgroundColor: "rgba(255,255,255,0.08)",
   },
   tabActive: {
-    backgroundColor: "#fff",
+    backgroundColor: COLORS.primary,
   },
   tabText: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.7)",
+    color: COLORS.textSecondary,
     fontWeight: "600",
   },
   tabTextActive: {
-    color: "#1E3A8A", // blue text on white active tab
+    color: "#fff",
     fontWeight: "700",
   },
   closeBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.15)",
+    backgroundColor: "rgba(255,255,255,0.08)",
     justifyContent: "center",
     alignItems: "center",
     marginLeft: 8,
@@ -3291,9 +3331,50 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     padding: 16,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.1)",
+    borderTopColor: COLORS.cardBorder,
     gap: 10,
-    backgroundColor: "#000000", // keep footer black too
+    backgroundColor: COLORS.card,
+  },
+  cancelButton: {
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 24,
+    paddingVertical: 8,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+  },
+  cancelText: {
+    color: COLORS.textSecondary,
+    fontWeight: "600",
+    fontSize: 13.5,
+  },
+  saveButton: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 30,
+    paddingVertical: 8,
+    borderRadius: 7,
+    minWidth: 100,
+    alignItems: "center",
+  },
+  saveText: {
+    color: COLORS.text,
+    fontWeight: "700",
+    fontSize: 13.5,
+  },
+  buttonDisabled: {
+    opacity: 0.5,
+  },
+
+  // Inputs inside modal
+  input: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.cardBorder,
+    borderRadius: 50,
+    color: COLORS.text,
+    paddingHorizontal: 16,
+    height: 40,
+    fontSize: 11.5,
   },
 });
 

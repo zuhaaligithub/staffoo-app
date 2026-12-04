@@ -26,7 +26,7 @@ import {
   CalendarDays,
   Info,
 } from "lucide-react-native";
-import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import Toast from "react-native-toast-message";
 import { pick, types, keepLocalCopy } from "@react-native-documents/picker";
@@ -522,7 +522,7 @@ export default function AdminPaySlipScreen({ navigation }: Props) {
         keyboardShouldPersistTaps="handled"
       >
         {/* HERO */}
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -585,7 +585,7 @@ export default function AdminPaySlipScreen({ navigation }: Props) {
               <Text style={styles.statValue}>{rows.length}</Text>
             </View>
           </View>
-        </LinearGradient>
+        </GradientBox>
 
         {/* FILTER CARD */}
         <View style={styles.card}>
@@ -813,7 +813,6 @@ export default function AdminPaySlipScreen({ navigation }: Props) {
           ))
         )}
       </ScrollView>
-    
 
       {/* ───────── UPLOAD PAY SLIP MODAL ───────── */}
       <Modal
@@ -824,7 +823,7 @@ export default function AdminPaySlipScreen({ navigation }: Props) {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -842,7 +841,7 @@ export default function AdminPaySlipScreen({ navigation }: Props) {
               <TouchableOpacity style={styles.modalClose} onPress={closeUpload}>
                 <X size={16} color={COLORS.text} />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
 
             <ScrollView
               contentContainerStyle={{ padding: 16 }}
@@ -942,7 +941,11 @@ export default function AdminPaySlipScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: 12, paddingBottom: 90, paddingTop: 20 },
+  scroll: {
+    padding: 12,
+    paddingBottom: 90,
+    paddingTop: Platform.OS === "android" ? 20 : 8,
+  },
 
   hero: {
     borderRadius: 24,

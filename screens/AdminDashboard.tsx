@@ -12,6 +12,7 @@ import {
   Alert,
   ActivityIndicator,
   useWindowDimensions,
+  Platform,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Toast from "react-native-toast-message";
@@ -40,6 +41,7 @@ import {
 import { BASE_URL, getUserProfile } from "../services/authApi";
 import BrandLoader from "./BrandLoader";
 import AdminHeaderActions from "./AdminHeaderActions";
+import GradientBox from "./GradientBox";
 
 // Max width of the content column on tablet / desktop / web
 const CONTENT_MAX_WIDTH = 1200;
@@ -549,7 +551,7 @@ export default function AdminDashboard({
   const chartCardW = isDesktop ? Math.floor((innerW - chartGap) / 2) : innerW;
   const chartW = chartCardW - 34; // card padding + border
   const partnersListMaxH = isTablet ? 420 : 320;
-  
+
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -666,14 +668,16 @@ export default function AdminDashboard({
           style={[styles.column, { width: contentW, paddingHorizontal: pad }]}
         >
           {/* Hero */}
-          <LinearGradient
-            colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.heroCard, isTablet && styles.heroCardWide]}
-          >
+          <View style={[styles.heroCard, isTablet && styles.heroCardWide]}>
+            <LinearGradient
+              pointerEvents="none"
+              colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
             <View style={styles.heroLeft}>
-              <LinearGradient
+              <GradientBox
                 colors={[COLORS.lime, COLORS.primary]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
@@ -684,7 +688,7 @@ export default function AdminDashboard({
                     {getInitials(adminName)}
                   </Text>
                 </View>
-              </LinearGradient>
+              </GradientBox>
 
               <View style={{ flex: 1, marginLeft: 14 }}>
                 <View style={styles.livePill}>
@@ -724,7 +728,7 @@ export default function AdminDashboard({
                 {money(totalRevenue)}
               </Text>
             </View>
-          </LinearGradient>
+          </View>
 
           {!!error && (
             <View style={styles.errorCard}>
@@ -1008,7 +1012,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
-    paddingTop: 25,
+    // iOS SafeAreaView already adds the notch/status-bar inset
+    paddingTop: Platform.OS === "android" ? 25 : 0,
   },
   mainScroll: { flex: 1 },
   mainScrollContent: {

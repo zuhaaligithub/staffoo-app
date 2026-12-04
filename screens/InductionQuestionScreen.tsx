@@ -513,12 +513,13 @@ export default function InductionQuestionsScreen() {
 
       {/* Hero Header Banner */}
       <View style={styles.fixedHeader}>
-        <LinearGradient
-          colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.heroContainer}
-        >
+        <View style={styles.heroContainer}>
+          <LinearGradient
+            colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           <View pointerEvents="none" style={styles.glowEffectTeal} />
           <View pointerEvents="none" style={styles.glowEffectLime} />
 
@@ -551,7 +552,7 @@ export default function InductionQuestionsScreen() {
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${progress}%` }]} />
           </View>
-        </LinearGradient>
+        </View>
       </View>
 
       <ScrollView
@@ -735,12 +736,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
+    paddingTop: 25,
   },
   center: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 24,
+    padding: 16,
     backgroundColor: COLORS.background,
   },
   loadingText: {
@@ -773,7 +775,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   heroContainer: {
-    paddingTop: 16,
+    paddingTop: 12,
     paddingBottom: 20,
     paddingHorizontal: 16,
     borderBottomLeftRadius: 28,
@@ -812,9 +814,9 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   backButtonCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
@@ -862,7 +864,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: COLORS.textMuted,
     textAlign: "center",
-    marginBottom: 16,
+    marginBottom: 8,
     textTransform: "uppercase",
     letterSpacing: 0.8,
   },
@@ -870,9 +872,9 @@ const styles = StyleSheet.create({
   // Question Card
   questionCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 20,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 15,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     shadowColor: "#000",
@@ -882,7 +884,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   questionTypeRow: {
-    marginBottom: 10,
+    marginBottom: 4,
   },
   typeBadge: {
     flexDirection: "row",
@@ -891,14 +893,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primaryGlow,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 10,
+    borderRadius: 7,
     gap: 6,
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
   },
   typeText: {
     color: COLORS.primaryLight,
-    fontSize: 11,
+    fontSize: 9,
     fontWeight: "800",
     textTransform: "uppercase",
   },
@@ -917,7 +919,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
     borderRadius: 18,
     padding: 16,
-    fontSize: 14,
+    fontSize: 12,
     color: COLORS.text,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
@@ -927,14 +929,14 @@ const styles = StyleSheet.create({
 
   // Options List
   optionsList: {
-    gap: 12,
+    gap: 8,
   },
   optionCard: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.card,
-    borderRadius: 18,
-    paddingVertical: 14,
+    borderRadius: 14,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
@@ -944,9 +946,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primaryGlow,
   },
   radioOuter: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 2,
     borderColor: COLORS.textMuted,
     justifyContent: "center",
@@ -958,8 +960,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primaryGlow,
   },
   radioInner: {
-    width: 10,
-    height: 10,
+    width: 9,
+    height: 9,
     borderRadius: 5,
     backgroundColor: COLORS.primaryLight,
   },

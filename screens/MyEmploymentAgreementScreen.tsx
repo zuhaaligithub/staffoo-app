@@ -17,6 +17,8 @@ import {
   FileCheck,
   FileText,
   CheckCircle2,
+  Clock,
+  PenLine,
 } from "lucide-react-native";
 import LinearGradient from "react-native-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -74,12 +76,14 @@ const MONTHS = [
   "Nov",
   "Dec",
 ];
+
 const fmtDate = (iso?: string | null) => {
   if (!iso) return "-";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return String(iso);
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 };
+
 const humanize = (s?: string | null) =>
   String(s || "")
     .replace(/_/g, " ")
@@ -95,21 +99,27 @@ const statusKey = (a: Agreement): string => {
   return st;
 };
 
-const STATUS_META: Record<string, { label: string; bg: string; fg: string }> = {
+const STATUS_META: Record<
+  string,
+  { label: string; bg: string; fg: string; icon: React.ReactNode }
+> = {
   pending_signature: {
     label: "Pending Your Signature",
     bg: "rgba(251,191,36,0.16)",
     fg: "#FBBF24",
+    icon: <PenLine size={14} color="#FBBF24" />,
   },
   awaiting_countersignature: {
     label: "Awaiting Countersignature",
     bg: "rgba(101,144,217,0.20)",
     fg: "#7FA6F0",
+    icon: <Clock size={14} color="#7FA6F0" />,
   },
   fully_executed: {
     label: "Fully Executed",
     bg: "rgba(74,222,128,0.15)",
     fg: "#4ADE80",
+    icon: <CheckCircle2 size={14} color="#4ADE80" />,
   },
 };
 
@@ -156,28 +166,32 @@ export default function MyEmploymentAgreementScreen({
       };
       const qs = `employment-agreements?user_id=${encodeURIComponent(uid)}`;
       let res = await fetch(`${BASE_URL}/admin/${qs}`, init);
-      if (res.status === 404) res = await fetch(`${BASE_URL}/${qs}`, init);
+      if (res.status === 404) {
+        res = await fetch(`${BASE_URL}/${qs}`, init);
+      }
       const json = await res.json().catch(() => null);
       if (!res.ok || json?.success === false) {
         throw new Error(
           json?.message || "Failed to load employment agreement.",
         );
       }
-      // Paginated response: { success, data: { data: [...] } }
+
       const list = Array.isArray(json?.data?.data)
         ? json.data.data
         : Array.isArray(json?.data)
         ? json.data
         : [];
-      setAgreements(
-        list
-          .filter((a: Agreement) => Number(a.user_id) === Number(uid))
-          .sort(
-            (a: Agreement, b: Agreement) =>
-              new Date(b.created_at).getTime() -
-              new Date(a.created_at).getTime(),
-          ),
-      );
+
+      // Same user_id → keep only the latest agreement
+      const latestOnly = list
+        .filter((a: Agreement) => Number(a.user_id) === Number(uid))
+        .sort(
+          (a: Agreement, b: Agreement) =>
+            new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+        )
+        .slice(0, 1);
+
+      setAgreements(latestOnly);
     } catch (e: any) {
       setError(e?.message || "Something went wrong.");
     } finally {
@@ -198,35 +212,59 @@ export default function MyEmploymentAgreementScreen({
       label: humanize(key),
       bg: "rgba(255,255,255,0.10)",
       fg: COLORS.textSecondary,
+      icon: null,
     };
+
     const pdf = storageUrl(a.signed_pdf_path || a.pdf_path);
-    const sub = [
+
+    const details = [
       humanize(a.employment_type),
       a.classification_level != null ? `Level ${a.classification_level}` : null,
-      a.commencement_date ? `Commencing ${fmtDate(a.commencement_date)}` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+      a.commencement_date ? `Starts ${fmtDate(a.commencement_date)}` : null,
+    ].filter(Boolean);
 
     return (
-      <View key={a.id} style={{ marginBottom: 22 }}>
-        <View style={styles.card}>
+      <View key={a.id} style={styles.agreementCard}>
+        {/* Header */}
+
+        {/* Header: Agreement details + Status */}
+        <View style={styles.cardHeader}>
           <View style={styles.cardIcon}>
-            <FileCheck size={24} color={COLORS.primaryLight} />
+            <FileCheck size={16} color={COLORS.primaryLight} />
           </View>
+
           <View style={{ flex: 1 }}>
             <Text style={styles.agrNo} numberOfLines={1}>
               {a.agreement_number}
             </Text>
-            {!!sub && <Text style={styles.sub}>{sub}</Text>}
+            <Text style={styles.createdAt}>Issued {fmtDate(a.created_at)}</Text>
           </View>
-          <View style={[styles.badge, { backgroundColor: meta.bg }]}>
+
+          <View
+            style={[
+              styles.badge,
+              { backgroundColor: meta.bg, marginBottom: 0, marginLeft: 2 },
+            ]}
+          >
+            {/* {meta.icon} */}
             <Text style={[styles.badgeText, { color: meta.fg }]}>
               {meta.label}
             </Text>
           </View>
         </View>
 
+        {/* Meta chips */}
+        {details.length > 0 && (
+          <View style={styles.metaRow}>
+            {details.map((d) => (
+              <View key={d} style={styles.metaChip}>
+                <Text style={styles.metaChipText}>{d}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* PDF button */}
         {!!pdf && (
           <TouchableOpacity
             style={styles.pdfBtn}
@@ -238,8 +276,9 @@ export default function MyEmploymentAgreementScreen({
           </TouchableOpacity>
         )}
 
+        {/* Statutory attachments */}
         {(a.fwis_attached || a.ceis_attached) && (
-          <>
+          <View style={styles.attachmentsSection}>
             <Text style={styles.sectionLabel}>STATUTORY ATTACHMENTS</Text>
             <View style={styles.attachRow}>
               {a.fwis_attached && (
@@ -267,9 +306,10 @@ export default function MyEmploymentAgreementScreen({
                 </TouchableOpacity>
               )}
             </View>
-          </>
+          </View>
         )}
 
+        {/* Status helper text */}
         {key === "fully_executed" && (
           <View style={styles.signedRow}>
             <CheckCircle2 size={18} color="#4ADE80" />
@@ -310,12 +350,14 @@ export default function MyEmploymentAgreementScreen({
           />
         }
       >
-        <LinearGradient
-          colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.hero}
-        >
+        {/* Hero */}
+        <View style={styles.hero}>
+          <LinearGradient
+            colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           <View style={styles.heroTop}>
             <TouchableOpacity
               style={styles.backBtn}
@@ -328,9 +370,9 @@ export default function MyEmploymentAgreementScreen({
               Employment Agreement
             </Text>
           </View>
-        </LinearGradient>
+        </View>
 
-        <View style={{ paddingHorizontal: 12, marginTop: 20 }}>
+        <View style={styles.content}>
           {loading ? (
             <ActivityIndicator
               size="large"
@@ -356,13 +398,10 @@ export default function MyEmploymentAgreementScreen({
               <View style={styles.cardIcon}>
                 <FileCheck size={26} color={COLORS.primaryLight} />
               </View>
-              <Text style={styles.emptyTitle}>
-                No Employment Agreement Sent Yet
-              </Text>
+              <Text style={styles.emptyTitle}>No Employment Agreement Yet</Text>
               <Text style={styles.emptyText}>
-                You don't have an employment agreement on file yet — once
-                Staffoo sends it, you'll get an email with a link to review and
-                sign it, and it'll also show up here.
+                Once Staffoo sends your agreement you'll receive an email with a
+                link to review and sign it. It will also appear here.
               </Text>
             </View>
           ) : (
@@ -375,7 +414,10 @@ export default function MyEmploymentAgreementScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
   hero: {
     marginHorizontal: 12,
     marginTop: 25,
@@ -385,7 +427,10 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primaryBorder,
     overflow: "hidden",
   },
-  heroTop: { flexDirection: "row", alignItems: "center" },
+  heroTop: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   backBtn: {
     width: 36,
     height: 36,
@@ -397,86 +442,166 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginRight: 12,
   },
-  heroTitle: { flex: 1, color: COLORS.text, fontSize: 20, fontWeight: "800" },
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 12,
+  heroTitle: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 20,
+    fontWeight: "800",
+  },
+  content: {
+    paddingHorizontal: 12,
+    marginTop: 20,
+  },
+
+  // Agreement card
+  agreementCard: {
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    borderRadius: 20,
-    padding: 16,
+    borderRadius: 22,
+    padding: 14,
+  },
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    marginBottom: 7,
   },
   cardIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     backgroundColor: "rgba(8,127,114,0.18)",
     alignItems: "center",
     justifyContent: "center",
   },
-  agrNo: { color: COLORS.text, fontSize: 16, fontWeight: "800" },
-  sub: { color: COLORS.textSecondary, fontSize: 13, marginTop: 3 },
-  badge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  badgeText: { fontSize: 12, fontWeight: "700" },
-  pdfBtn: {
+  agrNo: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  createdAt: {
+    color: COLORS.textMuted,
+    fontSize: 10.5,
+    marginTop: 2,
+  },
+
+  // Status
+  badge: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
+    gap: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginBottom: 6,
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: "700",
+  },
+
+  // Meta chips
+  metaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
-    backgroundColor: "#151A1F",
+    marginBottom: 8,
+  },
+  metaChip: {
+    backgroundColor: "rgba(255,255,255,0.06)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  metaChipText: {
+    color: COLORS.textSecondary,
+    fontSize: 10.5,
+    fontWeight: "600",
+  },
+
+  // PDF button
+  pdfBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "#0B4A43",
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
     borderRadius: 999,
     paddingHorizontal: 20,
-    paddingVertical: 12,
-    marginTop: 14,
+    paddingVertical: 7,
+    alignSelf: "flex-start",
   },
-  pdfBtnText: { color: COLORS.text, fontWeight: "700", fontSize: 14 },
+  pdfBtnText: {
+    color: COLORS.text,
+    fontWeight: "700",
+    fontSize: 12,
+  },
+
+  // Attachments
+  attachmentsSection: {
+    marginTop: 20,
+  },
   sectionLabel: {
     color: COLORS.textMuted,
-    fontSize: 12,
+    fontSize: 10.5,
     fontWeight: "700",
     letterSpacing: 0.8,
-    marginTop: 18,
-    marginBottom: 8,
+    marginBottom: 5,
   },
-  attachRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  attachRow: {
+    flexDirection: "column",
+    gap: 10,
+  },
   attachBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: COLORS.card,
+    gap: 7,
+    backgroundColor: "rgba(255,255,255,0.04)",
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    borderRadius: 12,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  attachText: { color: COLORS.text, fontSize: 13, fontWeight: "600" },
+  attachText: {
+    color: COLORS.text,
+    fontSize: 10.5,
+    fontWeight: "400",
+    flex: 1,
+  },
+
+  // Helper texts
   signedRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginTop: 16,
+    marginTop: 18,
   },
-  signedText: { color: "#4ADE80", fontSize: 13.5, fontWeight: "700", flex: 1 },
+  signedText: {
+    color: "#4ADE80",
+    fontSize: 12.5,
+    fontWeight: "700",
+    flex: 1,
+  },
   hint: {
     color: COLORS.textSecondary,
-    fontSize: 13,
-    marginTop: 14,
-    lineHeight: 19,
+    fontSize: 10.5,
+    marginTop: 7,
+    lineHeight: 15,
   },
+
+  // Empty / error
   emptyCard: {
     alignItems: "center",
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
-    borderRadius: 20,
-    padding: 24,
-    gap: 10,
+    borderRadius: 22,
+    padding: 28,
+    gap: 12,
   },
   emptyTitle: {
     color: COLORS.text,
@@ -491,12 +616,15 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   retryBtn: {
-    marginTop: 6,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    marginTop: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
   },
-  retryText: { color: COLORS.primaryLight, fontWeight: "700" },
+  retryText: {
+    color: COLORS.primaryLight,
+    fontWeight: "700",
+  },
 });

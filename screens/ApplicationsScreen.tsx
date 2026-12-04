@@ -64,6 +64,7 @@ import {
 } from "../services/authApi";
 import PDFGenerator from "./utils/PDFGenerator";
 import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import { useFocusEffect } from "@react-navigation/native";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -1178,6 +1179,8 @@ export default function WeeklyRosterScreen({ navigation }: any) {
 
   // ── Edit job times ──
   const openEditModal = (shift: Shift) => {
+    // Safety: only admin may edit job times
+    if (userType !== "admin") return;
     const start =
       parseJobDateTime(shift.rawStart) ||
       parseJobDateTime(
@@ -1990,21 +1993,24 @@ export default function WeeklyRosterScreen({ navigation }: any) {
                           <FileText size={14} color="#fff" />
                           <Text style={styles.actionBtnText}>Details</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.actionBtn, styles.actionBtnEdit]}
-                          onPress={() => openEditModal(shift)}
-                          activeOpacity={0.85}
-                        >
-                          <Pencil size={14} color={COLORS.primary} />
-                          <Text
-                            style={[
-                              styles.actionBtnText,
-                              { color: COLORS.primary },
-                            ]}
+                        {/* Only admin can edit shift times */}
+                        {userType === "admin" && (
+                          <TouchableOpacity
+                            style={[styles.actionBtn, styles.actionBtnEdit]}
+                            onPress={() => openEditModal(shift)}
+                            activeOpacity={0.85}
                           >
-                            Edit
-                          </Text>
-                        </TouchableOpacity>
+                            <Pencil size={14} color={COLORS.primary} />
+                            <Text
+                              style={[
+                                styles.actionBtnText,
+                                { color: COLORS.primary },
+                              ]}
+                            >
+                              Edit
+                            </Text>
+                          </TouchableOpacity>
+                        )}
                         <TouchableOpacity
                           style={[styles.actionBtn, styles.actionBtnDelete]}
                           onPress={() => openDeleteModal(shift)}
@@ -2163,7 +2169,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
       >
         <View style={styles.jobModalOverlay}>
           <View style={styles.jobModalCard}>
-            <LinearGradient
+            <GradientBox
               colors={["#0A1F24", "#0F3B38"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -2180,7 +2186,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
               >
                 <X size={18} color="#fff" />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
 
             <ScrollView
               style={{ maxHeight: 460 }}
@@ -2458,7 +2464,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
       >
         <View style={styles.jobModalOverlay}>
           <View style={styles.jobModalCard}>
-            <LinearGradient
+            <GradientBox
               colors={["#3B0F0D", "#8B2A26"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -2475,7 +2481,7 @@ export default function WeeklyRosterScreen({ navigation }: any) {
               >
                 <X size={18} color="#fff" />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
 
             <View style={styles.jobModalBody}>
               <Text style={styles.deleteQuestion}>

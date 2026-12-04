@@ -24,7 +24,7 @@ import {
   Calendar,
   Check,
 } from "lucide-react-native";
-import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import Toast from "react-native-toast-message";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -508,7 +508,7 @@ export default function WFMLeaveScreen({ navigation }: Props) {
         contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
         ListHeaderComponent={
           <>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -540,7 +540,7 @@ export default function WFMLeaveScreen({ navigation }: Props) {
                 <Stat label="APPROVED" value={approvedCount} />
                 <Stat label="TOTAL" value={leaves.length} />
               </View>
-            </LinearGradient>
+            </GradientBox>
 
             <View style={styles.toolbar}>
               <View style={styles.searchBox}>
@@ -603,7 +603,7 @@ export default function WFMLeaveScreen({ navigation }: Props) {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <View style={styles.modalCard}>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -617,7 +617,7 @@ export default function WFMLeaveScreen({ navigation }: Props) {
               >
                 <X size={18} color={COLORS.text} />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
 
             <View style={{ padding: 18 }}>
               <SelectField
@@ -781,7 +781,11 @@ const DateBox = ({
 );
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, paddingTop: 20 },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    paddingTop: Platform.OS === "android" ? 20 : 0,
+  },
   hero: {
     borderRadius: 28,
     padding: 15,

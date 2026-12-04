@@ -780,12 +780,13 @@ export default function HomeScreen({ navigation }: any) {
           style={[styles.column, { width: contentW, paddingHorizontal: pad }]}
         >
           {/* Hero Banner */}
-          <LinearGradient
-            colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.heroCard, isTablet && styles.heroCardWide]}
-          >
+          <View style={[styles.heroCard, isTablet && styles.heroCardWide]}>
+            <LinearGradient
+              colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
             <View style={styles.heroGlowTeal} />
             <View style={styles.heroGlowLime} />
 
@@ -824,7 +825,7 @@ export default function HomeScreen({ navigation }: any) {
                 ))}
               </View>
             )}
-          </LinearGradient>
+          </View>
 
           {/* Overview Section */}
           <View style={styles.section}>
@@ -967,13 +968,16 @@ export default function HomeScreen({ navigation }: any) {
                   const statusStyle = getStatusStyle(statusInfo.key);
 
                   return (
-                    <LinearGradient
+                    <View
                       key={job.id}
-                      colors={[COLORS.cardElevated, COLORS.card]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
                       style={[styles.siteCard, { width: shiftW }]}
                     >
+                      <LinearGradient
+                        colors={[COLORS.cardElevated, COLORS.card]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={StyleSheet.absoluteFill}
+                      />
                       <View
                         style={[
                           styles.siteStripe,
@@ -1086,7 +1090,7 @@ export default function HomeScreen({ navigation }: any) {
                           </View>
                         </View>
                       </View>
-                    </LinearGradient>
+                    </View>
                   );
                 })}
               </View>

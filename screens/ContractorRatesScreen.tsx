@@ -1167,6 +1167,16 @@ export default function ContractorRatesScreen() {
       return;
     }
 
+    // Already active → never show Finish CTA
+    const isUserActive =
+      userProfile?.is_active === true || userProfile?.is_active === 1;
+
+    if (isUserActive) {
+      setShowFinishCTA(false);
+      wasCompleteRef.current = true;
+      return;
+    }
+
     const hasAllowedStates = allowedCodesForBadge.length > 0;
     const hasRateRecords = ratesList.length > 0;
     const ratesFullyComplete =
@@ -1181,11 +1191,13 @@ export default function ContractorRatesScreen() {
       }
       return;
     }
+
     if (finishedThisSession) {
       setShowFinishCTA(false);
       wasCompleteRef.current = true;
       return;
     }
+
     setShowFinishCTA(true);
 
     if (wasCompleteRef.current === false && !completeToastShownRef.current) {
@@ -1208,6 +1220,7 @@ export default function ContractorRatesScreen() {
     allowedCodesForBadge.length,
     ratesList.length,
     finishedThisSession,
+    userProfile?.is_active, // ← added dependency
   ]);
 
   const handleFinishPress = () => {

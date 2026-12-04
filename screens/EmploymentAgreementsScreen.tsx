@@ -22,6 +22,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   PanResponder,
+  useWindowDimensions,
 } from "react-native";
 import {
   ArrowLeft,
@@ -36,7 +37,7 @@ import {
   Eraser,
 } from "lucide-react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import Toast from "react-native-toast-message";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BASE_URL, getAuthToken } from "../services/authApi";
@@ -219,6 +220,7 @@ export const CountersignModal = ({
   onClose: () => void;
   onSubmit: (p: { signature_name: string; signature_image: string }) => void;
 }) => {
+  const { height: winH } = useWindowDimensions();
   const [name, setName] = useState("");
   const [mode, setMode] = useState<"draw" | "auto">("draw");
   const [paths, setPaths] = useState<string[]>([]);
@@ -292,7 +294,7 @@ export const CountersignModal = ({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <View style={styles.dialog}>
-          <LinearGradient
+          <GradientBox
             colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
@@ -311,10 +313,10 @@ export const CountersignModal = ({
             >
               <X size={16} color={COLORS.text} />
             </TouchableOpacity>
-          </LinearGradient>
+          </GradientBox>
 
           <ScrollView
-            style={{ maxHeight: 580 }}
+            style={{ maxHeight: Math.min(580, Math.round(winH * 0.7)) }}
             contentContainerStyle={styles.dialogBody}
             scrollEnabled={scrollOn}
             keyboardShouldPersistTaps="handled"
@@ -964,7 +966,7 @@ function AdminEmploymentAgreementsScreen({ navigation }: { navigation: any }) {
           />
         }
       >
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -990,7 +992,7 @@ function AdminEmploymentAgreementsScreen({ navigation }: { navigation: any }) {
               </View>
             )}
           </View>
-        </LinearGradient>
+        </GradientBox>
 
         <View style={styles.segment}>
           {(
@@ -1234,7 +1236,7 @@ const styles = StyleSheet.create({
 
   hero: {
     marginHorizontal: 14,
-    marginTop: 18,
+    marginTop: Platform.OS === "android" ? 18 : 8,
     padding: 16,
     borderRadius: 22,
     borderWidth: 1,

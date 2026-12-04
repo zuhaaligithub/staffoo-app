@@ -793,6 +793,12 @@ export default function ProfileScreen({ navigation }: Props) {
         route: "Logout",
         isDanger: true,
       },
+      {
+        title: "Roster",
+        icon: <CalendarDays size={20} color="#E879F9" />,
+        iconBg: "rgba(232,121,249,0.16)",
+        route: "RosterOperations",
+      },
     ];
 
     const parseStatesAllowed = (raw: unknown): string[] => {
@@ -964,33 +970,33 @@ export default function ProfileScreen({ navigation }: Props) {
       const staffTabs = [
         "Personal Information",
         "Documents",
+        "Verification Forms",
         "Employment Agreement",
-        "Timesheet",
-        "Privacy Policy",
+        "Induction",
         "Job History",
+        "Timesheet",
         "Support",
         "How to Use",
+        "Privacy Policy",
         "Log Out",
       ];
 
-      if (isSuperStaff) {
-        staffTabs.splice(2, 0, "Verification Forms");
-        staffTabs.splice(2, 0, "Induction");
-      }
-
-      filtered = allSections.filter((s) => staffTabs.includes(s.title));
+      filtered = staffTabs
+        .map((title) => allSections.find((s) => s.title === title))
+        .filter(Boolean) as typeof allSections;
     } else if (type === "contractor") {
       const contractorOrder = [
         "Personal Information",
         "Documents",
         "My Rates",
-        "Induction",
-        "Privacy Policy",
-        "Support",
-        "How to Use",
+        "Roster",
         "Staff Management",
+        "Induction",
         "Job History",
         "Timesheet",
+        "Support",
+        "How to Use",
+        "Privacy Policy",
         "Log Out",
       ];
 
@@ -1003,9 +1009,9 @@ export default function ProfileScreen({ navigation }: Props) {
           "Personal Information",
           "Payment History",
           "Manage Cards",
-          "Privacy Policy",
           "Support",
           "How to Use",
+          "Privacy Policy",
           "Log Out",
         ].includes(s.title),
       );

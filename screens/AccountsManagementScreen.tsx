@@ -7,6 +7,7 @@ import {
   StyleSheet,
   SafeAreaView,
   StatusBar,
+  Platform,
 } from "react-native";
 import {
   ChevronLeft,
@@ -17,7 +18,7 @@ import {
   Receipt,
   FileText,
 } from "lucide-react-native";
-import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import Toast from "react-native-toast-message";
 import BottomTab from "./BottomTab";
 
@@ -134,7 +135,7 @@ export default function AccountsManagementScreen({ navigation }: Props) {
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
       >
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -157,7 +158,7 @@ export default function AccountsManagementScreen({ navigation }: Props) {
           <Text style={styles.heroSub}>
             Choose a category to manage your rates.
           </Text>
-        </LinearGradient>
+        </GradientBox>
 
         {/* 2 cards per row */}
         <View style={styles.grid}>
@@ -209,7 +210,11 @@ export default function AccountsManagementScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: 12, paddingBottom: 90, paddingTop: 20 },
+  scroll: {
+    padding: 12,
+    paddingBottom: 90,
+    paddingTop: Platform.OS === "android" ? 20 : 8,
+  },
   hero: {
     borderRadius: 24,
     padding: 14,

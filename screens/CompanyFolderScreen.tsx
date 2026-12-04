@@ -32,6 +32,7 @@ import {
   FileUp,
 } from "lucide-react-native";
 import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import Toast from "react-native-toast-message";
 import { pick, types, keepLocalCopy } from "@react-native-documents/picker";
 import { BASE_URL, getAuthToken } from "../services/authApi";
@@ -329,7 +330,7 @@ export default function CompanyFolderScreen({
     }
   };
 
- const submitEditFile = async () => {
+  const submitEditFile = async () => {
     if (!editingFile) return;
     const name = editFileName.trim();
     if (!name) {
@@ -344,7 +345,9 @@ export default function CompanyFolderScreen({
       form.append("name", name);
       form.append(
         "expiry_date",
-        editingFile.expiry_date ? String(editingFile.expiry_date) : defaultExpiry(),
+        editingFile.expiry_date
+          ? String(editingFile.expiry_date)
+          : defaultExpiry(),
       );
       if (replacementFile) {
         form.append("file", {
@@ -521,7 +524,7 @@ export default function CompanyFolderScreen({
           />
         }
       >
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -553,7 +556,7 @@ export default function CompanyFolderScreen({
               </View>
             )}
           </View>
-        </LinearGradient>
+        </GradientBox>
 
         {loading ? (
           <View style={styles.center}>
@@ -1019,7 +1022,7 @@ const DialogHeader = ({
   title: string;
   onClose: () => void;
 }) => (
-  <LinearGradient
+  <GradientBox
     colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
     start={{ x: 0, y: 0 }}
     end={{ x: 1, y: 1 }}
@@ -1040,7 +1043,7 @@ const DialogHeader = ({
     >
       <X size={16} color={COLORS.text} />
     </TouchableOpacity>
-  </LinearGradient>
+  </GradientBox>
 );
 
 const styles = StyleSheet.create({
@@ -1049,7 +1052,7 @@ const styles = StyleSheet.create({
 
   hero: {
     marginHorizontal: 14,
-    marginTop: 18,
+    marginTop: Platform.OS === "android" ? 18 : 8,
     padding: 16,
     borderRadius: 22,
     borderWidth: 1,

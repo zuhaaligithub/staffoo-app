@@ -10,6 +10,7 @@ import {
   StatusBar,
   ActivityIndicator,
   Keyboard,
+  Platform,
 } from "react-native";
 import {
   ChevronLeft,
@@ -20,6 +21,7 @@ import {
   FileText,
 } from "lucide-react-native";
 import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import Toast from "react-native-toast-message";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "./axiosInterceptor";
@@ -198,39 +200,39 @@ function SiteCard({
         </View>
       ) : null}
 
-    <View style={styles.radiusRow}>
-  <Text style={styles.radiusLabel}>SIGN-IN RADIUS</Text>
-  <View style={styles.radiusRight}>
-    <TextInput
-      style={[
-        styles.radiusInput,
-        changed && { borderColor: COLORS.lime },
-        tooLow && { borderColor: COLORS.danger },
-      ]}
-      onEndEditing={() => {
-        if (tooLow) setRadius(original);
-      }}
-      value={radius}
-      onChangeText={(t) => setRadius(t.replace(/[^0-9]/g, ""))}
-      keyboardType="number-pad"
-      maxLength={5}
-      selectTextOnFocus
-    />
-    {changed ? (
-      <TouchableOpacity
-        style={[styles.saveBtn, saving && { opacity: 0.6 }]}
-        onPress={save}
-        disabled={saving}
-      >
-        {saving ? (
-          <ActivityIndicator size="small" color="#050807" />
-        ) : (
-          <Check size={18} color="#050807" strokeWidth={3} />
-        )}
-      </TouchableOpacity>
-    ) : null}
-  </View>
-</View>
+      <View style={styles.radiusRow}>
+        <Text style={styles.radiusLabel}>SIGN-IN RADIUS</Text>
+        <View style={styles.radiusRight}>
+          <TextInput
+            style={[
+              styles.radiusInput,
+              changed && { borderColor: COLORS.lime },
+              tooLow && { borderColor: COLORS.danger },
+            ]}
+            onEndEditing={() => {
+              if (tooLow) setRadius(original);
+            }}
+            value={radius}
+            onChangeText={(t) => setRadius(t.replace(/[^0-9]/g, ""))}
+            keyboardType="number-pad"
+            maxLength={5}
+            selectTextOnFocus
+          />
+          {changed ? (
+            <TouchableOpacity
+              style={[styles.saveBtn, saving && { opacity: 0.6 }]}
+              onPress={save}
+              disabled={saving}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color="#050807" />
+              ) : (
+                <Check size={18} color="#050807" strokeWidth={3} />
+              )}
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
       {tooLow ? (
         <Text style={styles.radiusHint}>
           Radius can only be increased (current: {current}m)
@@ -309,7 +311,7 @@ export default function WFMSitesScreen({ navigation }: { navigation: any }) {
 
   const header = (
     <>
-      <LinearGradient
+      <GradientBox
         colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -333,7 +335,7 @@ export default function WFMSitesScreen({ navigation }: { navigation: any }) {
           <Text style={styles.chipLabel}>TOTAL SITES</Text>
           <Text style={styles.chipValue}>{meta.total}</Text>
         </View>
-      </LinearGradient>
+      </GradientBox>
 
       <View style={styles.searchBox}>
         <Search size={18} color={COLORS.textMuted} />
@@ -432,13 +434,16 @@ export default function WFMSitesScreen({ navigation }: { navigation: any }) {
         }
         ListFooterComponent={loading ? null : footer}
       />
-      
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background , paddingTop:20},
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    paddingTop: Platform.OS === "android" ? 20 : 0,
+  },
   hero: {
     borderRadius: 28,
     padding: 16,
@@ -550,8 +555,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 16,
   },
- 
- 
+
   radiusInput: {
     minWidth: 74,
     textAlign: "center",
@@ -626,24 +630,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   radiusRow: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "flex-end",   // ← space-between ki jagah
-  gap: 10,
-  marginTop: 14,
-  paddingTop: 12,
-  borderTopWidth: 1,
-  borderTopColor: COLORS.cardBorder,
-},
-radiusLabel: {
-  color: COLORS.textMuted,
-  fontSize: 10,
-  fontWeight: "700",
-  letterSpacing: 1,
-},
-radiusRight: {
-  flexDirection: "row",
-  alignItems: "center",
-  gap: 8,
-},
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end", // ← space-between ki jagah
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.cardBorder,
+  },
+  radiusLabel: {
+    color: COLORS.textMuted,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1,
+  },
+  radiusRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
 });

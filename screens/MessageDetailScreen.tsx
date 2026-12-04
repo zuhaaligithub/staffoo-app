@@ -1,8 +1,7 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   View,
   Text,
-  Image,
   TextInput,
   TouchableOpacity,
   FlatList,
@@ -19,7 +18,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { RouteProp } from "@react-navigation/native";
 import type { RootStackParamList } from "../navigation/types";
 
-import { ChevronLeft, Phone, Send, Trash2 } from "lucide-react-native";
+import { ChevronLeft, Send, Trash2 } from "lucide-react-native";
 
 import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
 import { BottomSheetBackdrop } from "@gorhom/bottom-sheet";
@@ -40,8 +39,9 @@ import DeleteMessageModal from "./DeleteMessageModal";
 import { BASE_URL, getAuthToken } from "../services/authApi";
 
 type MessageDetailRouteProp = RouteProp<RootStackParamList, "MessageDetail">;
+
 const COLORS = {
-  primary: "#A6BE4E", // mint accent
+  primary: "#A6BE4E",
   primaryDark: "#8CA23C",
   background: "#050807",
   surface: "#0A0F0E",
@@ -56,6 +56,7 @@ const COLORS = {
   danger: "#EF4444",
   border: "rgba(255,255,255,0.08)",
 };
+
 type Message = {
   id: string;
   text: string;
@@ -65,7 +66,6 @@ type Message = {
   read?: boolean;
 };
 
-// DELETE {BASE_URL}/messages/{id}
 const deleteMessageApi = async (id: string | number) => {
   const token = await getAuthToken();
   const res = await fetch(`${BASE_URL}/messages/${id}`, {
@@ -110,7 +110,6 @@ const formatMessageTime = (value?: string | number | Date) => {
   ).padStart(2, "0")}`;
 };
 
-// other person's online flag, wherever the API puts it
 const extractOnline = (res: any): boolean | null => {
   const v =
     res?.user?.is_online ??
@@ -134,6 +133,7 @@ export default function MessageDetailScreen() {
 
   const bottomSheetRef = useRef<BottomSheet>(null);
   const flatListRef = useRef<FlatList>(null);
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
@@ -146,30 +146,23 @@ export default function MessageDetailScreen() {
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
   const { initiateCall, isCurrentlyInCall } = useCallManagerRN();
-  const snapPoints = ["65%", "70%"];
 
-  // ── polling / typing ──
   const messagesRef = useRef<Message[]>([]);
   messagesRef.current = messages;
+
   const [otherOnline, setOtherOnline] = useState<boolean>(!!routeOnline);
   const typingUsers = useTypingUsers();
   const otherTyping = chatId != null && typingUsers.has(String(chatId));
-  // [TYPING-DBG] remove once typing works
-  console.log(
-    "[TYPING-DBG] 5. screen chatId:",
-    String(chatId),
-    "typingUsers:",
-    [...typingUsers],
-    "otherTyping:",
-    otherTyping,
-  );
+
+  // Newest first for inverted list (latest message at visual bottom)
+  const displayMessages = useMemo(() => [...messages].reverse(), [messages]);
+
   const sendTyping = (typing: boolean) => {
     if (chatId != null) sendTypingStatus(chatId, typing);
   };
   const typingIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingSentRef = useRef(0);
 
-  // Refresh the conversation every 10s (silent: no spinner, no flicker)
   usePolling(
     async () => {
       if (!chatId || sending || deletingRef.current || currentUserId == null)
@@ -186,7 +179,7 @@ export default function MessageDetailScreen() {
       const online = extractOnline(res);
       if (online !== null) setOtherOnline(online);
 
-      if (sig(prev) === sig(next)) return; // nothing new (ids + read state)
+      if (sig(prev) === sig(next)) return;
 
       const last = next[next.length - 1];
       const lastChanged =
@@ -195,12 +188,7 @@ export default function MessageDetailScreen() {
         playIncomingSound();
       }
       setMessages(next);
-      if (lastChanged) {
-        setTimeout(
-          () => flatListRef.current?.scrollToEnd({ animated: true }),
-          100,
-        );
-      }
+      // inverted list keeps latest at bottom automatically
     },
     CHAT_POLL_MS,
     !!chatId,
@@ -259,7 +247,6 @@ export default function MessageDetailScreen() {
     if (res.data?.data) return res.data.data;
     if (res.data) return Array.isArray(res.data) ? res.data : [];
     if (res.messages) return Array.isArray(res.messages) ? res.messages : [];
-
     return [];
   };
 
@@ -305,11 +292,6 @@ export default function MessageDetailScreen() {
           setLoading(false);
         }
       }
-
-      setTimeout(
-        () => flatListRef.current?.scrollToEnd({ animated: false }),
-        150,
-      );
     };
 
     bootstrap();
@@ -331,12 +313,7 @@ export default function MessageDetailScreen() {
       const res = await getConversation(chatId);
       const source = extractMessagesArray(res);
       setMessages(source.map((m: any) => mapMessage(m, currentUserId)));
-
       setInputText("");
-      setTimeout(
-        () => flatListRef.current?.scrollToEnd({ animated: true }),
-        100,
-      );
     } catch (err) {
       console.error("Send failed:", err);
       Alert.alert("Error", "Failed to send message");
@@ -363,15 +340,19 @@ export default function MessageDetailScreen() {
   };
 
   const renderMessage = ({ item, index }: { item: Message; index: number }) => {
-    const prev = messages[index - 1];
+    // displayMessages is newest → oldest. Show day label when this message
+    // is from a different day than the *next* one in the reversed list
+    // (which is the older message that appears above it after inversion).
+    const next = displayMessages[index + 1];
     const showDay =
       !!item.createdAt &&
-      (!prev ||
-        new Date(prev.createdAt || 0).toDateString() !==
+      (!next ||
+        new Date(next.createdAt || 0).toDateString() !==
           new Date(item.createdAt).toDateString());
 
     return (
       <View>
+        {/* With inverted list, day label sits above the first message of that day */}
         {showDay && (
           <View style={styles.dayWrap}>
             <Text style={styles.dayText}>{dayLabel(item.createdAt)}</Text>
@@ -384,7 +365,6 @@ export default function MessageDetailScreen() {
             item.isMe ? styles.messageRowRight : styles.messageRowLeft,
           ]}
         >
-          {/* delete button – only on my own messages */}
           {item.isMe && (
             <TouchableOpacity
               style={styles.deleteBtn}
@@ -489,21 +469,8 @@ export default function MessageDetailScreen() {
             )}
           </View>
         </View>
-
-        {/* <TouchableOpacity
-          style={styles.actionBtn}
-          onPress={handleCallPress}
-          disabled={callLoading}
-        >
-          {callLoading ? (
-            <ActivityIndicator size="small" color={COLORS.primary} />
-          ) : (
-            <Phone size={20} color={COLORS.primary} />
-          )}
-        </TouchableOpacity> */}
       </View>
 
-      {/* Messages Area */}
       <KeyboardAvoidingView
         style={styles.keyboardAvoid}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -515,20 +482,15 @@ export default function MessageDetailScreen() {
         ) : (
           <FlatList
             ref={flatListRef}
-            data={messages}
-            extraData={[otherOnline, messages]}
+            inverted
+            data={displayMessages}
+            extraData={[otherOnline, messages, otherTyping]}
             renderItem={renderMessage}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
-            ListEmptyComponent={
-              <View style={styles.centerBox}>
-                <Text style={styles.emptyText}>
-                  No messages yet. Say hello 👋
-                </Text>
-              </View>
-            }
-            ListFooterComponent={
+            // Typing indicator sits at the visual bottom when inverted
+            ListHeaderComponent={
               otherTyping ? (
                 <View style={[styles.messageRow, styles.messageRowLeft]}>
                   <View style={styles.miniAvatar}>
@@ -544,6 +506,13 @@ export default function MessageDetailScreen() {
                   </View>
                 </View>
               ) : null
+            }
+            ListEmptyComponent={
+              <View style={styles.centerBox}>
+                <Text style={styles.emptyText}>
+                  No messages yet. Say hello 👋
+                </Text>
+              </View>
             }
           />
         )}
@@ -655,15 +624,6 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: "row", alignItems: "center", marginTop: 2 },
   statusDot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
   onlineText: { fontSize: 12.5, color: COLORS.primary, fontWeight: "600" },
-  actionBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    marginRight: 6,
-    backgroundColor: "rgba(166,190,78,0.14)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
 
   centerBox: {
     flex: 1,
@@ -673,7 +633,12 @@ const styles = StyleSheet.create({
   },
   emptyText: { color: COLORS.textMuted, fontSize: 14 },
 
-  listContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    flexGrow: 1,
+  },
   dayWrap: { alignItems: "center", marginVertical: 14 },
   dayText: {
     fontSize: 9.5,
@@ -799,11 +764,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.textSecondary,
     marginBottom: 10,
-  },
-  typingText: { color: COLORS.primary, fontStyle: "italic", fontWeight: "700" },
-  typingBubbleText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    fontStyle: "italic",
   },
 });

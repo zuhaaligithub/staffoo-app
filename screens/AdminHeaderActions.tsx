@@ -12,6 +12,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
+import SafeModalView from "./SafeModalView";
 import { Bell, ListChecks, X } from "lucide-react-native";
 import { BASE_URL, getAuthToken } from "../services/authApi";
 
@@ -291,7 +293,7 @@ export default function AdminHeaderActions({ userId, navigation }: Props) {
             style={[styles.panel, { top: panelTop, width: panelWidth }]}
             onPress={() => {}}
           >
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg2, COLORS.heroBg1]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
@@ -305,7 +307,7 @@ export default function AdminHeaderActions({ userId, navigation }: Props) {
               <Text style={styles.panelTitle}>
                 {panel === "tasks" ? "Pending Tasks" : "Notifications"}
               </Text>
-            </LinearGradient>
+            </GradientBox>
 
             <ScrollView style={styles.panelBody} nestedScrollEnabled>
               {panel === "tasks" ? (
@@ -380,7 +382,7 @@ export default function AdminHeaderActions({ userId, navigation }: Props) {
         animationType="slide"
         onRequestClose={() => setAllOpen(false)}
       >
-        <SafeAreaView style={styles.allContainer}>
+        <SafeModalView style={styles.allContainer}>
           <View style={styles.allHeader}>
             <View style={{ flex: 1 }}>
               <Text style={styles.allTitle}>Notifications</Text>
@@ -466,7 +468,7 @@ export default function AdminHeaderActions({ userId, navigation }: Props) {
               </View>
             )}
           </ScrollView>
-        </SafeAreaView>
+        </SafeModalView>
       </Modal>
     </>
   );

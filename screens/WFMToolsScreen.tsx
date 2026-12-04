@@ -7,6 +7,7 @@ import {
   StyleSheet,
   SafeAreaView,
   StatusBar,
+  Platform,
 } from "react-native";
 import {
   ChevronLeft,
@@ -17,6 +18,7 @@ import {
   MapPin,
 } from "lucide-react-native";
 import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import BottomTab from "./BottomTab";
 
 const COLORS = {
@@ -73,14 +75,14 @@ const TOOLS: {
     description: "Public holidays overview.",
     Icon: CalendarCheck,
   },
-  {
-    key: "staff",
-    accent: COLORS.primaryLight,
-    tag: "STAFF",
-    title: "Staffoo Staff",
-    description: "Staff members overview.",
-    Icon: Users,
-  },
+  // {
+  //   key: "staff",
+  //   accent: COLORS.primaryLight,
+  //   tag: "STAFF",
+  //   title: "Staffoo Staff",
+  //   description: "Staff members overview.",
+  //   Icon: Users,
+  // },
   {
     key: "sites",
     accent: COLORS.blue,
@@ -96,7 +98,7 @@ export default function WFMToolsScreen({ navigation }: Props) {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -120,7 +122,7 @@ export default function WFMToolsScreen({ navigation }: Props) {
           <Text style={styles.heroSub}>
             Leave tools and registered staff are managed here.
           </Text>
-        </LinearGradient>
+        </GradientBox>
 
         {/* 2 cards per row */}
         <View style={styles.grid}>
@@ -179,7 +181,11 @@ export default function WFMToolsScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, paddingTop: 10 },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    paddingTop: Platform.OS === "android" ? 10 : 0,
+  },
   scroll: { padding: 12, paddingBottom: 90, paddingTop: 20 },
   hero: {
     borderRadius: 24,

@@ -28,6 +28,7 @@ import {
   FolderOpen,
 } from "lucide-react-native";
 import LinearGradient from "react-native-linear-gradient";
+import GradientBox from "./GradientBox";
 import Toast from "react-native-toast-message";
 import { pick, types, keepLocalCopy } from "@react-native-documents/picker";
 import { BASE_URL, getAuthToken } from "../services/authApi";
@@ -423,7 +424,7 @@ export default function CompanyDocumentsScreen({
         }
       >
         {/* Header */}
-        <LinearGradient
+        <GradientBox
           colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -441,7 +442,7 @@ export default function CompanyDocumentsScreen({
               Company Documents
             </Text>
           </View>
-        </LinearGradient>
+        </GradientBox>
 
         {/* Body */}
         {loading ? (
@@ -537,7 +538,7 @@ export default function CompanyDocumentsScreen({
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <View style={styles.dialog}>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -555,7 +556,7 @@ export default function CompanyDocumentsScreen({
               >
                 <X size={16} color={COLORS.text} />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
             <View style={styles.dialogBody}>
               <Text style={styles.inputLabel}>Folder Name</Text>
               <TextInput
@@ -605,7 +606,7 @@ export default function CompanyDocumentsScreen({
       >
         <View style={styles.overlay}>
           <View style={styles.dialog}>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -619,7 +620,7 @@ export default function CompanyDocumentsScreen({
               >
                 <X size={16} color={COLORS.text} />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
             <View style={styles.dialogBody}>
               <View style={styles.dropZone}>
                 <Text style={styles.dropText}>
@@ -676,7 +677,7 @@ export default function CompanyDocumentsScreen({
       >
         <View style={styles.overlay}>
           <View style={styles.dialog}>
-            <LinearGradient
+            <GradientBox
               colors={[COLORS.heroBg1, COLORS.heroBg2, COLORS.heroBg3]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -690,7 +691,7 @@ export default function CompanyDocumentsScreen({
               >
                 <X size={16} color={COLORS.text} />
               </TouchableOpacity>
-            </LinearGradient>
+            </GradientBox>
             <View style={styles.dialogBody}>
               <Text style={styles.deleteMessage}>
                 Are you sure you want to delete {deleteTarget?.folder}? This
@@ -730,7 +731,7 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: 110 },
   hero: {
     marginHorizontal: 12,
-    marginTop: 25,
+    marginTop: Platform.OS === "android" ? 25 : 8,
     padding: 16,
     borderRadius: 24,
     borderWidth: 1,

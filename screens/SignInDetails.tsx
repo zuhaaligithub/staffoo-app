@@ -1,5 +1,3 @@
-
-
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -356,12 +354,13 @@ export default function SignInDetails({
       <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
 
       {/* Header */}
-      <LinearGradient
-        colors={[COLORS.heroBg1, COLORS.heroBg2]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.header}
-      >
+      <View style={styles.header}>
+        <LinearGradient
+          colors={[COLORS.heroBg1, COLORS.heroBg2]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
@@ -381,7 +380,7 @@ export default function SignInDetails({
         {/* Balances the back button so the title block stays visually
             centered between two equal-width elements. */}
         <View style={styles.headerSpacer} />
-      </LinearGradient>
+      </View>
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -536,12 +535,13 @@ export default function SignInDetails({
           onPress={handleStartShift}
         >
           {canStart ? (
-            <LinearGradient
-              colors={[COLORS.primary, "#00847A"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.startButton}
-            >
+            <View style={[styles.startButton, { overflow: "hidden" }]}>
+              <LinearGradient
+                colors={[COLORS.primary, "#00847A"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
@@ -550,7 +550,7 @@ export default function SignInDetails({
                   <Text style={styles.startButtonText}>Start shift</Text>
                 </>
               )}
-            </LinearGradient>
+            </View>
           ) : (
             <View style={[styles.startButton, styles.startButtonDisabled]}>
               {loading ? (
@@ -588,10 +588,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === "ios" ? 8 : 28,
+    paddingTop: Platform.OS === "ios" ? 14 : 28,
     paddingBottom: 18,
     borderBottomLeftRadius: 26,
     borderBottomRightRadius: 26,
+    overflow: "hidden",
     // borderBottomWidth: 1,
     borderColor: COLORS.cardBorder,
   },
@@ -624,6 +625,7 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     textAlign: "center",
     maxWidth: 220,
+    ...(Platform.OS === "ios" ? { lineHeight: 22 } : {}),
   },
   headerSpacer: {
     width: 38,
@@ -943,6 +945,7 @@ const styles = StyleSheet.create({
     color: "#ffff",
     fontSize: 16,
     fontWeight: "700",
+    ...(Platform.OS === "ios" ? { lineHeight: 20 } : {}),
   },
   startButtonTextDisabled: {
     color: COLORS.disabledText,
